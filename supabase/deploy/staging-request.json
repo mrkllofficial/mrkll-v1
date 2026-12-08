@@ -1,9 +1,9 @@
 {
   "version": 1,
   "target": "staging",
-  "file": "supabase/seed.sql",
-  "sha256": "ebbb725fe65131696c2d0aa66752dd2f236e2e58a4456487dc3038ba678a24fa",
-  "request_id": "staging-2026-12-08-seed",
-  "reason": "Apply seed.sql (initial configuration, first run only) to staging",
+  "file": "supabase/holidays.sql",
+  "sha256": "0717d14b7bf117bcdd10bf60c143d31c0aac0f32892af164af3795201a8723ce",
+  "request_id": "staging-2026-12-08-holidays",
+  "reason": "Apply holidays.sql (17 verified national, Catalan and Barcelona holidays to end of 2027) to staging",
   "post_check": "status"
 }
