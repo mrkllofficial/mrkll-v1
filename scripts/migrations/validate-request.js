@@ -161,8 +161,11 @@ async function checkEnvironmentProtection({ apiUrl, repository, environment, bra
       problems.push(`environment "${environment}": cannot read deployment branch policies (HTTP ${polRes.status})`);
     } else {
       const body = await polRes.json();
-      const names = (body.branch_policies || []).filter((p) => (p.type || "branch") === "branch").map((p) => p.name);
-      if (!names.includes(branch)) problems.push(`environment "${environment}": branch "${branch}" is not in its deployment branches`);
+      const rules = (body.branch_policies || []).map((p) => `${p.type || "branch"}:${p.name}`);
+      // Exactly one rule: this branch. Any other branch, pattern or tag is refused.
+      if (rules.length !== 1 || rules[0] !== `branch:${branch}`) {
+        problems.push(`environment "${environment}": deployment branches must be exactly "${branch}" (found: ${rules.join(", ") || "none"})`);
+      }
     }
   }
   if (problems.length) throw new RequestError(problems);

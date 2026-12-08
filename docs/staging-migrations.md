@@ -13,7 +13,8 @@ push sul branch claude/elegant-hawking-oukftc che modifica supabase/deploy/stagi
 job "validate"  (nessun segreto, nessun accesso al database)
   · richiesta: target "staging", un solo file, percorso consentito, nessun SQL scritto nella richiesta
   · file: SHA-256 atteso, niente comandi psql (\! \i …), una sola transazione BEGIN … COMMIT
-  · ambiente "supabase-staging": deve già avere un revisore obbligatorio e il vincolo sul branch
+  · ambiente "supabase-staging": deve già avere un revisore obbligatorio e come UNICO branch
+    autorizzato claude/elegant-hawking-oukftc (nessun altro branch, schema o tag)
         │  (se manca qualcosa: si ferma, il job "apply" non parte)
         ▼
 job "apply"  → GitHub lo mette IN ATTESA della tua approvazione

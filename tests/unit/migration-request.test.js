@@ -156,7 +156,12 @@ test("approval gate: missing environment, reviewer or branch policy -> refused",
   await assert.rejects(gate(fakeApi({ ...protectedEnv, protection_rules: [{ type: "required_reviewers", reviewers: [] }] }, [{ name: BRANCH }])), /required reviewer/);
   await assert.rejects(gate(fakeApi({ ...protectedEnv, deployment_branch_policy: null }, [])), /selected branches/);
   await assert.rejects(gate(fakeApi({ ...protectedEnv, deployment_branch_policy: { protected_branches: true, custom_branch_policies: false } }, [])), /selected branches/);
-  await assert.rejects(gate(fakeApi(protectedEnv, [{ name: "master", type: "branch" }])), /not in its deployment branches/);
+  await assert.rejects(gate(fakeApi(protectedEnv, [{ name: "master", type: "branch" }])), /must be exactly/);
+  await assert.rejects(gate(fakeApi(protectedEnv, [{ name: BRANCH, type: "branch" }, { name: "master", type: "branch" }])), /must be exactly/);
+  await assert.rejects(gate(fakeApi(protectedEnv, [{ name: "claude/*", type: "branch" }])), /must be exactly/);
+  await assert.rejects(gate(fakeApi(protectedEnv, [{ name: BRANCH, type: "branch" }, { name: "v1", type: "tag" }])), /must be exactly/);
+  await assert.rejects(gate(fakeApi(protectedEnv, [{ name: BRANCH, type: "tag" }])), /must be exactly/);
+  await assert.rejects(gate(fakeApi(protectedEnv, [])), /found: none/);
   await assert.rejects(gate(fakeApi(protectedEnv, [], { policyStatus: 500 })), /cannot read deployment branch policies/);
   await assert.rejects(gate(fakeApi(protectedEnv, [], { status: 500 })), /cannot verify protection rules/);
 });
