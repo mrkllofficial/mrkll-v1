@@ -1,9 +1,9 @@
 {
   "version": 1,
   "target": "staging",
-  "file": "supabase/migrations/20261112000000_webhook.sql",
-  "sha256": "bbf4342693db4e30fb31c9ab8208bc5c93cb95be57e11e352b79ea2fc71fdd88",
-  "request_id": "staging-2026-12-08-m3",
-  "reason": "Apply migration 3 (Stripe webhook support) to staging",
+  "file": "supabase/seed.sql",
+  "sha256": "ebbb725fe65131696c2d0aa66752dd2f236e2e58a4456487dc3038ba678a24fa",
+  "request_id": "staging-2026-12-08-seed",
+  "reason": "Apply seed.sql (initial configuration, first run only) to staging",
   "post_check": "status"
 }
