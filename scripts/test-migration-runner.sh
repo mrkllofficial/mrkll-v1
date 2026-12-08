@@ -159,5 +159,88 @@ run POST_CHECK_FILE=supabase/verify.sql POST_CHECK_SHA256="$VERIFY_SHA" || true
 check "verify.sql accepted as post-check" grep -q "RESULT: supabase/migrations/20261111000000_closed_days.sql applied." "$WORK/out"
 check "verify.sql problems (setup incomplete) make the job fail" grep -qE "post-check reports problems|post-check failed" "$WORK/out"
 
+echo "== 8. seed.sql through the workflow runner (first run only)"
+SEED_SHA="$(sha256sum "$ROOT/supabase/seed.sql" | cut -d' ' -f1)"
+as_user() { PGPASSWORD="$PASSWORD" "$PGBIN/psql" "host=127.0.0.1 port=$PORT dbname=$1 user=$USER_NAME sslmode=disable" -q -X -v ON_ERROR_STOP=1 "${@:2}"; }
+config_snapshot() { # database -> fingerprint of every column of every row of the four configuration tables
+  "${ADMIN[@]}" -d "$1" -At -c "select coalesce(md5(string_agg(x, '|' order by x)), 'empty') from (
+    select 's:' || s::text as x from public.studio_settings s
+    union all select 'o:' || o::text from public.opening_hours o
+    union all select 'p:' || p::text from public.packages p
+    union all select 't:' || t::text from public.package_start_times t) z"
+}
+config_counts() { "${ADMIN[@]}" -d "$1" -At -c "select (select count(*) from studio_settings)||'/'||(select count(*) from opening_hours)||'/'||(select count(*) from packages)||'/'||(select count(*) from package_start_times)"; }
+# the real staging also has migration 3
+as_user staging -f "$ROOT/supabase/migrations/20261112000000_webhook.sql" >/dev/null
+check "staging state: configuration tables empty before the seed" test "$(config_counts staging)" = "0/0/0/0"
+
+run MIGRATION_FILE=supabase/seed.sql MIGRATION_SHA256="$SEED_SHA" || fail "first seed run failed"
+check "first run: seed applied" grep -q "RESULT: supabase/seed.sql applied." "$WORK/out"
+check "first run: exactly two DELETE, both on 0 rows" test "$(grep -c '^DELETE ' "$WORK/out")-$(grep -c '^DELETE 0$' "$WORK/out")" = "2-2"
+check "first run: inserts 1 + 6 + 3 + 12 rows" test "$(grep -E '^INSERT 0 [0-9]+$' "$WORK/out" | awk '{print $3}' | paste -sd, -)" = "1,6,3,12"
+check "first run: status.sql seed row APPLIED" grep -qE "10 \| seed: settings / packages / start times +\| APPLIED" "$WORK/out"
+check "first run: 1/6/3/12 rows in the database" test "$(config_counts staging)" = "1/6/3/12"
+no_leaks "seed first run"
+
+before="$(config_snapshot staging)"
+if run MIGRATION_FILE=supabase/seed.sql MIGRATION_SHA256="$SEED_SHA"; then fail "second seed run was accepted"; fi
+check "second run: refused by the guard" grep -q "already contain data: studio_settings, opening_hours, packages, package_start_times" "$WORK/out"
+check "second run: reported as rolled back" grep -q "SQL error: the transaction was rolled back" "$WORK/out"
+check "second run: configuration byte-for-byte unchanged" test "$(config_snapshot staging)" = "$before"
+no_leaks "seed second run"
+
+for db in seedfull seedpartial seedmissing seednomig; do
+  "${ADMIN[@]}" -d postgres -c "create database $db" >/dev/null
+  "${ADMIN[@]}" -d $db -c "grant usage, create on schema public to \"$USER_NAME\";" >/dev/null
+  [ "$db" = seednomig ] || as_user $db -f "$WORK/m1.sql" >/dev/null
+done
+# a configuration changed by hand (different values, extra rows) + a booking
+"${ADMIN[@]}" -d seedfull -c "
+  insert into studio_settings (id, timezone, buffer_minutes, min_notice_hours, max_advance_days, checkout_expiry_minutes, hold_minutes, max_active_holds_per_ip)
+    values (true, 'Europe/Madrid', 45, 12, 120, 30, 40, 5);
+  insert into opening_hours values (2, '09:00', '18:00'), (7, '12:00', '16:00');
+  insert into packages (id, name, duration_minutes, price_cents, currency, active, sort_order)
+    values ('starter', 'Starter (manual)', 120, 15000, 'eur', false, 1), ('mixing', 'Mixing', 60, 9900, 'eur', true, 9);
+  insert into package_start_times values ('starter', '09:00'), ('mixing', '11:00');
+  insert into bookings (package_id, starts_at, status, source, customer_name)
+    values ('mixing', ((current_date + 10) + time '11:00') at time zone 'Europe/Madrid', 'confirmed', 'admin', 'Kept');" >/dev/null
+before="$(config_snapshot seedfull)"
+if run MIGRATION_FILE=supabase/seed.sql MIGRATION_SHA256="$SEED_SHA" STAGING_DB_NAME=seedfull; then fail "seed over existing data was accepted"; fi
+check "pre-existing configuration: seed refused" grep -q "already contain data" "$WORK/out"
+check "pre-existing configuration: preserved byte-for-byte" test "$(config_snapshot seedfull)" = "$before"
+check "pre-existing configuration: booking untouched" test "$("${ADMIN[@]}" -d seedfull -At -c "select count(*) from bookings where customer_name = 'Kept'")" = "1"
+
+# a single row in one table is enough to stop the seed
+"${ADMIN[@]}" -d seedpartial -c "insert into opening_hours values (1, '10:00', '20:00')" >/dev/null
+if run MIGRATION_FILE=supabase/seed.sql MIGRATION_SHA256="$SEED_SHA" STAGING_DB_NAME=seedpartial; then fail "seed with one existing row was accepted"; fi
+check "one existing row: refusal names only that table" grep -q "already contain data: opening_hours\. Nothing was changed" "$WORK/out"
+check "one existing row: preserved, nothing inserted elsewhere" test "$(config_counts seedpartial)" = "0/1/0/0"
+check "one existing row: its values unchanged" test "$("${ADMIN[@]}" -d seedpartial -At -c "select weekday || ' ' || closes_at from opening_hours")" = "1 20:00:00"
+
+# the snapshot really detects a change in any column of any of the four tables
+for change in \
+  "update studio_settings set updated_at = updated_at + interval '1 second'" \
+  "update opening_hours set closes_at = closes_at - interval '1 minute' where weekday = 2" \
+  "update packages set updated_at = updated_at + interval '1 second' where id = 'mixing'" \
+  "update packages set name = name || ' ' where id = 'mixing'" \
+  "update package_start_times set start_time = '11:30' where package_id = 'mixing'"; do
+  before="$(config_snapshot seedfull)"
+  "${ADMIN[@]}" -d seedfull -c "$change" >/dev/null
+  check "snapshot detects: $change" test "$(config_snapshot seedfull)" != "$before"
+done
+
+# missing tables: refused before any table is read, with the missing names in order
+if run MIGRATION_FILE=supabase/seed.sql MIGRATION_SHA256="$SEED_SHA" STAGING_DB_NAME=seednomig; then fail "seed without migrations was accepted"; fi
+check "no migrations: refused, all four tables named in order" \
+  grep -q "Run the migrations before seed.sql (missing tables: studio_settings, opening_hours, packages, package_start_times)" "$WORK/out"
+check "no migrations: reported as rolled back" grep -q "SQL error: the transaction was rolled back" "$WORK/out"
+check "no migrations: nothing created" test "$("${ADMIN[@]}" -d seednomig -At -c "select count(*) from pg_tables where schemaname = 'public'")" = "0"
+"${ADMIN[@]}" -d seedmissing -c "drop table opening_hours cascade" >/dev/null
+if run MIGRATION_FILE=supabase/seed.sql MIGRATION_SHA256="$SEED_SHA" STAGING_DB_NAME=seedmissing; then fail "seed with a missing table was accepted"; fi
+check "one table missing: refusal names only that table" grep -q "missing tables: opening_hours)\. Nothing was changed" "$WORK/out"
+check "one table missing: other tables still empty" \
+  test "$("${ADMIN[@]}" -d seedmissing -At -c "select (select count(*) from studio_settings)||'/'||(select count(*) from packages)||'/'||(select count(*) from package_start_times)")" = "0/0/0"
+no_leaks "seed refusals"
+
 echo
 echo "MIGRATION RUNNER TESTS PASSED"

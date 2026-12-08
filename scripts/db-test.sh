@@ -33,9 +33,26 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
   echo "  $(basename "$f")"
   "${PSQL[@]}" -f "$f"
 done
-echo "== Seed + holidays (twice, must be idempotent)"
+config_snapshot() {
+  "${PSQL[@]}" -At -c "select md5(string_agg(x, '|' order by x)) from (
+    select 's:' || s::text as x from public.studio_settings s
+    union all select 'o:' || o::text from public.opening_hours o
+    union all select 'p:' || p::text from public.packages p
+    union all select 't:' || t::text from public.package_start_times t) z"
+}
+echo "== Seed (first run only)"
+"${PSQL[@]}" -f "$ROOT/supabase/seed.sql"
+counts="$("${PSQL[@]}" -At -c "select (select count(*) from studio_settings)||'/'||(select count(*) from opening_hours)||'/'||(select count(*) from packages)||'/'||(select count(*) from package_start_times)")"
+[ "$counts" = "1/6/3/12" ] || { echo "FAIL: seed counts $counts"; exit 1; }
+echo "  ok - first run: 1 settings / 6 opening hours / 3 packages / 12 start times"
+before="$(config_snapshot)"
+if "${PSQL[@]}" -f "$ROOT/supabase/seed.sql" 2>"$WORK/seed2.err"; then echo "FAIL: second seed run was accepted"; exit 1; fi
+grep -q "already contain data: studio_settings, opening_hours, packages, package_start_times" "$WORK/seed2.err" \
+  || { cat "$WORK/seed2.err"; echo "FAIL: unexpected refusal message"; exit 1; }
+[ "$(config_snapshot)" = "$before" ] || { echo "FAIL: second seed run changed data"; exit 1; }
+echo "  ok - second run refused, configuration unchanged"
+echo "== Holidays (twice, must be idempotent)"
 for i in 1 2; do
-  "${PSQL[@]}" -f "$ROOT/supabase/seed.sql"
   "${PSQL[@]}" -f "$ROOT/supabase/holidays.sql"
 done
 

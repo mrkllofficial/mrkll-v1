@@ -4,7 +4,8 @@
 // Supabase SQL Editor's validator also rejects CREATE FUNCTION/TRIGGER, so
 // it cannot be used for the migrations). Still: no DO blocks, no bare
 // EXCLUDE, no psql meta-commands, no DROP, one transaction per file — and
-// status.sql / verify.sql / seed.sql stay usable in the SQL Editor.
+// status.sql / verify.sql stay usable in the SQL Editor (seed.sql has a
+// CREATE FUNCTION guard and runs through the workflow, like the migrations).
 
 const test = require("node:test");
 const assert = require("node:assert/strict");

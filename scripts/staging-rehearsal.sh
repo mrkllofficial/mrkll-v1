@@ -48,6 +48,13 @@ refuse() { # file, expected message, label
   pass "$3"
 }
 q() { "${PSQL[@]}" -At -c "$1"; }
+config_snapshot() { # fingerprint of every column of every row of the four configuration tables
+  q "select md5(string_agg(x, '|' order by x)) from (
+    select 's:' || s::text as x from public.studio_settings s
+    union all select 'o:' || o::text from public.opening_hours o
+    union all select 'p:' || p::text from public.packages p
+    union all select 't:' || t::text from public.package_start_times t) z"
+}
 
 echo "== Project as created by Supabase (roles + default privileges)"
 "${PSQL[@]}" -f "$S/tests/supabase_roles.sql"
@@ -55,7 +62,8 @@ echo "== Project as created by Supabase (roles + default privileges)"
 echo "== Wrong order is refused, nothing is changed"
 refuse "$S/migrations/20261111000000_closed_days.sql" "Run migration 20261110000000" "migration 2 before 1"
 refuse "$S/migrations/20261112000000_webhook.sql" "Run migrations 20261110000000" "migration 3 before 1"
-[ "$(q "select count(*) from pg_tables where schemaname='public'")" = "0" ] && pass "database still empty"
+refuse "$S/seed.sql" "Run the migrations before seed.sql (missing tables: studio_settings, opening_hours, packages, package_start_times)" "seed before migrations"
+[ "$(q "select count(*) from pg_tables where schemaname='public'")" = "0" ] && pass "database still empty" || fail "database not empty after refused files"
 
 echo "== Step 1: migrations in order"
 run "$M1" "migration 1"
@@ -79,7 +87,9 @@ echo "== Re-runs are safe"
 refuse "$S/migrations/20261110000000_booking_system.sql" "already applied" "migration 1 (current version) again refused"
 refuse "$S/migrations/20261112000000_webhook.sql" "already applied" "migration 3 again refused"
 run "$S/migrations/20261111000000_closed_days.sql" "migration 2 again (idempotent)"
-run "$S/seed.sql" "seed again"
+before="$(config_snapshot)"
+refuse "$S/seed.sql" "already contain data: studio_settings, opening_hours, packages, package_start_times" "seed again refused (first run only)"
+[ "$(config_snapshot)" = "$before" ] && pass "configuration unchanged by the refused seed" || fail "refused seed changed the configuration"
 run "$S/holidays.sql" "holidays again"
 run "$S/cron.sql" "cron again"
 [ "$(q "select count(*) from blackout_periods")" = "17" ] && pass "still 17 holidays" || fail "holidays duplicated"

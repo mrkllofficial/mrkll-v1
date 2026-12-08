@@ -5,7 +5,7 @@
 | `migrations/20261110000000_booking_system.sql` | Schema completo: tabelle, vincoli anti-sovrapposizione, funzioni, sicurezza |
 | `migrations/20261111000000_closed_days.sql` | I giorni interamente chiusi (festivi, chiusure) risultano `closed` invece di "pieni" |
 | `migrations/20261112000000_webhook.sql` | Webhook Stripe: registro eventi, rimborsi (anche fuori ordine), email inviate una sola volta |
-| `seed.sql` | Dati iniziali: impostazioni, orari di apertura, pacchetti, orari d'inizio (ri-eseguibile) |
+| `seed.sql` | Dati iniziali: impostazioni, orari di apertura, pacchetti, orari d'inizio. **Solo prima esecuzione**: si ferma senza cambiare nulla se una delle quattro tabelle di configurazione manca o contiene già dati |
 | `holidays.sql` | Festività nazionali, catalane e locali di Barcellona fino a fine 2027, con fonti ufficiali (ri-eseguibile) |
 | `cron.sql` | Job pianificati `pg_cron`: rilascio blocchi scaduti (ogni 5 min) e pulizia GDPR (giornaliera) |
 | `verify.sql` | Verifica finale in **sola lettura**: 20 controlli (schema, RLS, permessi, dati, cron) |
@@ -18,29 +18,32 @@
 > Ogni file SQL è una transazione unica: se si ferma con un errore **non cambia nulla**.
 > I file si rifiutano di partire nell'ordine sbagliato o se sono già stati applicati.
 > Prova generale locale della procedura: `npm run test:staging`.
-> **Come eseguire i file:** le migrazioni (1–3), `holidays.sql` e `cron.sql` vanno eseguiti con
-> `psql` (vedi sotto). Il SQL Editor di Supabase, prima di eseguire una query, la fa passare in un
-> validatore che non riconosce `DO`, `CREATE FUNCTION`, `CREATE TRIGGER`, `COMMENT` né i vincoli
-> `EXCLUDE` (errori "sql parser error: Expected: …"), e non lo applica sempre allo stesso modo.
-> `psql` invia l'SQL direttamente a PostgreSQL. `seed.sql`, `status.sql` e `verify.sql` funzionano
-> anche nel SQL Editor.
+> **Come eseguire i file:** tutti i file che modificano il database (migrazioni 1–3, `seed.sql`,
+> `holidays.sql`, `cron.sql`) si eseguono con il **workflow protetto di GitHub Actions** (vedi
+> sotto), che usa `psql` dopo la tua approvazione. Il SQL Editor di Supabase, prima di eseguire una
+> query, la fa passare in un validatore che non riconosce `DO`, `CREATE FUNCTION`, `CREATE TRIGGER`,
+> `COMMENT` né i vincoli `EXCLUDE` (errori "sql parser error: Expected: …"), e non lo applica sempre
+> allo stesso modo. Nel SQL Editor si usano solo `status.sql` e `verify.sql` (sola lettura).
 
 1. **Controlli preliminari** (SQL Editor → New query): `select version();` deve indicare PostgreSQL
    **15 o superiore** (i nuovi progetti usano la 17).
 2. **Abilita pg_cron:** Dashboard → **Integrations → Cron** → *Enable* (in alcune versioni della
    dashboard: **Database → Extensions** → `pg_cron` → *Enable*). Nessun'altra estensione è necessaria.
-3. **Esegui nel SQL Editor**, un file alla volta, in una *nuova query* ciascuno (copia tutto il
-   contenuto del file → *Run*), in questo ordine:
+3. **Esegui con il workflow protetto** ([`docs/staging-migrations.md`](../docs/staging-migrations.md)),
+   un file per richiesta, in questo ordine; per ciascuno: richiesta con SHA-256 → job *validate*
+   verde → tua approvazione → controllo finale in sola lettura nel riepilogo del job:
    1. `migrations/20261110000000_booking_system.sql`
    2. `migrations/20261111000000_closed_days.sql`
    3. `migrations/20261112000000_webhook.sql`
-   4. `seed.sql` — la dashboard può avvisare di un'operazione "distruttiva" (`delete` sulle tabelle
-      di configurazione appena create e vuote): conferma.
+   4. `seed.sql` — solo prima esecuzione: si ferma senza modificare nulla se manca una delle quattro
+      tabelle di configurazione o se una di esse contiene già dati. I due `delete` agiscono su
+      tabelle vuote (`DELETE 0`).
    5. `holidays.sql`
    6. `cron.sql`
-   In qualsiasi momento dopo il file 1 puoi eseguire `status.sql` (sola lettura) per vedere a che
-   punto sei e che la sicurezza sia intatta.
-4. **Verifica:** esegui `verify.sql` (sola lettura). Tutte le 20 righe devono essere `OK` e
+   In qualsiasi momento dopo il file 1 puoi eseguire `status.sql` (sola lettura, anche nel SQL
+   Editor) per vedere a che punto sei e che la sicurezza sia intatta.
+4. **Verifica:** esegui `verify.sql` (sola lettura: nel SQL Editor, oppure come
+   `"post_check": "verify"` dell'ultima richiesta). Tutte le 20 righe devono essere `OK` e
    l'ultima `ALL OK`.
 5. **Security Advisor** (Dashboard → Advisors): è atteso solo "RLS Enabled No Policy" (INFO) sulle
    tabelle MRKLL — è voluto: nessuno può leggere o scrivere dal browser.
@@ -58,7 +61,7 @@ Le migrazioni dello staging si eseguono con il workflow **Supabase staging migra
 file per volta, impronta SHA-256 verificata, approvazione obbligatoria, controllo finale in sola
 lettura. Configurazione e uso: [`docs/staging-migrations.md`](../docs/staging-migrations.md).
 
-## Eseguire un file con `psql`
+## Eseguire un file con `psql` (solo in alternativa al workflow)
 
 1. Installa il client (macOS): `brew install libpq` (il comando sarà
    `/opt/homebrew/opt/libpq/bin/psql`, oppure `brew link --force libpq` per usare `psql`).
