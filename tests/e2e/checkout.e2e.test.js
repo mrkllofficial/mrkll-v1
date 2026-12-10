@@ -318,17 +318,174 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await page.context().close();
   });
 
-  await t.test("availability service down: error shown, nothing selectable", async () => {
+  // Opens the checkout with /api/availability answered by `handler` (a
+  // Playwright route handler) until `release()` is called.
+  async function openWithAvailability(handler, pkg = "pro") {
     const context = await newCustomer();
     const page = await context.newPage();
-    await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    await page.route("**/api/availability**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE", message: "x" } }) }));
-    await page.goto(`${server.base}/checkout.html?package=pro`);
-    await page.waitForSelector("#bookingMessage:not([hidden])");
-    assert.match(await page.textContent("#bookingMessage"), /temporarily unavailable/);
+    page.errors = [];
+    page.warnings = [];
+    page.on("pageerror", (e) => page.errors.push(e.message));
+    page.on("console", (m) => { if (m.type() === "warning") page.warnings.push(m.text()); });
+    let active = true;
+    await page.route("**/api/availability**", (r) => (active ? handler(r) : r.fallback()));
+    await page.goto(`${server.base}/checkout.html?package=${pkg}`);
+    page.release = () => { active = false; };
+    return page;
+  }
+  const stateOf = (page) => page.getAttribute(".calendar-panel", "data-state");
+  const visible = (page, sel) => page.isVisible(sel);
+
+  await t.test("availability service down: temporary error in the calendar, no fake calendar, retry works", async () => {
+    const page = await openWithAvailability((r) => r.fulfill({
+      status: 503, contentType: "application/json",
+      body: JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE", message: "x", reason: "database_unreachable" } }),
+    }));
+    await page.waitForSelector('.calendar-panel[data-state="error"]');
+    assert.match(await page.textContent("#calendarStatusText"), /temporarily unavailable/);
+    assert.equal(await visible(page, "#calendarRetry"), true);
+    assert.equal(await visible(page, "#calendarContact"), false);
+    for (const sel of [".calendar-weekdays", "#calendarDays", ".calendar-legend", ".time-slots"]) {
+      assert.equal(await visible(page, sel), false, `${sel} hidden while there is no data`);
+    }
     assert.equal(await page.$$eval("#calendarDays [data-date]", (e) => e.length), 0);
+    assert.equal((await page.textContent("#package-price")).trim(), "—", "no unconfirmed price");
     assert.equal(await page.isDisabled("#continueBtn"), true);
+    assert.equal(await page.isDisabled("#nextMonth"), true);
+    assert.ok(page.warnings.some((w) => w.includes("database_unreachable")), "diagnosis in the console");
+
+    page.release();
+    await page.click("#calendarRetry");
+    await page.waitForSelector('.calendar-panel[data-state="ready"]');
+    assert.equal(await visible(page, "#calendarStatus"), false);
+    assert.equal(await visible(page, ".calendar-weekdays"), true);
+    assert.ok(await page.$$eval("#calendarDays [data-date]:not([disabled])", (e) => e.length) > 0);
+    assert.equal((await page.textContent("#package-price")).trim(), "€200");
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+  });
+
+  await t.test("booking service not configured (CONFIG_ERROR): clear message and contact link, no retry", async () => {
+    const page = await openWithAvailability((r) => r.fulfill({
+      status: 500, contentType: "application/json",
+      body: JSON.stringify({ error: { code: "CONFIG_ERROR", message: "x", detail: "Missing environment variable SUPABASE_URL" } }),
+    }));
+    await page.waitForSelector('.calendar-panel[data-state="config"]');
+    assert.match(await page.textContent("#calendarStatusText"), /not available right now.*contact us/i);
+    assert.equal(await visible(page, "#calendarContact"), true);
+    assert.equal(await page.getAttribute("#calendarContact", "href"), "contact.html");
+    assert.equal(await visible(page, "#calendarRetry"), false);
+    assert.equal(await visible(page, "#calendarDays"), false);
+    assert.ok(page.warnings.some((w) => w.includes("SUPABASE_URL")), "missing variable named in the console");
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+  });
+
+  await t.test("no connection: network message, retry offered", async () => {
+    const page = await openWithAvailability((r) => r.abort("internetdisconnected"));
+    await page.waitForSelector('.calendar-panel[data-state="error"]');
+    assert.match(await page.textContent("#calendarStatusText"), /couldn't reach the booking system/);
+    assert.equal(await visible(page, "#calendarRetry"), true);
+    await page.context().close();
+  });
+
+  await t.test("non-JSON error page (e.g. a crashed function): temporary error, not a calendar", async () => {
+    const page = await openWithAvailability((r) => r.fulfill({ status: 500, contentType: "text/plain", body: "A server error has occurred" }));
+    await page.waitForSelector('.calendar-panel[data-state="error"]');
+    assert.equal(await page.$$eval("#calendarDays [data-date]", (e) => e.length), 0);
+    await page.context().close();
+  });
+
+  await t.test("loading state is shown until the availability arrives", async () => {
+    let releaseResponse;
+    const gate = new Promise((resolve) => { releaseResponse = resolve; });
+    const page = await openWithAvailability(async (r) => { await gate; return r.fallback(); });
+    await page.waitForSelector('.calendar-panel[data-state="loading"]');
+    assert.equal((await page.textContent("#calendarStatusText")).trim(), "Loading availability…");
+    assert.equal(await page.isDisabled("#continueBtn"), true);
+    releaseResponse();
+    await page.waitForSelector('.calendar-panel[data-state="ready"]');
+    assert.equal(await visible(page, "#calendarStatus"), false);
+    await page.context().close();
+  });
+
+  await t.test("a month without bookable dates says so (real API data, every day closed)", async () => {
+    // Real response from the API, with every day turned into a closed day.
+    const page = await openWithAvailability(async (r) => {
+      const res = await r.fetch();
+      const json = await res.json();
+      json.days = json.days.map((d) => ({ ...d, status: d.status === "available" ? "closed" : d.status, slots: [] }));
+      return r.fulfill({ response: res, json });
+    });
+    await page.waitForSelector('.calendar-panel[data-state="empty"]');
+    assert.match(await page.textContent("#calendarStatusText"), /^No available dates in .+\. Please try the next month\.$/);
+    assert.equal(await page.$$eval("#calendarDays [data-date]:not([disabled])", (e) => e.length), 0);
+    assert.equal(await visible(page, "#calendarDays"), true, "the (closed) month is still shown");
+    await page.context().close();
+  });
+
+  await t.test("Starter, Pro and Legend: package from the URL, real price, duration and start times", async () => {
+    const expected = {
+      starter: { name: "Recording Starter", duration: "2 Hours", price: "€120" },
+      pro: { name: "Recording Pro", duration: "4 Hours", price: "€200" },
+      legend: { name: "Recording Legend", duration: "6 Hours", price: "€280" },
+    };
+    for (const [pkg, want] of Object.entries(expected)) {
+      const page = await openPage({ pkg });
+      assert.equal(await stateOf(page), "ready", pkg);
+      assert.equal((await page.textContent("#package-name")).trim(), want.name);
+      assert.equal((await page.textContent("#package-duration")).trim(), want.duration);
+      assert.equal((await page.textContent("#package-price")).trim(), want.price);
+      assert.equal(await page.getAttribute(`[data-package="${pkg}"]`, "aria-pressed"), "true");
+      const date = await page.$eval("#calendarDays [data-date]:not([disabled])", (e) => e.dataset.date);
+      await page.click(`[data-date="${date}"]`);
+      const starts = await page.$$eval("#timeSlots .slot", (els) => els.map((e) => e.dataset.start));
+      assert.deepEqual(starts, GRID[pkg], `${pkg} start times`);
+      const first = await page.$eval("#timeSlots .slot:not([disabled])", (e) => e.dataset.start);
+      await page.click(`#timeSlots [data-start="${first}"]`);
+      assert.equal((await page.textContent("#selected-date")).trim(), core.dateLabel(date));
+      assert.ok((await page.textContent("#session-time")).includes(first));
+      assert.equal(await page.isDisabled("#continueBtn"), false);
+      assert.deepEqual(page.errors, []);
+      await page.context().close();
+    }
+  });
+
+  await t.test("customer journey: Home → STUDIOS → Recording card → Pro → calendar → time → summary → Stripe", async () => {
+    const context = await newCustomer({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    page.errors = [];
+    page.on("pageerror", (e) => page.errors.push(e.message));
+    await page.goto(`${server.base}/index.html`);
+    await page.click(".nav-dropdown .nav-link");                       // menu → Studios
+    await page.waitForURL(/\/studios\.html$/);
+    const card = page.locator("a.service-card[href='recording.html']");  // service card
+    await card.scrollIntoViewIfNeeded();
+    await card.click();
+    await page.waitForURL(/\/recording\.html$/);
+    await page.click("a[href='checkout.html?package=pro']");             // package CTA
+    await page.waitForURL(/\/checkout\.html\?package=pro$/);
+    await idle(page);
+    assert.equal(await page.getAttribute(".calendar-panel", "data-state"), "ready");
+    assert.equal((await page.textContent("#package-price")).trim(), "€200");
+    const { date, start } = await pickSlot(page);                         // calendar + time
+    assert.equal((await page.textContent("#selected-date")).trim(), core.dateLabel(date));
+    assert.ok((await page.textContent("#session-time")).includes(start));
+    await page.click("#continueBtn");                                     // → Stripe Checkout
+    await page.waitForURL(/\/__stripe\/cs_test_e2e_/);
+    assert.equal((await page.textContent("#amount")).trim(), "20000", "price set by the server");
+    assert.equal((await bookingFor(date, start)).length, 1, "slot held while paying");
+    await page.click("#cancel");                                          // leave the slot free for other tests
+    await page.waitForURL(/\/checkout\.html/);
+    assert.deepEqual(page.errors, []);
     await context.close();
+  });
+
+  await t.test("unknown package in the URL falls back to Pro", async () => {
+    const page = await openPage({ pkg: "platinum" });
+    assert.equal((await page.textContent("#package-name")).trim(), "Recording Pro");
+    assert.ok(page.url().includes("package=pro"));
+    await page.context().close();
   });
 
   await t.test("a tampered request cannot change the price", async () => {

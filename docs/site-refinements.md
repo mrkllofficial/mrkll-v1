@@ -24,6 +24,10 @@ file, `css/refinements.css`, caricato per ultimo: rimuovendolo si torna al compo
 | `booking-success.html` diceva sempre "YOU'RE CONFIRMED" | Mostra lo stato reale dal server (stesso layout) |
 | Mastering: passi copiati da Mixing ("Upload your stems", "MRKLL mixes your track") | Testo corretto per il mastering |
 | Titoli delle schede: Booking/Mixing/Mastering si chiamavano "MRKLL Contact" | Titoli corretti |
+| Menu STUDIOS senza accesso diretto ai servizi | Tendina MIXING / RECORDING / MASTERING (mouse, click, tastiera, touch); nel menu mobile un "+" accanto a STUDIOS apre le tre voci. STUDIOS continua ad aprire `studios.html`. Unica aggiunta visibile nell'header: una piccola freccia (10 px) accanto a STUDIOS |
+| Studios → Services: le card Recording/Mixing/Mastering non erano cliccabili | L'intera card è un link alla pagina del servizio; stesso hover già esistente, anche da tastiera. Content Creation resta com'è (non ha una pagina) |
+| Mastering: "ORDER MASTERING" puntava a `#` | Porta al modulo di richiesta `booking.html?service=mastering`, con il servizio già selezionato (aggiunte le voci Mixing e Mastering, già accettate dall'API) |
+| Checkout: con l'API in errore il calendario restava vuoto con il messaggio generico "Booking is temporarily unavailable" | Stati distinti nel calendario: caricamento, mese senza date, errore temporaneo (TRY AGAIN), connessione assente, servizio non configurato (CONTACT US). Senza dati reali la griglia è nascosta e il riepilogo non mostra prezzi |
 
 ## Prestazioni e SEO
 

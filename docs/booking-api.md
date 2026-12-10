@@ -9,6 +9,22 @@ Le chiavi restano solo lato server.
 | `/api/create-checkout-session` | POST | Blocca lo slot (35 min) e crea la sessione Stripe Checkout (30 min) |
 | `/api/release-hold` | POST | Rilascia lo slot bloccato da questo browser (annullamento / cambio orario) |
 | `/api/stripe-webhook` | POST | Webhook Stripe: conferma, scadenze, rimborsi, conflitti ed email |
+| `/api/health` | GET | Solo Preview/locale (404 in Production): controllo delle variabili e del database, senza valori |
+
+### Errori di `/api/availability` (cosa vede il cliente)
+
+| Risposta | Significato | Calendario |
+|---|---|---|
+| 200 | Disponibilità reale | Mese, giorni, orari; "No available dates in …" se il mese non ha giorni liberi |
+| 500 `CONFIG_ERROR` | Variabili Supabase mancanti o errate | "Online booking is not available right now…" + CONTACT US; griglia nascosta |
+| 503 `SERVICE_UNAVAILABLE` | Supabase non risponde, chiave rifiutata, schema mancante… | "Availability is temporarily unavailable…" + TRY AGAIN; griglia nascosta |
+| nessuna risposta | Connessione assente o timeout (15 s) | "We couldn't reach the booking system…" + TRY AGAIN |
+
+Fuori da Production la risposta d'errore aggiunge `detail` (500: quale variabile manca o non è
+valida, mai il valore) oppure `reason` (503: `database_unreachable`, `database_auth_failed`,
+`database_schema_missing`, `database_permission_denied`, `database_not_seeded`, `database_error`).
+La pagina li stampa anche nella console del browser (`[MRKLL booking] availability unavailable`).
+In Production restano solo nei log della funzione (Vercel → Logs).
 
 ## `POST /api/create-checkout-session`
 
@@ -166,7 +182,19 @@ crea automaticamente un deploy **Preview** (non tocca la produzione):
 
 Perché il calendario mostri dati reali, l'ambiente **Preview** deve avere le variabili elencate sopra
 (Supabase di staging + chiavi Stripe **test**) e `SITE_URL` uguale all'URL del branch. Senza
-variabili la pagina si apre ma mostra "Booking is temporarily unavailable".
+variabili il calendario mostra "Online booking is not available right now".
+
+### Diagnosi del calendario su una Preview
+
+1. Apri `<URL>/api/health`: `ready: true` se tutto è a posto. Ogni voce di `checks` dice quali
+   variabili controlla e, se manca qualcosa, `detail` (es. `Missing environment variable SUPABASE_URL`)
+   o `reason` per il database. Nessun valore viene mai mostrato.
+2. Oppure apri `<URL>/api/availability?package=pro`: con un errore, `detail` / `reason` dicono la causa.
+3. In alternativa: DevTools → Console (`[MRKLL booking] availability unavailable: …`) o Network
+   (`/api/availability`), oppure Vercel → Deployments → il deploy → **Logs**
+   (`availability_config_error` / `availability_failed`).
+4. Dopo aver aggiunto o cambiato variabili su Vercel serve un **nuovo deploy** (Redeploy del
+   Preview, o un nuovo push): le variabili non si applicano ai deploy già esistenti.
 
 Nota: Vercel protegge di default i deploy Preview con il login (*Deployment Protection*). Il browser
 del proprietario li vede; Stripe invece non può chiamare il webhook su un deploy protetto: per i

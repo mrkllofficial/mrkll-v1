@@ -124,6 +124,34 @@
     return { message: "Booking is temporarily unavailable. Please try again in a moment.", refresh: false };
   }
 
+  // What the calendar shows when the availability cannot be loaded.
+  //   kind "config":  the booking service is not set up (no retry helps)
+  //   kind "network": the request never got an answer (offline, timeout)
+  //   kind "temporary": the service answered with a temporary failure
+  function availabilityError(status, code) {
+    if (code === "CONFIG_ERROR") {
+      return { kind: "config", retry: false,
+        message: "Online booking is not available right now. Please contact us to book your session." };
+    }
+    if (code === "PACKAGE_NOT_FOUND") {
+      return { kind: "config", retry: false,
+        message: "This session cannot be booked online at the moment. Please contact us to book it." };
+    }
+    if (status === 0) {
+      return { kind: "network", retry: true,
+        message: "We couldn't reach the booking system. Please check your connection and try again." };
+    }
+    if (status === 429) {
+      return { kind: "temporary", retry: true, message: "Too many attempts. Please wait a moment and try again." };
+    }
+    return { kind: "temporary", retry: true,
+      message: "Availability is temporarily unavailable. Please try again in a moment." };
+  }
+
+  function hasAvailableDay(days) {
+    return Array.isArray(days) && days.some(function (d) { return d.status === "available"; });
+  }
+
   return {
     PACKAGES: PACKAGES,
     DEFAULT_PACKAGE: DEFAULT_PACKAGE,
@@ -138,5 +166,7 @@
     dayView: dayView,
     slotView: slotView,
     errorFor: errorFor,
+    availabilityError: availabilityError,
+    hasAvailableDay: hasAvailableDay,
   };
 });

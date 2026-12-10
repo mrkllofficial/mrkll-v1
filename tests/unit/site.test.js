@@ -77,6 +77,10 @@ test("all local links, images and anchors exist (exact case, as on Vercel)", () 
   for (const p of PAGES) {
     const s = read(p);
     for (const [, attr, value] of s.matchAll(/\b(href|src|srcset)="([^"]+)"/g)) {
+      if (attr === "href") {
+        assert.notEqual(value.trim(), "#", `${p}: empty link href="#"`);
+        assert.doesNotMatch(value, /^javascript:/i, `${p}: javascript: link`);
+      }
       if (/^(https?:|mailto:|tel:|data:)/.test(value)) continue;
       const [target, frag] = value.split(" ")[0].split("#");
       const file = target.split("?")[0].replace(/^\//, "") || (target === "/" ? "index.html" : p);
@@ -114,4 +118,39 @@ test("optimised images exist for every photo; originals are not deployed", () =>
   for (const f of fs.readdirSync(path.join(ROOT, "images", "opt"))) {
     assert.ok(fs.statSync(path.join(ROOT, "images", "opt", f)).size < 600 * 1024, `images/opt/${f} is over 600 KB`);
   }
+});
+
+test("STUDIOS menu: dropdown and mobile sub-menu on every page, to the three service pages", () => {
+  for (const p of PAGES) {
+    const s = read(p);
+    if (!s.includes('class="nav-links"')) continue;
+    const pre = p === "404.html" ? "/" : "";
+    const dd = /<div class="nav-dropdown" data-nav-dropdown>([\s\S]*?)<\/div>\s*<\/div>/.exec(s);
+    assert.ok(dd, `${p}: STUDIOS dropdown`);
+    assert.ok(dd[1].includes(`<a href="${pre}studios.html" class="nav-link">STUDIOS</a>`), `${p}: STUDIOS still links to studios.html`);
+    assert.match(dd[1], /<button type="button" class="nav-dropdown-toggle" aria-expanded="false" aria-controls="studiosMenu" aria-label="[^"]+">/, `${p}: toggle`);
+    const items = [...dd[1].matchAll(/<a href="([^"]+)">([A-Z]+)<\/a>/g)].map((m) => `${m[2]}=${m[1]}`);
+    assert.deepEqual(items, [`MIXING=${pre}mixing.html`, `RECORDING=${pre}recording.html`, `MASTERING=${pre}mastering.html`], p);
+
+    const mobile = /<nav class="mobile-menu"[\s\S]*?<\/nav>/.exec(s)[0];
+    assert.match(mobile, /class="mobile-submenu-toggle" aria-expanded="false" aria-controls="mobileStudiosMenu"/, `${p}: mobile toggle`);
+    const sub = /<div class="mobile-submenu-list" id="mobileStudiosMenu" hidden>([\s\S]*?)<\/div>/.exec(mobile);
+    assert.ok(sub, `${p}: mobile sub-menu`);
+    assert.deepEqual([...sub[1].matchAll(/href="([^"]+)"/g)].map((m) => m[1]), [`${pre}mixing.html`, `${pre}recording.html`, `${pre}mastering.html`], p);
+  }
+});
+
+test("Studios service cards are whole-card links; service CTAs lead to checkout or the request form", () => {
+  const studios = read("studios.html");
+  const cards = [...studios.matchAll(/<a class="service-card" href="([^"]+)">[\s\S]*?<h3>([A-Z ]+)<\/h3>[\s\S]*?<\/a>/g)].map((m) => `${m[2]}=${m[1]}`);
+  assert.deepEqual(cards, ["RECORDING=recording.html", "MIXING=mixing.html", "MASTERING=mastering.html"]);
+
+  const recording = read("recording.html");
+  for (const pkg of ["starter", "pro", "legend"]) {
+    assert.ok(recording.includes(`href="checkout.html?package=${pkg}"`), `recording: ${pkg} → checkout`);
+  }
+  assert.ok(read("mastering.html").includes('href="booking.html?service=mastering#bookingRequestForm"'), "mastering CTA");
+  assert.match(read("mixing.html"), /href="mailto:[^"]+@mrkll\.com" class="btn"/, "mixing CTA");
+  const booking = read("booking.html");
+  for (const v of ["recording", "content", "mixing", "mastering"]) assert.ok(booking.includes(`<option value="${v}">`), `booking form offers ${v}`);
 });

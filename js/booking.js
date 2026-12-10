@@ -30,6 +30,10 @@
     session: document.getElementById("session-time"),
     button: document.getElementById("continueBtn") || document.querySelector(".summary-card .btn"),
     message: document.getElementById("bookingMessage"),
+    status: document.getElementById("calendarStatus"),
+    statusText: document.getElementById("calendarStatusText"),
+    retry: document.getElementById("calendarRetry"),
+    contact: document.getElementById("calendarContact"),
     packageButtons: Array.prototype.slice.call(document.querySelectorAll("[data-package]")),
   };
   var buttonLabel = el.button ? el.button.textContent.trim() : "CONTINUE →";
@@ -46,7 +50,9 @@
     loadSeq: 0,
     loading: false,
     submitting: false,
+    problem: null, // { kind, message, retry } when the availability could not be loaded
   };
+  var defaultPackageName = el.packageName ? el.packageName.textContent.trim() : "Recording Session";
 
   /* ---------------- helpers ---------------- */
 
@@ -142,7 +148,13 @@
       b.setAttribute("aria-pressed", active ? "true" : "false");
       b.disabled = state.submitting;
     });
-    if (!state.pkg) return;
+    if (!state.pkg) {
+      // Never show a price or a duration the server has not confirmed.
+      el.packageName.textContent = defaultPackageName;
+      el.duration.textContent = "—";
+      el.price.textContent = "—";
+      return;
+    }
     el.packageName.textContent = state.pkg.name;
     el.duration.textContent = core.formatDuration(state.pkg.durationMinutes);
     el.price.textContent = core.formatPrice(state.pkg.priceCents, state.pkg.currency);
@@ -150,8 +162,9 @@
 
   function renderNav() {
     if (el.monthTitle && state.month) el.monthTitle.textContent = core.monthLabel(state.month);
-    if (el.prev) el.prev.disabled = state.submitting || !state.month || state.month <= state.minMonth;
-    if (el.next) el.next.disabled = state.submitting || !state.month || state.month >= state.maxMonth;
+    var blocked = state.submitting || state.loading || Boolean(state.problem) || !state.month;
+    if (el.prev) el.prev.disabled = blocked || state.month <= state.minMonth;
+    if (el.next) el.next.disabled = blocked || state.month >= state.maxMonth;
   }
 
   function renderDays() {
@@ -229,7 +242,40 @@
     }
   }
 
+  // Calendar state, shown in the calendar itself:
+  //   loading → ready | empty (no bookable date this month) | error | config
+  function calendarState() {
+    if (state.problem) return state.problem.kind === "config" ? "config" : "error";
+    if (state.loading) return "loading";
+    if (!state.days.length) return "loading";
+    return core.hasAvailableDay(state.days) ? "ready" : "empty";
+  }
+
+  function renderStatus() {
+    var name = calendarState();
+    var text = "";
+    if (state.problem) {
+      text = state.problem.message;
+    } else if (name === "loading") {
+      text = "Loading availability…";
+    } else if (name === "empty") {
+      text = "No available dates in " + core.monthLabel(state.month) + "." +
+        (state.month < state.maxMonth ? " Please try the next month." : "");
+    }
+    if (el.panel) {
+      el.panel.setAttribute("data-state", name);
+      el.panel.classList.toggle("has-problem", Boolean(state.problem));
+    }
+    if (!el.status) return;
+    el.status.hidden = !text;
+    el.status.className = "calendar-status booking-message" + (state.problem ? "" : " info");
+    el.statusText.textContent = text;
+    if (el.retry) el.retry.hidden = !(state.problem && state.problem.retry);
+    if (el.contact) el.contact.hidden = !(state.problem && !state.problem.retry);
+  }
+
   function render() {
+    renderStatus();
     renderPackage();
     renderNav();
     renderDays();
@@ -243,6 +289,7 @@
   function loadMonth(month, options) {
     var keepSelection = options && options.keepSelection;
     var seq = ++state.loadSeq;
+    state.problem = null;
     setLoading(true);
     render();
     var url = "/api/availability?package=" + encodeURIComponent(state.packageId) + (month ? "&month=" + encodeURIComponent(month) : "");
@@ -266,11 +313,26 @@
         render();
         return;
       }
-      var code = r.json && r.json.error && r.json.error.code;
+      var error = r.json && r.json.error;
+      var code = error && error.code;
       if (code === "MONTH_OUT_OF_RANGE" && month) {
         return loadMonth(null);
       }
-      showMessage(core.errorFor(r.status, code).message);
+      // No calendar without real data: clear it and say what went wrong.
+      state.problem = core.availabilityError(r.status, code);
+      state.days = [];
+      state.pkg = null;
+      state.selectedDate = null;
+      state.selectedSlot = null;
+      if (window.console && console.warn) {
+        // Diagnosis aid (Preview: detail / reason come from the API, never secrets).
+        console.warn("[MRKLL booking] availability unavailable:", JSON.stringify({
+          status: r.status,
+          code: code || null,
+          reason: (error && error.reason) || null,
+          detail: (error && error.detail) || null,
+        }));
+      }
       render();
     });
   }
@@ -359,6 +421,7 @@
   if (el.prev) el.prev.addEventListener("click", function () { goToMonth(-1); });
   if (el.next) el.next.addEventListener("click", function () { goToMonth(1); });
   if (el.button) el.button.addEventListener("click", startCheckout);
+  if (el.retry) el.retry.addEventListener("click", function () { loadMonth(state.month); });
 
   // Back from Stripe with the browser's back button (page restored from cache).
   window.addEventListener("pageshow", function (event) {

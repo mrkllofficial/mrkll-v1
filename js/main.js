@@ -48,6 +48,110 @@ if(hamburger && mobileMenu){
 }
 
 /* =========================
+   STUDIOS DROPDOWN (desktop header)
+   Mouse: opens on hover. Click / tap on the chevron: opens and stays open.
+   Keyboard: Enter / Space / ArrowDown on the chevron, arrows inside the
+   menu, Escape closes and returns focus. Closes on an outside click, on
+   leaving the menu with Tab, and when an item is chosen.
+========================= */
+
+document.querySelectorAll("[data-nav-dropdown]").forEach(dropdown => {
+
+    const toggle = dropdown.querySelector(".nav-dropdown-toggle");
+    const menu = dropdown.querySelector(".nav-dropdown-menu");
+    if(!toggle || !menu) return;
+
+    const items = Array.from(menu.querySelectorAll("a"));
+    const hoverDevice = window.matchMedia("(hover: hover) and (pointer: fine)");
+    let closeTimer = null;
+    let pinned = false; // opened by click / keyboard: hover-out does not close it
+
+    const isOpen = () => dropdown.classList.contains("open");
+
+    function setOpen(open, focus){
+        clearTimeout(closeTimer);
+        if(!open) pinned = false;
+        dropdown.classList.toggle("open", open);
+        toggle.setAttribute("aria-expanded", String(open));
+        if(open && focus === "first") items[0].focus();
+        if(open && focus === "last") items[items.length - 1].focus();
+    }
+
+    dropdown.addEventListener("mouseenter", () => {
+        if(hoverDevice.matches) setOpen(true);
+    });
+
+    dropdown.addEventListener("mouseleave", () => {
+        if(!hoverDevice.matches || pinned) return;
+        closeTimer = setTimeout(() => setOpen(false), 200);
+    });
+
+    toggle.addEventListener("click", () => {
+        if(isOpen() && !pinned && hoverDevice.matches){
+            pinned = true; // already open from hover: a click keeps it open
+            return;
+        }
+        const open = !isOpen();
+        setOpen(open);
+        pinned = open;
+    });
+
+    toggle.addEventListener("keydown", event => {
+        if(event.key === "ArrowDown" || event.key === "ArrowUp"){
+            event.preventDefault();
+            setOpen(true, event.key === "ArrowDown" ? "first" : "last");
+            pinned = true;
+        }
+    });
+
+    menu.addEventListener("keydown", event => {
+        const index = items.indexOf(document.activeElement);
+        let next = null;
+        if(event.key === "ArrowDown") next = (index + 1) % items.length;
+        if(event.key === "ArrowUp") next = (index - 1 + items.length) % items.length;
+        if(event.key === "Home") next = 0;
+        if(event.key === "End") next = items.length - 1;
+        if(next !== null){
+            event.preventDefault();
+            items[next].focus();
+        }
+    });
+
+    items.forEach(item => item.addEventListener("click", () => setOpen(false)));
+
+    dropdown.addEventListener("focusout", event => {
+        if(event.relatedTarget && !dropdown.contains(event.relatedTarget)) setOpen(false);
+    });
+
+    document.addEventListener("click", event => {
+        if(isOpen() && !dropdown.contains(event.target)) setOpen(false);
+    });
+
+    document.addEventListener("keydown", event => {
+        if(event.key !== "Escape" || !isOpen()) return;
+        const hadFocus = dropdown.contains(document.activeElement);
+        setOpen(false);
+        if(hadFocus) toggle.focus();
+    });
+
+});
+
+/* STUDIOS sub-menu inside the mobile menu (touch) */
+document.querySelectorAll(".mobile-submenu-toggle").forEach(button => {
+
+    const list = document.getElementById(button.getAttribute("aria-controls"));
+    if(!list) return;
+
+    button.addEventListener("click", () => {
+        const open = button.getAttribute("aria-expanded") !== "true";
+        button.setAttribute("aria-expanded", String(open));
+        button.setAttribute("aria-label", open ? "Hide Studios services" : "Show Studios services");
+        list.hidden = !open;
+    });
+
+});
+
+/* =========================
    WHATSAPP (js/site-config.js)
 ========================= */
 
@@ -126,20 +230,30 @@ const navLinks = document.querySelectorAll(".nav-link");
 
 let activePage = current;
 
-if (
-    current === "booking.html" ||
-    current === "mixing.html" ||
-    current === "mastering.html"
-){
+const STUDIO_PAGES = ["booking.html", "checkout.html", "mixing.html", "recording.html", "mastering.html"];
+
+if (STUDIO_PAGES.includes(current)){
     activePage = "studios.html";
 }
 
+const hrefPage = link => (link.getAttribute("href") || "").split("/").pop();
+
 navLinks.forEach(link => {
 
-    if(link.getAttribute("href") === activePage){
+    if(hrefPage(link) === activePage){
 
         link.classList.add("active");
 
+    }
+
+});
+
+// The current service page inside the STUDIOS menus (desktop and mobile)
+document.querySelectorAll(".nav-dropdown-menu a, .mobile-submenu-list a").forEach(link => {
+
+    if(current && hrefPage(link) === current){
+        link.classList.add("active");
+        link.setAttribute("aria-current", "page");
     }
 
 });

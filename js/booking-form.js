@@ -11,6 +11,15 @@
   var startedAt = Date.now();
   var sending = false;
 
+  // booking.html?service=mastering (CTA on the Mastering page) preselects the service.
+  try {
+    var wanted = new URLSearchParams(window.location.search).get("service");
+    var select = form.elements.service;
+    if (wanted && select && Array.prototype.some.call(select.options, function (o) { return o.value === wanted; })) {
+      select.value = wanted;
+    }
+  } catch (e) { /* old browsers: no preselection */ }
+
   var LABELS = {
     name: "your name", email: "a valid e-mail", phone: "a valid phone number", service: "a service",
     projectType: "a project type", preferredDate: "a valid date", preferredTime: "a valid time",

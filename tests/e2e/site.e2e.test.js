@@ -159,6 +159,226 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     }
   });
 
+  const menuState = (page) => page.evaluate(() => {
+    const dd = document.querySelector("[data-nav-dropdown]");
+    const menu = dd.querySelector(".nav-dropdown-menu");
+    return {
+      open: dd.classList.contains("open"),
+      expanded: dd.querySelector(".nav-dropdown-toggle").getAttribute("aria-expanded"),
+      visibility: getComputedStyle(menu).visibility,
+    };
+  });
+  const waitClosed = (page) => page.waitForFunction(() => {
+    const dd = document.querySelector("[data-nav-dropdown]");
+    return !dd.classList.contains("open") && getComputedStyle(dd.querySelector(".nav-dropdown-menu")).visibility === "hidden";
+  });
+
+  await t.test("STUDIOS dropdown (desktop mouse): hover opens, leaving closes, items navigate, header unchanged", async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    for (const p of PAGES) {
+      await page.goto(`${server.base}/${p}`);
+      assert.equal(await page.locator(".nav-inner").evaluate((e) => e.getBoundingClientRect().height), 80, `${p}: header height`);
+      assert.equal((await menuState(page)).visibility, "hidden", `${p}: closed at load`);
+    }
+    await page.goto(`${server.base}/index.html`);
+    await page.hover(".nav-dropdown .nav-link");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".nav-dropdown-menu")).visibility === "visible");
+    assert.deepEqual(await menuState(page), { open: true, expanded: "true", visibility: "visible" });
+
+    // Below the header, inside the viewport, above the page content.
+    const nav = await page.locator(".navbar").boundingBox();
+    const box = await page.locator(".nav-dropdown-menu").boundingBox();
+    assert.ok(box.y >= nav.y + nav.height - 20, "menu starts at the bottom of the header");
+    assert.ok(box.x >= 0 && box.x + box.width <= 1440, "inside the viewport");
+    const topElement = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y).closest(".nav-dropdown-menu") !== null,
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    assert.ok(topElement, "nothing covers the menu");
+    assert.deepEqual(await page.$$eval(".nav-dropdown-menu a", (as) => as.map((a) => `${a.textContent.trim()} ${a.getAttribute("href")}`)),
+      ["MIXING mixing.html", "RECORDING recording.html", "MASTERING mastering.html"]);
+
+    // The pointer can travel from STUDIOS into the menu without closing it.
+    await page.hover(".nav-dropdown-menu a[href='recording.html']");
+    assert.equal((await menuState(page)).open, true);
+    await page.mouse.move(700, 600);
+    await waitClosed(page);
+
+    // STUDIOS itself still goes to studios.html
+    await page.click(".nav-dropdown .nav-link");
+    await page.waitForURL(/\/studios\.html$/);
+
+    for (const [href, title] of [["mixing.html", /MIXING/i], ["recording.html", /RECORDING/i], ["mastering.html", /MASTERING/i]]) {
+      await page.hover(".nav-dropdown .nav-link");
+      await page.click(`.nav-dropdown-menu a[href='${href}']`);
+      await page.waitForURL(new RegExp(`/${href.replace(".", "\\.")}$`));
+      assert.match(await page.title(), title);
+      assert.equal(await page.getAttribute(".nav-dropdown .nav-link", "class"), "nav-link active", `${href}: STUDIOS marked active`);
+      assert.equal(await page.getAttribute(`.nav-dropdown-menu a[href='${href}']`, "aria-current"), "page");
+    }
+    await context.close();
+  });
+
+  await t.test("STUDIOS dropdown: click opens and stays open; outside click and Escape close it", async () => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    await page.goto(`${server.base}/records.html`);
+    await page.click(".nav-dropdown-toggle");
+    assert.equal((await menuState(page)).open, true);
+    await page.mouse.move(640, 500); // moving away does not close a clicked-open menu
+    await page.waitForTimeout(400);
+    assert.equal((await menuState(page)).open, true);
+    await page.mouse.click(640, 500);
+    await waitClosed(page);
+    await page.click(".nav-dropdown-toggle");
+    await page.keyboard.press("Escape");
+    await waitClosed(page);
+    assert.equal(await page.evaluate(() => document.activeElement.classList.contains("nav-dropdown-toggle")), true, "focus back on the toggle");
+    await context.close();
+  });
+
+  await t.test("STUDIOS dropdown: keyboard only", async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    await page.goto(`${server.base}/contact.html`);
+    await page.focus(".nav-dropdown .nav-link");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.className), "nav-dropdown-toggle", "toggle follows STUDIOS in tab order");
+    await page.keyboard.press("Enter");
+    assert.equal((await menuState(page)).expanded, "true");
+    await page.keyboard.press("Escape");
+    await waitClosed(page);
+    // Closed menu items are not in the tab order: Tab goes straight to LIVE.
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("href")), "live.html");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("ArrowDown");
+    const focused = () => page.evaluate(() => document.activeElement.getAttribute("href"));
+    assert.equal(await focused(), "mixing.html");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await focused(), "recording.html");
+    await page.keyboard.press("End");
+    assert.equal(await focused(), "mastering.html");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await focused(), "mixing.html", "wraps around");
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await focused(), "mastering.html");
+    // Tab out of the menu closes it.
+    await page.keyboard.press("Tab");
+    await waitClosed(page);
+    // Enter on an item navigates.
+    await page.focus(".nav-dropdown-toggle");
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await focused(), "mastering.html");
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/mastering\.html$/);
+    await context.close();
+  });
+
+  await t.test("STUDIOS dropdown on a touch tablet (no hover): tap the chevron, tap an item, tap outside", async () => {
+    const context = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    await page.goto(`${server.base}/index.html`);
+    assert.equal(await page.evaluate(() => matchMedia("(hover: hover) and (pointer: fine)").matches), false, "touch device");
+    await page.tap(".nav-dropdown-toggle");
+    assert.equal((await menuState(page)).open, true);
+    await page.tap("h1");
+    await waitClosed(page);
+    await page.tap(".nav-dropdown-toggle");
+    await page.tap(".nav-dropdown-menu a[href='mixing.html']");
+    await page.waitForURL(/\/mixing\.html$/);
+    await page.tap(".nav-dropdown .nav-link");
+    await page.waitForURL(/\/studios\.html$/);
+    await context.close();
+  });
+
+  await t.test("STUDIOS in the mobile menu: sub-menu opens with a tap and leads to each service", async () => {
+    for (const [width, height] of [[360, 640], [390, 844], [768, 1024]]) {
+      for (const href of ["mixing.html", "recording.html", "mastering.html"]) {
+        const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+        const page = await context.newPage();
+        await page.goto(`${server.base}/index.html`);
+        await page.tap("#hamburger");
+        await page.waitForFunction(() => document.getElementById("mobileMenu").classList.contains("active"));
+        await page.waitForTimeout(450); // slide-in transition
+        assert.equal(await page.isVisible("#mobileStudiosMenu"), false, "collapsed by default");
+        await page.tap(".mobile-submenu-toggle");
+        assert.equal(await page.getAttribute(".mobile-submenu-toggle", "aria-expanded"), "true");
+        assert.equal(await page.isVisible(`#mobileStudiosMenu a[href='${href}']`), true);
+        // Every menu entry is reachable (the menu scrolls if the screen is short).
+        const last = page.locator("#mobileMenu a[href='contact.html']");
+        await last.scrollIntoViewIfNeeded();
+        assert.equal(await last.isVisible(), true, `${width}x${height}: CONTACT reachable`);
+        await page.locator(`#mobileStudiosMenu a[href='${href}']`).scrollIntoViewIfNeeded();
+        await page.tap(`#mobileStudiosMenu a[href='${href}']`);
+        await page.waitForURL(new RegExp(`/${href.replace(".", "\\.")}$`));
+        assert.equal(await page.evaluate(() => document.body.classList.contains("menu-open")), false);
+        await context.close();
+      }
+    }
+  });
+
+  await t.test("Studios service cards: the whole card is a link (mouse, touch, keyboard); size unchanged", async () => {
+    const cards = [["recording.html", "RECORDING"], ["mixing.html", "MIXING"], ["mastering.html", "MASTERING"]];
+    for (const width of [390, 1440]) {
+      const context = await browser.newContext({ viewport: { width, height: 900 } });
+      const page = await context.newPage();
+      for (const [href, name] of cards) {
+        await page.goto(`${server.base}/studios.html`);
+        const card = page.locator(`a.service-card[href='${href}']`);
+        await card.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(100);
+        const box = await card.boundingBox();
+        assert.equal(Math.round(box.height), 320, `${name}: original card height`);
+        assert.match(await card.locator("h3").textContent(), new RegExp(name));
+        // Click the photo area (top-left corner), far from the text.
+        await page.mouse.click(box.x + 12, box.y + 12);
+        await page.waitForURL(new RegExp(`/${href.replace(".", "\\.")}$`));
+      }
+      await context.close();
+    }
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    await page.goto(`${server.base}/studios.html`);
+    await page.focus("a.service-card[href='recording.html']");
+    await page.keyboard.press("Tab"); // real keyboard focus → :focus-visible
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("href")), "mixing.html");
+    await page.waitForTimeout(400); // colour transition
+    const focusLook = await page.$eval("a.service-card[href='mixing.html']", (a) => getComputedStyle(a.querySelector("h3")).color);
+    assert.equal(focusLook, "rgb(255, 26, 26)", "keyboard focus shows the hover look");
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/mixing\.html$/);
+    // Content Creation has no page: it stays a plain card.
+    await page.goto(`${server.base}/studios.html`);
+    assert.equal(await page.locator(".service-card", { hasText: "CONTENT CREATION" }).evaluate((e) => e.tagName), "DIV");
+    await context.close();
+  });
+
+  await t.test("service page CTAs: Recording packages → checkout, Mastering → request form, Mixing → e-mail", async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    await page.route("**/api/availability**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
+    for (const pkg of ["starter", "pro", "legend"]) {
+      await page.goto(`${server.base}/recording.html`);
+      await page.click(`a[href='checkout.html?package=${pkg}']`);
+      await page.waitForURL(new RegExp(`/checkout\\.html\\?package=${pkg}$`));
+      assert.equal(await page.getAttribute(`[data-package='${pkg}']`, "aria-pressed"), "true");
+    }
+    await page.goto(`${server.base}/recording.html`);
+    for (const sel of ["a.cta-button[href='#packages']", "a.hero-link[href='#experience']"]) {
+      const target = (await page.getAttribute(sel, "href")).slice(1);
+      assert.equal(await page.locator(`#${target}`).count(), 1, `${sel} target exists`);
+    }
+    await page.goto(`${server.base}/mastering.html`);
+    await page.click("a.btn:has-text('ORDER MASTERING')");
+    await page.waitForURL(/\/booking\.html\?service=mastering#bookingRequestForm$/);
+    assert.equal(await page.inputValue("#bf-service"), "mastering", "service preselected");
+    await page.goto(`${server.base}/mixing.html`);
+    assert.match(await page.getAttribute("a.btn:has-text('EMAIL')", "href"), /^mailto:/);
+    // BOOK NOW in the header
+    assert.equal(await page.getAttribute(".cta-nav", "href"), "contact.html");
+    await context.close();
+  });
+
   await t.test("unknown URLs get the custom 404 page", async () => {
     const context = await browser.newContext();
     const page = await context.newPage();

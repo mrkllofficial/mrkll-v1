@@ -136,3 +136,164 @@ body.menu-open { overflow: hidden; }
 @media (max-width: 380px) {
   .feature { padding: 24px; }
 }
+
+/* ---------------------------------------------------------------------
+   Checkout calendar states (js/booking.js): loading, no dates, error,
+   service not configured. Same message box and button styles as the
+   rest of the checkout; when the availability cannot be loaded the empty
+   grid is hidden so the calendar never looks usable without real data.
+   --------------------------------------------------------------------- */
+.calendar-status { margin: 24px 0 0; }
+.calendar-status[hidden] { display: none !important; }
+.calendar-status p { margin: 0; color: inherit; }
+.calendar-status .calendar-action {
+  display: inline-block;
+  margin-top: 14px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: .8rem;
+  letter-spacing: 2px;
+  border-radius: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.calendar-status .calendar-action:hover,
+.calendar-status .calendar-action:focus-visible { border-color: #ff1d1d; color: #ff1d1d; }
+.calendar-panel.has-problem .calendar-weekdays,
+.calendar-panel.has-problem .calendar-days,
+.calendar-panel.has-problem .calendar-legend,
+.calendar-panel.has-problem .time-slots { display: none; }
+
+/* ---------------------------------------------------------------------
+   STUDIOS dropdown (desktop header) — js/main.js
+   Same language as the header: dark translucent panel like the scrolled
+   navbar, the existing pill links with the red hover, existing easing.
+   The STUDIOS link still goes to studios.html; the small chevron next to
+   it opens the menu on click / keyboard (mouse hover opens it too).
+   --------------------------------------------------------------------- */
+.nav-dropdown {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.nav-dropdown-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: -10px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  transition: color .35s ease, transform .35s ease;
+}
+.nav-dropdown-toggle:hover,
+.nav-dropdown.open .nav-dropdown-toggle { color: var(--red); }
+.nav-dropdown.open .nav-dropdown-toggle svg { transform: rotate(180deg); }
+.nav-dropdown-toggle svg { transition: transform .35s ease; }
+.nav-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 14px);
+  left: 50%;
+  min-width: 200px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: rgba(5, 5, 5, .94);
+  border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 18px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, .45);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 8px);
+  transition: opacity .3s ease, transform .3s ease, visibility 0s linear .3s;
+  z-index: 1001;
+}
+/* invisible bridge so the pointer can travel from STUDIOS to the menu */
+.nav-dropdown-menu::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -16px;
+  height: 16px;
+}
+.nav-dropdown.open .nav-dropdown-menu {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+  transition: opacity .3s ease, transform .3s ease, visibility 0s;
+}
+.nav-dropdown-menu a {
+  display: block;
+  white-space: nowrap;
+}
+.nav-dropdown-menu a.active { color: var(--red); }
+
+/* STUDIOS sub-menu inside the full-screen mobile menu */
+.mobile-menu {
+  overflow-y: auto;
+  justify-content: safe center;
+}
+.mobile-submenu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.mobile-submenu-head { position: relative; }
+.mobile-submenu-toggle {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  margin-left: 10px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--red);
+  font-family: "Bebas Neue", sans-serif;
+  font-size: 2.2rem;
+  line-height: 1;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: transform .35s ease;
+}
+.mobile-submenu-toggle[aria-expanded="true"] { transform: translateY(-50%) rotate(45deg); }
+.mobile-submenu-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.mobile-menu .mobile-submenu-list a {
+  font-size: 1.9rem;
+  color: rgba(255, 255, 255, .72);
+}
+.mobile-menu .mobile-submenu-list a:hover,
+.mobile-menu .mobile-submenu-list a.active { color: var(--red); }
+
+/* Studios → Services: Recording, Mixing and Mastering cards are links to
+   their pages. Same card, same hover; keyboard focus gets the hover look. */
+a.service-card {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+a.service-card:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 4px;
+  transform: translateY(-6px);
+  border-color: rgba(255, 30, 30, .25);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, .45);
+}
+a.service-card:focus-visible h3 { color: var(--red); }
+a.service-card:focus-visible h3::after { width: 60px; }
+a.service-card:active { transform: translateY(-3px); }

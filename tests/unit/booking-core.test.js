@@ -87,3 +87,23 @@ test("the browser module has no price, duration or rule of its own", () => {
   assert.doesNotMatch(src, /bookedDays|bookedSlots/, "no simulated availability");
   assert.doesNotMatch(src, /innerHTML\s*=(?!\s*"";)/, "innerHTML only used to empty containers");
 });
+
+test("availabilityError: configuration vs connection vs temporary failures", () => {
+  assert.deepEqual(
+    [core.availabilityError(500, "CONFIG_ERROR").kind, core.availabilityError(500, "CONFIG_ERROR").retry],
+    ["config", false]);
+  assert.match(core.availabilityError(500, "CONFIG_ERROR").message, /contact us/);
+  assert.equal(core.availabilityError(404, "PACKAGE_NOT_FOUND").kind, "config");
+  assert.deepEqual([core.availabilityError(0).kind, core.availabilityError(0).retry], ["network", true]);
+  assert.equal(core.availabilityError(503, "SERVICE_UNAVAILABLE").kind, "temporary");
+  assert.equal(core.availabilityError(500).kind, "temporary", "non-JSON 500 (crashed function)");
+  assert.equal(core.availabilityError(429).kind, "temporary");
+  assert.match(core.availabilityError(429).message, /Too many attempts/);
+});
+
+test("hasAvailableDay", () => {
+  assert.equal(core.hasAvailableDay([{ status: "closed" }, { status: "available" }]), true);
+  assert.equal(core.hasAvailableDay([{ status: "closed" }, { status: "past" }]), false);
+  assert.equal(core.hasAvailableDay([]), false);
+  assert.equal(core.hasAvailableDay(null), false);
+});

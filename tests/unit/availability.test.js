@@ -133,29 +133,60 @@ test("month boundaries follow Madrid time, not UTC", async () => {
   assert.equal(r.json.minMonth, "2027-01");
 });
 
-test("missing configuration returns 500 without details", async () => {
-  const h = createAvailabilityHandler({
-    getRepository: () => { throw new ConfigError("Missing environment variable SUPABASE_SECRET_KEY"); },
-    now: () => NOW,
-  });
-  const r = await invoke(h, { query: { package: "pro" } });
-  assert.equal(r.status, 500);
-  assert.equal(r.json.error.code, "CONFIG_ERROR");
-  assert.doesNotMatch(r.body, /SUPABASE/);
+test("missing configuration: 500 CONFIG_ERROR; the variable is named only outside Production", async () => {
+  const getRepository = () => { throw new ConfigError("Missing environment variable SUPABASE_SECRET_KEY"); };
+  const prod = await invoke(createAvailabilityHandler({ getRepository, now: () => NOW, env: { VERCEL_ENV: "production" } }), { query: { package: "pro" } });
+  assert.equal(prod.status, 500);
+  assert.equal(prod.json.error.code, "CONFIG_ERROR");
+  assert.doesNotMatch(prod.body, /SUPABASE/);
+  assert.equal(prod.json.error.detail, undefined);
+
+  const preview = await invoke(createAvailabilityHandler({ getRepository, now: () => NOW, env: { VERCEL_ENV: "preview" } }), { query: { package: "pro" } });
+  assert.equal(preview.status, 500);
+  assert.equal(preview.json.error.code, "CONFIG_ERROR");
+  assert.equal(preview.json.error.detail, "Missing environment variable SUPABASE_SECRET_KEY");
+
+  // An unexpected initialisation error is never echoed.
+  const other = await invoke(createAvailabilityHandler({
+    getRepository: () => { throw new Error("secret sb_secret_abc at https://x.supabase.co"); }, now: () => NOW, env: {},
+  }), { query: { package: "pro" } });
+  assert.equal(other.json.error.detail, "Unable to initialise data access");
+  assert.doesNotMatch(other.body, /sb_secret|supabase\.co/);
 });
 
-test("database failure returns 503 without leaking internals", async () => {
-  const repo = fakeRepository({
+test("database failure returns 503 without leaking internals; Preview gets a coarse reason", async () => {
+  const failing = (message, code) => fakeRepository({
     async getAvailability() {
-      const e = new Error("connection to server at 10.0.0.1 failed: password authentication failed");
-      e.code = "08006";
+      const e = new Error(message);
+      e.code = code;
       throw e;
     },
   });
-  const r = await invoke(handlerWith(repo), { query: { package: "pro" } });
-  assert.equal(r.status, 503);
-  assert.equal(r.json.error.code, "SERVICE_UNAVAILABLE");
-  assert.doesNotMatch(r.body, /password|10\.0\.0\.1/);
+  const repo = failing("connection to server at 10.0.0.1 failed: password authentication failed", "08006");
+  const prod = await invoke(createAvailabilityHandler({ getRepository: () => repo, now: () => NOW, env: { VERCEL_ENV: "production" } }), { query: { package: "pro" } });
+  assert.equal(prod.status, 503);
+  assert.equal(prod.json.error.code, "SERVICE_UNAVAILABLE");
+  assert.equal(prod.json.error.reason, undefined);
+  assert.doesNotMatch(prod.body, /password|10\.0\.0\.1/);
+
+  const cases = [
+    ["TypeError: fetch failed", "", "database_unreachable"],
+    ["Invalid API key", "", "database_auth_failed"],
+    ["Could not find the function public.get_availability(p_from, p_package_id, p_to) in the schema cache", "PGRST202", "database_schema_missing"],
+    ["relation \"public.studio_settings\" does not exist", "42P01", "database_schema_missing"],
+    ["permission denied for table packages", "42501", "database_permission_denied"],
+    ["something else", "XX000", "database_error"],
+  ];
+  for (const [message, code, reason] of cases) {
+    const r = await invoke(createAvailabilityHandler({ getRepository: () => failing(message, code), now: () => NOW, env: { VERCEL_ENV: "preview" } }), { query: { package: "pro" } });
+    assert.equal(r.status, 503, message);
+    assert.equal(r.json.error.reason, reason, message);
+    assert.doesNotMatch(r.body, new RegExp(message.slice(0, 12).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), "raw message not returned");
+  }
+
+  const unseeded = fakeRepository({ async getSettings() { return null; } });
+  const r = await invoke(createAvailabilityHandler({ getRepository: () => unseeded, now: () => NOW, env: {} }), { query: { package: "pro" } });
+  assert.equal(r.json.error.reason, "database_not_seeded");
 });
 
 test("business errors from the database are mapped", async () => {

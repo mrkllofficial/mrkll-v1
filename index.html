@@ -44,7 +44,15 @@
         <div class="nav-links">
             <a href="index.html" class="nav-link">HOME</a>
             <a href="records.html" class="nav-link">RECORDS</a>
-            <a href="studios.html" class="nav-link">STUDIOS</a>
+            <div class="nav-dropdown" data-nav-dropdown>
+              <a href="studios.html" class="nav-link">STUDIOS</a>
+              <button type="button" class="nav-dropdown-toggle" aria-expanded="false" aria-controls="studiosMenu" aria-label="Studios services"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+              <div class="nav-dropdown-menu" id="studiosMenu">
+                <a href="mixing.html">MIXING</a>
+                <a href="recording.html">RECORDING</a>
+                <a href="mastering.html">MASTERING</a>
+              </div>
+            </div>
             <a href="live.html" class="nav-link">LIVE</a>
             <a href="clothing.html" class="nav-link">CLOTHING</a>
             <a href="contact.html" class="nav-link">CONTACT</a>
@@ -322,7 +330,17 @@
 
     <a href="index.html">HOME</a>
     <a href="records.html">RECORDS</a>
-    <a href="studios.html">STUDIOS</a>
+    <div class="mobile-submenu">
+      <div class="mobile-submenu-head">
+        <a href="studios.html">STUDIOS</a>
+        <button type="button" class="mobile-submenu-toggle" aria-expanded="false" aria-controls="mobileStudiosMenu" aria-label="Show Studios services">+</button>
+      </div>
+      <div class="mobile-submenu-list" id="mobileStudiosMenu" hidden>
+        <a href="mixing.html">MIXING</a>
+        <a href="recording.html">RECORDING</a>
+        <a href="mastering.html">MASTERING</a>
+      </div>
+    </div>
     <a href="live.html">LIVE</a>
     <a href="clothing.html">CLOTHING</a>
     <a href="contact.html">CONTACT</a>

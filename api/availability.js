@@ -14,12 +14,18 @@
 // }
 // 400 INVALID_INPUT | MONTH_OUT_OF_RANGE   404 PACKAGE_NOT_FOUND
 // 405 METHOD_NOT_ALLOWED                   500 CONFIG_ERROR   503 SERVICE_UNAVAILABLE
+//
+// Outside Production, CONFIG_ERROR carries `detail` (which variable is
+// missing or invalid, never its value) and SERVICE_UNAVAILABLE carries
+// `reason` (see _lib/diagnostics.js), so a Preview can be diagnosed from the
+// browser's Network tab. The same information is always in the function log.
 
 const { sendJson, sendError, allowMethods, getQuery, log } = require("./_lib/http");
 const { parsePackageId, parseMonth } = require("./_lib/validate");
 const { todayIn, addDays, monthOf, monthBounds, isValidTimeZone } = require("./_lib/time");
 const { mapDbError } = require("./_lib/errors");
 const { ConfigError } = require("./_lib/config");
+const { isProduction, classifyDataError } = require("./_lib/diagnostics");
 const db = require("./_lib/db");
 
 const DAY_STATUSES = new Set(["available", "unavailable", "closed", "past", "out_of_range"]);
@@ -43,7 +49,11 @@ function mapDay(row) {
   };
 }
 
-function createAvailabilityHandler({ getRepository = db.getRepository, now = () => new Date() } = {}) {
+function createAvailabilityHandler({
+  getRepository = db.getRepository,
+  now = () => new Date(),
+  env = process.env,
+} = {}) {
   return async function availabilityHandler(req, res) {
     if (!allowMethods(req, res, ["GET"])) return;
 
@@ -61,10 +71,10 @@ function createAvailabilityHandler({ getRepository = db.getRepository, now = () 
     try {
       repository = getRepository();
     } catch (error) {
-      log("error", "availability_config_error", {
-        message: error instanceof ConfigError ? error.message : "Unable to initialise data access",
-      });
-      return sendError(res, 500, "CONFIG_ERROR", "Booking is temporarily unavailable.");
+      const detail = error instanceof ConfigError ? error.message : "Unable to initialise data access";
+      log("error", "availability_config_error", { message: detail });
+      return sendError(res, 500, "CONFIG_ERROR", "Online booking is not configured.",
+        isProduction(env) ? {} : { detail });
     }
 
     try {
@@ -113,12 +123,15 @@ function createAvailabilityHandler({ getRepository = db.getRepository, now = () 
       if (known) {
         return sendError(res, known.status, known.code, known.message);
       }
+      const reason = classifyDataError(error);
       log("error", "availability_failed", {
+        reason,
         message: error && error.message,
         code: error && error.code,
         packageId,
       });
-      return sendError(res, 503, "SERVICE_UNAVAILABLE", "Availability is temporarily unavailable. Please try again.");
+      return sendError(res, 503, "SERVICE_UNAVAILABLE", "Availability is temporarily unavailable. Please try again.",
+        isProduction(env) ? {} : { reason });
     }
   };
 }
