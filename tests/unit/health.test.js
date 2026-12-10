@@ -68,7 +68,7 @@ test("health: wrong key types and live Stripe keys are reported, not echoed", as
 test("health: database problems are classified", async () => {
   const fail = (message, code) => () => repo({ async getSettings() { const e = new Error(message); e.code = code; throw e; } });
   for (const [getRepository, reason] of [
-    [fail("TypeError: fetch failed", ""), "database_unreachable"],
+    [fail("TypeError: fetch failed", ""), "network_error"],
     [fail("Invalid API key", ""), "database_auth_failed"],
     [fail("Could not find the table 'public.studio_settings' in the schema cache", "PGRST205"), "database_schema_missing"],
     [() => repo({ async getSettings() { return null; } }), "database_not_seeded"],

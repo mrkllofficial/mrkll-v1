@@ -25,7 +25,7 @@ const { parsePackageId, parseMonth } = require("./_lib/validate");
 const { todayIn, addDays, monthOf, monthBounds, isValidTimeZone } = require("./_lib/time");
 const { mapDbError } = require("./_lib/errors");
 const { ConfigError } = require("./_lib/config");
-const { isProduction, classifyDataError } = require("./_lib/diagnostics");
+const { isProduction, classifyDataError, presentAliases } = require("./_lib/diagnostics");
 const db = require("./_lib/db");
 
 const DAY_STATUSES = new Set(["available", "unavailable", "closed", "past", "out_of_range"]);
@@ -47,6 +47,15 @@ function mapDay(row) {
       available: slot.available === true,
     })),
   };
+}
+
+// What went wrong while creating the Supabase client, without any value.
+function initErrorDetail(error) {
+  if (error instanceof ConfigError) return error.message;
+  if (/supabase ?url|supabase ?key/i.test(String(error && error.message))) {
+    return "The Supabase client rejected SUPABASE_URL or SUPABASE_SECRET_KEY";
+  }
+  return `Unable to initialise data access (${(error && error.name) || "Error"})`;
 }
 
 function createAvailabilityHandler({
@@ -71,10 +80,11 @@ function createAvailabilityHandler({
     try {
       repository = getRepository();
     } catch (error) {
-      const detail = error instanceof ConfigError ? error.message : "Unable to initialise data access";
-      log("error", "availability_config_error", { message: detail });
+      const detail = initErrorDetail(error);
+      const aliases = presentAliases(env);
+      log("error", "availability_config_error", { message: detail, otherSupabaseVariables: aliases });
       return sendError(res, 500, "CONFIG_ERROR", "Online booking is not configured.",
-        isProduction(env) ? {} : { detail });
+        isProduction(env) ? {} : { detail, ...(aliases.length ? { otherSupabaseVariables: aliases } : {}) });
     }
 
     try {
@@ -138,3 +148,4 @@ function createAvailabilityHandler({
 
 module.exports = createAvailabilityHandler();
 module.exports.createAvailabilityHandler = createAvailabilityHandler;
+module.exports.initErrorDetail = initErrorDetail;

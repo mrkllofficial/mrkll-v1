@@ -150,7 +150,7 @@ test("missing configuration: 500 CONFIG_ERROR; the variable is named only outsid
   const other = await invoke(createAvailabilityHandler({
     getRepository: () => { throw new Error("secret sb_secret_abc at https://x.supabase.co"); }, now: () => NOW, env: {},
   }), { query: { package: "pro" } });
-  assert.equal(other.json.error.detail, "Unable to initialise data access");
+  assert.equal(other.json.error.detail, "Unable to initialise data access (Error)");
   assert.doesNotMatch(other.body, /sb_secret|supabase\.co/);
 });
 
@@ -170,7 +170,7 @@ test("database failure returns 503 without leaking internals; Preview gets a coa
   assert.doesNotMatch(prod.body, /password|10\.0\.0\.1/);
 
   const cases = [
-    ["TypeError: fetch failed", "", "database_unreachable"],
+    ["TypeError: fetch failed", "", "network_error"],
     ["Invalid API key", "", "database_auth_failed"],
     ["Could not find the function public.get_availability(p_from, p_package_id, p_to) in the schema cache", "PGRST202", "database_schema_missing"],
     ["relation \"public.studio_settings\" does not exist", "42P01", "database_schema_missing"],

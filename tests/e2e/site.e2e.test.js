@@ -176,10 +176,39 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
   await t.test("STUDIOS dropdown (desktop mouse): hover opens, leaving closes, items navigate, header unchanged", async () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
+    const SERVICE = ["mixing.html", "recording.html", "mastering.html", "booking.html", "studios.html"];
     for (const p of PAGES) {
       await page.goto(`${server.base}/${p}`);
       assert.equal(await page.locator(".nav-inner").evaluate((e) => e.getBoundingClientRect().height), 80, `${p}: header height`);
       assert.equal((await menuState(page)).visibility, "hidden", `${p}: closed at load`);
+      await page.waitForTimeout(400); // .35s colour/border transitions
+      // STUDIOS + chevron form one pill: the chevron sits inside the border,
+      // centred on the text, and the pill is as tall as the other links.
+      const g = await page.evaluate(() => {
+        const r = (e) => e.getBoundingClientRect();
+        const dd = document.querySelector(".nav-dropdown");
+        const link = dd.querySelector(".nav-link");
+        const svg = dd.querySelector(".nav-dropdown-toggle svg");
+        const range = document.createRange();
+        range.selectNodeContents(link);
+        const text = range.getBoundingClientRect();
+        const other = r(document.querySelector(".nav-links > a.nav-link"));
+        const cs = getComputedStyle(dd);
+        return {
+          pill: r(dd), svg: r(svg), text, otherHeight: other.height,
+          border: cs.borderTopWidth, radius: cs.borderTopLeftRadius,
+          linkBorder: getComputedStyle(link).borderTopWidth,
+          active: dd.classList.contains("is-active"), activeBorder: cs.borderTopColor,
+        };
+      });
+      assert.ok(g.svg.left > g.text.right && g.svg.right < g.pill.right - 8, `${p}: chevron inside the pill, after the text`);
+      assert.ok(Math.abs((g.svg.top + g.svg.height / 2) - (g.text.top + g.text.height / 2)) <= 1, `${p}: chevron centred on the text`);
+      assert.equal(Math.round(g.pill.height), Math.round(g.otherHeight), `${p}: same height as the other links`);
+      assert.equal(g.border, "1px");
+      assert.equal(g.linkBorder, "0px", `${p}: one border only`);
+      assert.equal(g.radius, "999px");
+      assert.equal(g.active, SERVICE.includes(p), `${p}: active pill on Studios pages only`);
+      if (g.active) assert.equal(g.activeBorder, "rgba(255, 30, 30, 0.35)", `${p}: active border = .nav-link.active`);
     }
     await page.goto(`${server.base}/index.html`);
     await page.hover(".nav-dropdown .nav-link");

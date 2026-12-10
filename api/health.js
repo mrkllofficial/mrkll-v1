@@ -9,11 +9,16 @@
 // names, "ok" flags and coarse reasons. Read-only: it writes nothing.
 //
 // 200 { environment, ready, checks: { <name>: { ok, variables, detail?, … } } }
+//
+// "environment" is VERCEL_ENV. If it reads "local" on Vercel, the project
+// does not expose Vercel's system variables: diagnostics are then hidden
+// (treated as Production) — see _lib/diagnostics.js.
 
 const { sendJson, sendError, allowMethods } = require("./_lib/http");
 const config = require("./_lib/config");
-const { isProduction, classifyDataError } = require("./_lib/diagnostics");
+const { isProduction, classifyDataError, presentAliases } = require("./_lib/diagnostics");
 const db = require("./_lib/db");
+const { initErrorDetail } = require("./availability");
 
 const PACKAGES = ["starter", "pro", "legend"];
 
@@ -34,8 +39,8 @@ async function checkDatabase(getRepository) {
   let repository;
   try {
     repository = getRepository();
-  } catch {
-    return { ok: false, reason: "not_configured" };
+  } catch (error) {
+    return { ok: false, reason: "not_configured", detail: initErrorDetail(error) };
   }
   try {
     const settings = await repository.getSettings();
@@ -51,7 +56,7 @@ async function checkDatabase(getRepository) {
       ...(missing.length ? { reason: "packages_missing", missingPackages: missing } : {}),
     };
   } catch (error) {
-    return { ok: false, reason: classifyDataError(error) };
+    return { ok: false, reason: classifyDataError(error), ...(error && error.status ? { httpStatus: error.status } : {}) };
   }
 }
 
@@ -79,6 +84,11 @@ function createHealthHandler({ env = process.env, getRepository = db.getReposito
       }),
     };
     checks.database = checks.supabase.ok ? await checkDatabase(getRepository) : { ok: false, reason: "not_configured" };
+
+    // Names (never values) of Supabase variables this API does not read,
+    // e.g. from Vercel's Supabase integration: explains a "missing" key.
+    const aliases = presentAliases(env);
+    if (aliases.length) checks.supabase.otherSupabaseVariablesPresent = aliases;
 
     const ready = Object.values(checks).every((c) => c.ok);
     return sendJson(res, 200, {

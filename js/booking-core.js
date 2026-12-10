@@ -148,6 +148,30 @@
       message: "Availability is temporarily unavailable. Please try again in a moment." };
   }
 
+  // Preview / local only: the API adds `detail` (configuration) or `reason`
+  // (database) to its errors; Production never sends them. Value-free text.
+  var REASONS = {
+    supabase_host_not_found: "SUPABASE_URL points to a host that does not exist.",
+    network_error: "No answer from Supabase (network error or timeout).",
+    database_unreachable: "Supabase answered but its database did not (project paused or restarting).",
+    database_auth_failed: "Supabase refused SUPABASE_SECRET_KEY (wrong key, or a key from another project).",
+    database_schema_missing: "The booking tables or functions are missing in this Supabase project (migrations not applied).",
+    database_permission_denied: "This key cannot read the booking tables (a publishable key instead of the secret key?).",
+    database_not_seeded: "Studio settings are missing in the database (seed not applied).",
+    database_error: "Unexpected database error: see the function logs on Vercel.",
+  };
+
+  function diagnosticText(error) {
+    if (!error || typeof error !== "object") return "";
+    var parts = [];
+    if (typeof error.detail === "string" && error.detail) parts.push(error.detail + ".");
+    if (typeof error.reason === "string" && error.reason) parts.push(REASONS[error.reason] || error.reason);
+    if (Array.isArray(error.otherSupabaseVariables) && error.otherSupabaseVariables.length) {
+      parts.push("Also set, but not read by this site: " + error.otherSupabaseVariables.join(", ") + ".");
+    }
+    return parts.length ? "Diagnostic (not shown in production): " + parts.join(" ").replace(/\.\./g, ".") : "";
+  }
+
   function hasAvailableDay(days) {
     return Array.isArray(days) && days.some(function (d) { return d.status === "available"; });
   }
@@ -168,5 +192,6 @@
     errorFor: errorFor,
     availabilityError: availabilityError,
     hasAvailableDay: hasAvailableDay,
+    diagnosticText: diagnosticText,
   };
 });

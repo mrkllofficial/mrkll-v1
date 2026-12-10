@@ -353,6 +353,8 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     assert.equal(await page.isDisabled("#continueBtn"), true);
     assert.equal(await page.isDisabled("#nextMonth"), true);
     assert.ok(page.warnings.some((w) => w.includes("database_unreachable")), "diagnosis in the console");
+    assert.match(await page.textContent("#calendarStatusDetail"), /^Diagnostic \(not shown in production\): Supabase answered but its database did not/);
+    assert.equal(await visible(page, "#calendarStatusDetail"), true);
 
     page.release();
     await page.click("#calendarRetry");
@@ -377,8 +379,32 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     assert.equal(await visible(page, "#calendarRetry"), false);
     assert.equal(await visible(page, "#calendarDays"), false);
     assert.ok(page.warnings.some((w) => w.includes("SUPABASE_URL")), "missing variable named in the console");
+    assert.equal(await visible(page, "#calendarStatusDetail"), true, "Preview diagnostic shown on the page");
+    assert.match(await page.textContent("#calendarStatusDetail"), /Missing environment variable SUPABASE_URL\./);
     assert.deepEqual(page.errors, []);
     await page.context().close();
+  });
+
+  await t.test("Production-style CONFIG_ERROR (no detail): message only, no diagnostic line", async () => {
+    const page = await openWithAvailability((r) => r.fulfill({
+      status: 500, contentType: "application/json",
+      body: JSON.stringify({ error: { code: "CONFIG_ERROR", message: "Online booking is not configured." } }),
+    }));
+    await page.waitForSelector('.calendar-panel[data-state="config"]');
+    assert.equal(await visible(page, "#calendarStatusDetail"), false);
+    await page.context().close();
+  });
+
+  await t.test("key refused and wrong host: the Preview diagnostic names the cause", async () => {
+    for (const [reason, text] of [["database_auth_failed", /refused SUPABASE_SECRET_KEY/], ["supabase_host_not_found", /SUPABASE_URL points to a host that does not exist/], ["network_error", /No answer from Supabase/]]) {
+      const page = await openWithAvailability((r) => r.fulfill({
+        status: 503, contentType: "application/json",
+        body: JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE", message: "x", reason } }),
+      }));
+      await page.waitForSelector('.calendar-panel[data-state="error"]');
+      assert.match(await page.textContent("#calendarStatusDetail"), text, reason);
+      await page.context().close();
+    }
   });
 
   await t.test("no connection: network message, retry offered", async () => {
@@ -392,6 +418,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
   await t.test("non-JSON error page (e.g. a crashed function): temporary error, not a calendar", async () => {
     const page = await openWithAvailability((r) => r.fulfill({ status: 500, contentType: "text/plain", body: "A server error has occurred" }));
     await page.waitForSelector('.calendar-panel[data-state="error"]');
+    assert.equal(await visible(page, "#calendarStatusDetail"), false, "no diagnostic without one from the API (Production)");
     assert.equal(await page.$$eval("#calendarDays [data-date]", (e) => e.length), 0);
     await page.context().close();
   });

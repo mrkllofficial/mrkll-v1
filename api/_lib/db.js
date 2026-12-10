@@ -8,8 +8,19 @@ const { createClient } = require("@supabase/supabase-js");
 const { getSupabaseConfig } = require("./config");
 const { DbError } = require("./errors");
 
-function toDbError(error) {
-  return new DbError(error && error.message ? error.message : "Database error", error && error.code);
+// Keeps the HTTP status (diagnostics: 401 key refused, 5xx database down).
+// On network failures supabase-js gives code "" and puts the cause in
+// `details` ("Caused by: … (ENOTFOUND)"): only that code is kept, never the
+// text (it contains the host name).
+function toDbError(error, status) {
+  let code = error && error.code;
+  if (!code && error && typeof error.details === "string") {
+    const m = /\((E[A-Z0-9_]+|UND_ERR_[A-Z_]+)\)/.exec(error.details);
+    if (m) code = m[1];
+  }
+  const e = new DbError(error && error.message ? error.message : "Database error", code);
+  if (status) e.status = status;
+  return e;
 }
 
 // Repository over a Supabase client. The same interface is implemented in
@@ -17,81 +28,81 @@ function toDbError(error) {
 function createSupabaseRepository(client) {
   return {
     async getSettings() {
-      const { data, error } = await client
+      const { data, error, status } = await client
         .from("studio_settings")
         .select("timezone, max_advance_days, min_notice_hours, buffer_minutes")
         .single();
-      if (error) throw toDbError(error);
+      if (error) throw toDbError(error, status);
       return data;
     },
 
     async getPackage(packageId) {
-      const { data, error } = await client
+      const { data, error, status } = await client
         .from("packages")
         .select("id, name, duration_minutes, price_cents, currency")
         .eq("id", packageId)
         .eq("active", true)
         .maybeSingle();
-      if (error) throw toDbError(error);
+      if (error) throw toDbError(error, status);
       return data || null;
     },
 
     async getAvailability(packageId, fromDate, toDate) {
-      const { data, error } = await client.rpc("get_availability", {
+      const { data, error, status } = await client.rpc("get_availability", {
         p_package_id: packageId,
         p_from: fromDate,
         p_to: toDate,
       });
-      if (error) throw toDbError(error);
+      if (error) throw toDbError(error, status);
       return data || [];
     },
 
     // Temporarily holds a slot. Returns the new booking row (see SQL
     // create_booking_hold) or throws a DbError with a business code.
     async createHold({ packageId, date, startTime, ipHash, releaseTokenHash }) {
-      const { data, error } = await client.rpc("create_booking_hold", {
+      const { data, error, status } = await client.rpc("create_booking_hold", {
         p_package_id: packageId,
         p_date: date,
         p_start_time: startTime,
         p_ip_hash: ipHash,
         p_release_token_hash: releaseTokenHash,
       });
-      if (error) throw toDbError(error);
+      if (error) throw toDbError(error, status);
       const row = Array.isArray(data) ? data[0] : data;
       if (!row) throw new DbError("create_booking_hold returned no row");
       return row;
     },
 
     async attachCheckoutSession(bookingId, sessionId) {
-      const { data, error } = await client.rpc("attach_checkout_session", {
+      const { data, error, status } = await client.rpc("attach_checkout_session", {
         p_booking_id: bookingId,
         p_session_id: sessionId,
       });
-      if (error) throw toDbError(error);
+      if (error) throw toDbError(error, status);
       return data === true;
     },
 
     // reason: "cancelled" | "expired". Proof: Stripe session id and/or token hash.
     async releaseHold(bookingId, reason, { sessionId = null, releaseTokenHash = null } = {}) {
-      const { data, error } = await client.rpc("release_hold", {
+      const { data, error, status } = await client.rpc("release_hold", {
         p_booking_id: bookingId,
         p_reason: reason,
         p_session_id: sessionId,
         p_release_token_hash: releaseTokenHash,
       });
-      if (error) throw toDbError(error);
+      if (error) throw toDbError(error, status);
       return data === true;
     },
 
     // Only returns the hold when the release token matches.
     async findHoldForRelease(bookingId, releaseTokenHash) {
-      const { data, error } = await client
+      const { data, error, status } = await client
         .from("bookings")
         .select("id, status, stripe_checkout_session_id")
         .eq("id", bookingId)
         .eq("release_token_hash", releaseTokenHash)
         .maybeSingle();
-      if (error) throw toDbError(error);
+      if (error) throw toDbError(error, status);
       return data || null;
     },
 
@@ -99,22 +110,22 @@ function createSupabaseRepository(client) {
 
     // "new" | "retry" | "processed"
     async beginStripeEvent(eventId, type, bookingId) {
-      const { data, error } = await client.rpc("begin_stripe_event", {
+      const { data, error, status } = await client.rpc("begin_stripe_event", {
         p_id: eventId, p_type: type, p_booking_id: bookingId,
       });
-      if (error) throw toDbError(error);
+      if (error) throw toDbError(error, status);
       return data;
     },
 
     async finishStripeEvent(eventId) {
-      const { error } = await client.rpc("finish_stripe_event", { p_id: eventId });
-      if (error) throw toDbError(error);
+      const { error, status } = await client.rpc("finish_stripe_event", { p_id: eventId });
+      if (error) throw toDbError(error, status);
     },
 
     // "confirmed" | "already_confirmed" | "needs_review" | "conflict" |
     // "refunded" | "not_found" | "session_mismatch" | "ignored"
     async confirmBooking({ bookingId, sessionId, paymentIntent, amountCents, currency, name, email, phone }) {
-      const { data, error } = await client.rpc("confirm_booking", {
+      const { data, error, status } = await client.rpc("confirm_booking", {
         p_booking_id: bookingId,
         p_session_id: sessionId,
         p_payment_intent: paymentIntent,
@@ -124,53 +135,53 @@ function createSupabaseRepository(client) {
         p_customer_email: email,
         p_customer_phone: phone,
       });
-      if (error) throw toDbError(error);
+      if (error) throw toDbError(error, status);
       return data;
     },
 
     // Returns { booking_id, status, conflict } or null when no booking matches yet.
     async recordRefund({ paymentIntent, chargeId, amountCents, amountRefundedCents }) {
-      const { data, error } = await client.rpc("record_refund", {
+      const { data, error, status } = await client.rpc("record_refund", {
         p_payment_intent: paymentIntent,
         p_charge_id: chargeId,
         p_amount_cents: amountCents,
         p_amount_refunded_cents: amountRefundedCents,
       });
-      if (error) throw toDbError(error);
+      if (error) throw toDbError(error, status);
       return (Array.isArray(data) ? data[0] : data) || null;
     },
 
     async getBookingDetails(bookingId) {
-      const { data, error } = await client.rpc("get_booking_details", { p_booking_id: bookingId });
-      if (error) throw toDbError(error);
+      const { data, error, status } = await client.rpc("get_booking_details", { p_booking_id: bookingId });
+      if (error) throw toDbError(error, status);
       return (Array.isArray(data) ? data[0] : data) || null;
     },
 
     // Booking linked to a Stripe Checkout Session (success page), or null.
     async findBookingBySession(sessionId) {
-      const { data, error } = await client
+      const { data, error, status } = await client
         .from("bookings")
         .select("id")
         .eq("stripe_checkout_session_id", sessionId)
         .maybeSingle();
-      if (error) throw toDbError(error);
+      if (error) throw toDbError(error, status);
       if (!data) return null;
       return this.getBookingDetails(data.id);
     },
 
     async claimNotification(key, bookingId, kind) {
-      const { data, error } = await client.rpc("claim_notification", {
+      const { data, error, status } = await client.rpc("claim_notification", {
         p_key: key, p_booking_id: bookingId, p_kind: kind,
       });
-      if (error) throw toDbError(error);
+      if (error) throw toDbError(error, status);
       return data === true;
     },
 
     async completeNotification(key, outcome, providerMessageId, errorMessage) {
-      const { data, error } = await client.rpc("complete_notification", {
+      const { data, error, status } = await client.rpc("complete_notification", {
         p_key: key, p_outcome: outcome, p_provider_message_id: providerMessageId, p_error: errorMessage,
       });
-      if (error) throw toDbError(error);
+      if (error) throw toDbError(error, status);
       return data === true;
     },
   };

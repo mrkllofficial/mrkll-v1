@@ -32,6 +32,7 @@
     message: document.getElementById("bookingMessage"),
     status: document.getElementById("calendarStatus"),
     statusText: document.getElementById("calendarStatusText"),
+    statusDetail: document.getElementById("calendarStatusDetail"),
     retry: document.getElementById("calendarRetry"),
     contact: document.getElementById("calendarContact"),
     packageButtons: Array.prototype.slice.call(document.querySelectorAll("[data-package]")),
@@ -270,6 +271,11 @@
     el.status.hidden = !text;
     el.status.className = "calendar-status booking-message" + (state.problem ? "" : " info");
     el.statusText.textContent = text;
+    if (el.statusDetail) {
+      var diagnostic = state.problem && state.problem.diagnostic;
+      el.statusDetail.textContent = diagnostic || "";
+      el.statusDetail.hidden = !diagnostic;
+    }
     if (el.retry) el.retry.hidden = !(state.problem && state.problem.retry);
     if (el.contact) el.contact.hidden = !(state.problem && !state.problem.retry);
   }
@@ -320,6 +326,7 @@
       }
       // No calendar without real data: clear it and say what went wrong.
       state.problem = core.availabilityError(r.status, code);
+      state.problem.diagnostic = core.diagnosticText(error);
       state.days = [];
       state.pkg = null;
       state.selectedDate = null;
@@ -331,6 +338,7 @@
           code: code || null,
           reason: (error && error.reason) || null,
           detail: (error && error.detail) || null,
+          otherSupabaseVariables: (error && error.otherSupabaseVariables) || null,
         }));
       }
       render();

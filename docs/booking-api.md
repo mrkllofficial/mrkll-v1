@@ -21,10 +21,24 @@ Le chiavi restano solo lato server.
 | nessuna risposta | Connessione assente o timeout (15 s) | "We couldn't reach the booking system…" + TRY AGAIN |
 
 Fuori da Production la risposta d'errore aggiunge `detail` (500: quale variabile manca o non è
-valida, mai il valore) oppure `reason` (503: `database_unreachable`, `database_auth_failed`,
-`database_schema_missing`, `database_permission_denied`, `database_not_seeded`, `database_error`).
-La pagina li stampa anche nella console del browser (`[MRKLL booking] availability unavailable`).
-In Production restano solo nei log della funzione (Vercel → Logs).
+valida, mai il valore, più `otherSupabaseVariables` se esistono variabili Supabase con altri nomi
+che questo sito non legge) oppure `reason` (503):
+
+| `reason` | Causa |
+|---|---|
+| `supabase_host_not_found` | `SUPABASE_URL` punta a un host inesistente (URL sbagliato o progetto eliminato) |
+| `network_error` | nessuna risposta HTTP: connessione rifiutata, timeout, TLS |
+| `database_unreachable` | Supabase risponde ma il suo database no (progetto in pausa o in riavvio) |
+| `database_auth_failed` | chiave rifiutata (sbagliata, revocata o di un altro progetto) |
+| `database_permission_denied` | la chiave non ha accesso alle tabelle (chiave *publishable* invece della *secret*) |
+| `database_schema_missing` | tabelle/funzioni assenti: migrazioni non applicate a quel progetto |
+| `database_not_seeded` | impostazioni dello studio assenti (seed non applicato) |
+| `database_error` | altro: vedere i log della funzione |
+
+La pagina di checkout le mostra sotto il messaggio ("Diagnostic (not shown in production): …") e
+nella console del browser. Sono attive solo se `VERCEL_ENV` è `preview` o `development` (o in
+locale): se Vercel non espone le *System Environment Variables*, il deploy è trattato come
+Production e i dettagli restano solo nei log della funzione (Vercel → Logs).
 
 ## `POST /api/create-checkout-session`
 
@@ -186,7 +200,9 @@ variabili il calendario mostra "Online booking is not available right now".
 
 ### Diagnosi del calendario su una Preview
 
-1. Apri `<URL>/api/health`: `ready: true` se tutto è a posto. Ogni voce di `checks` dice quali
+1. Apri `<URL>/api/health`: `ready: true` se tutto è a posto. Se risponde 404 su una Preview,
+   Vercel non espone `VERCEL_ENV` (Settings → Environment Variables → *Automatically expose System
+   Environment Variables*). Ogni voce di `checks` dice quali
    variabili controlla e, se manca qualcosa, `detail` (es. `Missing environment variable SUPABASE_URL`)
    o `reason` per il database. Nessun valore viene mai mostrato.
 2. Oppure apri `<URL>/api/availability?package=pro`: con un errore, `detail` / `reason` dicono la causa.

@@ -244,6 +244,10 @@ navLinks.forEach(link => {
 
         link.classList.add("active");
 
+        // STUDIOS pill (link + chevron) shows the active state as a whole
+        const dropdown = link.closest(".nav-dropdown");
+        if(dropdown) dropdown.classList.add("is-active");
+
     }
 
 });

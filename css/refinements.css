@@ -146,6 +146,7 @@ body.menu-open { overflow: hidden; }
 .calendar-status { margin: 24px 0 0; }
 .calendar-status[hidden] { display: none !important; }
 .calendar-status p { margin: 0; color: inherit; }
+.calendar-status p.calendar-status-detail { margin-top: 8px; color: #bbb; font-size: .8rem; }
 .calendar-status .calendar-action {
   display: inline-block;
   margin-top: 14px;
@@ -172,30 +173,69 @@ body.menu-open { overflow: hidden; }
    The STUDIOS link still goes to studios.html; the small chevron next to
    it opens the menu on click / keyboard (mouse hover opens it too).
    --------------------------------------------------------------------- */
+/* One pill for STUDIOS + chevron: the wrapper carries the border, padding
+   and states of .nav-link (same values as style.css), the two parts inside
+   are borderless. Hover, open, focus and active light up the whole pill. */
 .nav-dropdown {
   position: relative;
   display: flex;
+  align-items: stretch;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  transition: background .35s ease, border-color .35s ease, color .35s ease;
+}
+.nav-links .nav-dropdown > .nav-link {
+  display: flex;
   align-items: center;
+  padding: 8px 5px 8px 14px; /* .nav-link: 8px 14px; the chevron takes the right side */
+  border: 0;
+  border-radius: 999px 0 0 999px;
+  background: none;
 }
 .nav-dropdown-toggle {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin-left: -10px;
-  padding: 0;
+  margin: 0;
+  padding: 0 12px 0 3px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 0 999px 999px 0;
   background: none;
   color: inherit;
   cursor: pointer;
-  transition: color .35s ease, transform .35s ease;
+  transition: color .35s ease;
 }
-.nav-dropdown-toggle:hover,
-.nav-dropdown.open .nav-dropdown-toggle { color: var(--red); }
+.nav-dropdown-toggle svg { display: block; transition: transform .35s ease; }
 .nav-dropdown.open .nav-dropdown-toggle svg { transform: rotate(180deg); }
-.nav-dropdown-toggle svg { transition: transform .35s ease; }
+
+.nav-dropdown:hover,
+.nav-dropdown.open { background: rgba(255, 30, 30, .05); }
+.nav-dropdown:hover > .nav-link,
+.nav-dropdown:hover > .nav-dropdown-toggle,
+.nav-dropdown.open > .nav-link,
+.nav-dropdown.open > .nav-dropdown-toggle { color: var(--red); }
+
+/* current section (STUDIOS or one of its pages): same look as .nav-link.active */
+.nav-dropdown.is-active {
+  border-color: rgba(255, 30, 30, .35);
+  background: rgba(255, 30, 30, .05);
+}
+.nav-dropdown.is-active:hover { background: rgba(255, 30, 30, .08); }
+.nav-dropdown.is-active > .nav-link,
+.nav-dropdown.is-active > .nav-dropdown-toggle { color: var(--red); }
+
+/* Keyboard focus outlines the whole pill (browsers with :has); the focused
+   part is still shown by its red colour. Older browsers keep the default
+   outline on the focused part. */
+@supports selector(:has(*)) {
+  .nav-dropdown > .nav-link:focus-visible,
+  .nav-dropdown > .nav-dropdown-toggle:focus-visible { outline: none; color: var(--red); }
+  .nav-dropdown:has(> .nav-link:focus-visible),
+  .nav-dropdown:has(> .nav-dropdown-toggle:focus-visible) {
+    outline: 2px solid var(--red, #ff1a1a);
+    outline-offset: 3px;
+  }
+}
 .nav-dropdown-menu {
   position: absolute;
   top: calc(100% + 14px);
