@@ -66,7 +66,16 @@ Casi particolari:
   chiave di idempotenza `conflict-refund-<booking>`), email di scuse al cliente, avviso allo studio.
 - **Importo diverso dal prezzo** → stato `needs_review`, slot mantenuto, avviso allo studio.
 - **Pagamento senza prenotazione corrispondente** → avviso "ACTION NEEDED" allo studio.
-- **Sessioni create prima del nuovo checkout** (senza `booking_id`) → stesse email del vecchio webhook.
+- **Sessioni create prima del nuovo checkout** (senza `booking_id`, ma con `packageType` noto +
+  `date` + `time` nei metadata) → stesse email del vecchio webhook, una sola volta. Disattivabili
+  con `BOOKING_LEGACY_EMAILS=disabled`.
+- **Qualsiasi altro pagamento senza `booking_id`** (altri prodotti sullo stesso account Stripe,
+  metadata incompleti, pacchetto sconosciuto) → ignorato, **nessuna email** (prima veniva trattato
+  come "Recording Pro" e confermato al cliente).
+- **Sessioni o addebiti di un altro sito** (`metadata.site` diverso dall'host di `SITE_URL`, es.
+  staging e produzione sullo stesso account Stripe) → ignorati prima di toccare il database,
+  nessuna email. Ogni nuova Checkout Session porta `metadata.site` (anche sul PaymentIntent).
+  Le sessioni senza `site` (create prima di questa modifica) vengono elaborate come prima.
 
 Idempotenza: un evento già elaborato viene ignorato; ogni passo nel database è ripetibile senza
 effetti; ogni email è "prenotata" nel database prima dell'invio, quindi eventi duplicati,
@@ -75,6 +84,35 @@ simultanei o fuori ordine non producono mai conferme o email doppie.
 Errori: `400` firma non valida (Stripe non riprova) · `500` errore temporaneo — database, Brevo
 (rete, 5xx, 429, 401/403) o rimborso Stripe — e Stripe riprova per 3 giorni, inviando solo le email
 mancanti. Un errore Brevo definitivo (es. indirizzo non valido) viene registrato come `abandoned`.
+
+## `GET /api/booking-status?session_id=cs_…`
+
+Usata da `booking-success.html` per mostrare lo stato **reale** (la pagina non dice mai
+"confermato" da sola). Solo lettura; nessun dato personale nella risposta.
+
+`200 { status, reference, packageId, packageName, date, startTime, endTime, timezone, amountCents, currency, testMode }`
+
+| `status` | Quando |
+|---|---|
+| `confirmed` | Il webhook ha confermato il pagamento |
+| `processing` | Stripe dice "pagato" ma il webhook non è ancora arrivato (la pagina riprova per ~1 minuto) |
+| `awaiting_payment` | Checkout ancora aperto, non pagato |
+| `review` / `conflict` / `refunded` | `needs_review` / `payment_conflict` / `refunded` nel database |
+| `expired` | Hold scaduto o annullato, nessun pagamento |
+
+Errori: `400` id non valido · `404` nessuna prenotazione · `405` · `500` configurazione · `503` database.
+
+## `POST /api/contact`
+
+Form "REQUEST BOOKING" di `booking.html`. Invia **solo allo studio** (`STUDIO_NOTIFICATION_EMAIL`)
+un'email Brevo con reply-to = mittente; nulla viene salvato e nulla viene inviato al mittente
+(il form non può essere usato per spedire email a terzi).
+
+Protezioni: solo `application/json` (415), origine del sito (403), corpo ≤ 16 KB (413), validazione
+campo per campo (400 con `fields`), honeypot `website` e tempo minimo di compilazione 2,5 s (i bot
+ricevono 200 ma nulla viene inviato), limite in memoria 5 richieste / 10 min per IP (hash, mai in
+chiaro) e 40 / 10 min per istanza (429 + `Retry-After`). Il limite in memoria vale per singola
+istanza: il limite vero va impostato nel Firewall Vercel (vedi `docs/launch-checklist.md`).
 
 ## Variabili d'ambiente (Vercel → Settings → Environment Variables)
 
@@ -89,7 +127,8 @@ Inserirle solo dalla dashboard Vercel, mai nel codice o in chat. Per ora solo ne
 | `BREVO_API_KEY` | Chiave Brevo — *Sensitive* |
 | `BREVO_SENDER_EMAIL` | Facoltativa, default `studios@mrkll.com` (mittente verificato in Brevo) |
 | `STUDIO_NOTIFICATION_EMAIL` | Facoltativa, default `studios@mrkll.com` (riceve le notifiche) |
-| `SITE_URL` | URL pubblico del sito per quell'ambiente (https) |
+| `SITE_URL` | URL pubblico del sito per quell'ambiente (https). Usato anche dal webhook per riconoscere le sessioni del proprio sito |
+| `BOOKING_LEGACY_EMAILS` | Facoltativa. `disabled` = nessuna email per le sessioni del vecchio checkout |
 | `BOOKING_IP_SALT` | Stringa casuale di almeno 32 caratteri — *Sensitive* |
 
 Blocco di sicurezza: una chiave Stripe **live** viene rifiutata finché non si imposta anche

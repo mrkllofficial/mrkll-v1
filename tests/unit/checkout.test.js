@@ -166,6 +166,9 @@ test("success: hold, Stripe session with database price, link, response", async 
   assert.equal(params.client_reference_id, BOOKING_ID);
   assert.equal(params.metadata.booking_id, BOOKING_ID);
   assert.equal(params.payment_intent_data.metadata.booking_id, BOOKING_ID);
+  // Site tag: the webhook of another environment on the same Stripe account ignores it.
+  assert.equal(params.metadata.site, new URL(params.success_url).host);
+  assert.equal(params.payment_intent_data.metadata.site, params.metadata.site);
   assert.equal(params.success_url, `${SITE}/booking-success.html?session_id={CHECKOUT_SESSION_ID}`);
   assert.equal(params.cancel_url, `${SITE}/checkout.html?package=pro&cancelled=1`);
   assert.ok(params.expires_at >= NOW / 1000 + 30 * 60, "Stripe minimum of 30 minutes");

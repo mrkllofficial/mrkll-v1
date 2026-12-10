@@ -10,6 +10,15 @@
 //   charge.refunded                            -> record refund; full refund cancels the booking
 // Any other event type is acknowledged and ignored.
 //
+// Payments that are not bookings of THIS site are ignored without e-mails:
+//   - sessions tagged with another site (metadata.site, set by
+//     create-checkout-session) — e.g. staging and production sharing one
+//     Stripe account;
+//   - sessions without a booking id that do not look like a booking of the
+//     previous checkout (packageType + date + time), e.g. other products
+//     sold on the same Stripe account. Previous-checkout sessions keep their
+//     e-mails unless BOOKING_LEGACY_EMAILS=disabled.
+//
 // Idempotency: every database step is idempotent, e-mails are claimed in
 // the database before sending (sent at most once), and a fully processed
 // event id is skipped. Order of delivery does not matter (e.g. a refund
@@ -19,7 +28,7 @@
 // failure (Stripe retries the delivery for up to 3 days).
 
 const { sendJson, sendError, log } = require("./_lib/http");
-const { getWebhookSecret, getEmailConfig, getStripeConfig, EMAIL_RE } = require("./_lib/config");
+const { getWebhookSecret, getEmailConfig, getStripeConfig, getSiteConfig, EMAIL_RE } = require("./_lib/config");
 const { isUuid } = require("./_lib/security");
 const { templates } = require("./_lib/emails");
 const { deliverOnce, RetryableError } = require("./_lib/notify");
@@ -41,6 +50,33 @@ const LEGACY_PACKAGES = {
   pro: { name: "Recording Pro", duration: "4 Hours", price: "€200" },
   legend: { name: "Recording Legend", duration: "6 Hours", price: "€280" },
 };
+
+// A session of the previous checkout: known package and the date/time it sent.
+function isLegacyBookingSession(session) {
+  const meta = (session && session.metadata) || {};
+  const short = (v) => typeof v === "string" && v.trim() !== "" && v.length <= 100;
+  return Object.prototype.hasOwnProperty.call(LEGACY_PACKAGES, meta.packageType) && short(meta.date) && short(meta.time);
+}
+
+function legacyEmailsEnabled(env = process.env) {
+  return String(env.BOOKING_LEGACY_EMAILS || "").trim().toLowerCase() !== "disabled";
+}
+
+// Host of this site (SITE_URL), used to recognise our own sessions. Optional:
+// without SITE_URL no site filtering is applied (logged once per request).
+function siteHostOrNull() {
+  try {
+    return new URL(getSiteConfig().siteUrl).host;
+  } catch {
+    return null;
+  }
+}
+
+// True when the object is explicitly tagged with ANOTHER site.
+function belongsToOtherSite(object, siteHost) {
+  const tag = object && object.metadata && object.metadata.site;
+  return Boolean(siteHost && typeof tag === "string" && tag !== "" && tag !== siteHost);
+}
 
 function readRawBody(req) {
   if (Buffer.isBuffer(req.rawBody)) return Promise.resolve(req.rawBody);
@@ -79,6 +115,8 @@ function createWebhookHandler({
   getLivemode = () => getStripeConfig().livemode,
   sendEmail = sendBrevoEmail,
   readBody = readRawBody,
+  getSiteHost = siteHostOrNull,
+  legacyEmails = legacyEmailsEnabled,
 } = {}) {
   return async function stripeWebhook(req, res) {
     if (req.method !== "POST") {
@@ -122,12 +160,17 @@ function createWebhookHandler({
     }
 
     const object = (event.data && event.data.object) || {};
+    const siteHost = getSiteHost();
+    if (belongsToOtherSite(object, siteHost)) {
+      log("info", "webhook_other_site", { eventId: event.id, type: event.type });
+      return sendJson(res, 200, { received: true, ignored: true, result: "ignored_other_site" });
+    }
     const bookingId = event.type.startsWith("checkout.session.") ? bookingIdOf(object) : null;
 
     const send = ({ to, replyTo, subject, html, text, tags }) =>
       sendEmail({ apiKey: email.apiKey, sender: email.sender, to, replyTo, subject, html, text, tags });
 
-    const ctx = { repository, stripe, email, send, event };
+    const ctx = { repository, stripe, email, send, event, legacyEmails: legacyEmails() };
 
     try {
       const state = await repository.beginStripeEvent(event.id, event.type, bookingId);
@@ -179,7 +222,13 @@ async function handlePaid(ctx, session, bookingId) {
   if (session.mode && session.mode !== "payment") return "ignored";
   if (session.payment_status !== "paid") return "awaiting_payment"; // async method still pending
 
-  if (!bookingId) return handleLegacy(ctx, session);
+  if (!bookingId) {
+    // Not a booking of the booking system: only the previous checkout's
+    // sessions are e-mailed; anything else sold on the account is ignored.
+    if (!isLegacyBookingSession(session)) return "ignored_not_a_booking";
+    if (!ctx.legacyEmails) return "ignored_legacy_disabled";
+    return handleLegacy(ctx, session);
+  }
 
   const details = session.customer_details || {};
   const outcome = await ctx.repository.confirmBooking({
@@ -335,7 +384,7 @@ async function alertStudio(ctx, title, session) {
 // same e-mails as the original webhook, now sent at most once.
 async function handleLegacy(ctx, session) {
   const meta = session.metadata || {};
-  const pkg = LEGACY_PACKAGES[meta.packageType] || LEGACY_PACKAGES.pro;
+  const pkg = LEGACY_PACKAGES[meta.packageType]; // checked by isLegacyBookingSession
   const details = session.customer_details || {};
   const data = {
     name: details.name || "MRKLL Client",
@@ -363,6 +412,9 @@ async function handleLegacy(ctx, session) {
 
 module.exports = createWebhookHandler();
 module.exports.createWebhookHandler = createWebhookHandler;
+module.exports.isLegacyBookingSession = isLegacyBookingSession;
+module.exports.legacyEmailsEnabled = legacyEmailsEnabled;
+module.exports.belongsToOtherSite = belongsToOtherSite;
 // Raw body is required for the signature: disable automatic parsing.
 // (Assigned AFTER module.exports, so it is not overwritten.)
 module.exports.config = { api: { bodyParser: false } };

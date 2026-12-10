@@ -11,15 +11,29 @@ const crypto = require("crypto");
 const { createAvailabilityHandler } = require("../../api/availability");
 const { createCheckoutHandler } = require("../../api/create-checkout-session");
 const { createReleaseHoldHandler } = require("../../api/release-hold");
+const { createBookingStatusHandler } = require("../../api/booking-status");
+const { createContactHandler } = require("../../api/contact");
 
 const ROOT = path.resolve(__dirname, "../..");
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript",
   ".png": "image/png", ".jpg": "image/jpeg", ".JPG": "image/jpeg", ".jpG": "image/jpeg",
-  ".svg": "image/svg+xml", ".mp3": "audio/mpeg",
+  ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".webp": "image/webp", ".woff2": "font/woff2",
+  ".txt": "text/plain; charset=utf-8", ".xml": "application/xml", ".json": "application/json",
 };
 
-function startTestServer({ repository }) {
+// Production headers from vercel.json, so browser tests run under the real CSP.
+const VERCEL_HEADERS = (() => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
+  return (cfg.headers || []).map((h) => ({ re: new RegExp(`^${h.source.replace(/\(\.\*\)/g, ".*")}$`), headers: h.headers }));
+})();
+function applyVercelHeaders(res, pathname) {
+  for (const rule of VERCEL_HEADERS) {
+    if (rule.re.test(pathname)) for (const { key, value } of rule.headers) res.setHeader(key, value);
+  }
+}
+
+function startTestServer({ repository, contactMailer = null }) {
   const sessions = new Map();
   const log = { create: [], release: [], availability: 0 };
   let base = "";
@@ -53,7 +67,18 @@ function startTestServer({ repository }) {
     getRepository: () => repository, getStripe: () => fakeStripe, getSite: site, getSalt: () => "e2e-salt-".repeat(5),
   });
   const release = createReleaseHoldHandler({ getRepository: () => repository, getStripe: () => fakeStripe, getSite: site });
-  const routes = { "/api/availability": availability, "/api/create-checkout-session": checkout, "/api/release-hold": release };
+  const bookingStatus = createBookingStatusHandler({ getRepository: () => repository, getStripe: () => fakeStripe });
+  const contactSent = [];
+  const contact = createContactHandler({
+    getSite: site,
+    getEmail: () => ({ apiKey: "test", sender: { email: "studios@mrkll.test", name: "MRKLL" }, studio: { email: "studios@mrkll.test", name: "MRKLL" } }),
+    sendEmail: contactMailer || (async (m) => { contactSent.push(m); return { messageId: "test" }; }),
+  });
+  log.contact = contactSent;
+  const routes = {
+    "/api/availability": availability, "/api/create-checkout-session": checkout, "/api/release-hold": release,
+    "/api/booking-status": bookingStatus, "/api/contact": contact,
+  };
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, base);
@@ -70,16 +95,29 @@ function startTestServer({ repository }) {
       return;
     }
 
+    // Fake Stripe "Pay": marks the session paid (as Stripe would) and redirects
+    // to the success URL. The webhook is NOT sent: tests decide when it arrives.
+    const pay = /^\/__stripe\/([\w]+)\/pay$/.exec(url.pathname);
+    if (pay) {
+      const s = sessions.get(pay[1]);
+      if (!s) { res.statusCode = 404; res.end("unknown session"); return; }
+      s.status = "complete";
+      s.payment_status = "paid";
+      res.statusCode = 303;
+      res.setHeader("location", s.params.success_url.replace("{CHECKOUT_SESSION_ID}", s.id));
+      res.end();
+      return;
+    }
+
     // Fake Stripe Checkout page: "Pay" and "Cancel" behave like Stripe's redirects.
     const m = /^\/__stripe\/([\w]+)$/.exec(url.pathname);
     if (m) {
       const s = sessions.get(m[1]);
       if (!s) { res.statusCode = 404; res.end("unknown session"); return; }
-      const success = s.params.success_url.replace("{CHECKOUT_SESSION_ID}", s.id);
       res.setHeader("content-type", "text/html; charset=utf-8");
       res.end(`<!doctype html><title>Fake Stripe</title><h1 id="amount">${s.params.line_items[0].price_data.unit_amount}</h1>
         <p id="desc">${s.params.line_items[0].price_data.product_data.description}</p>
-        <a id="pay" href="${success}">Pay</a> <a id="cancel" href="${s.params.cancel_url}">Cancel</a>`);
+        <a id="pay" href="/__stripe/${s.id}/pay">Pay</a> <a id="cancel" href="${s.params.cancel_url}">Cancel</a>`);
       return;
     }
 
@@ -87,9 +125,12 @@ function startTestServer({ repository }) {
     let file = decodeURIComponent(url.pathname);
     if (file === "/") file = "/index.html";
     const full = path.join(ROOT, file);
+    applyVercelHeaders(res, url.pathname);
     if (!full.startsWith(ROOT) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
+      // Like Vercel: the custom 404 page.
       res.statusCode = 404;
-      res.end("not found");
+      res.setHeader("content-type", "text/html; charset=utf-8");
+      fs.createReadStream(path.join(ROOT, "404.html")).pipe(res);
       return;
     }
     res.setHeader("content-type", TYPES[path.extname(full)] || "application/octet-stream");

@@ -1,0 +1,155 @@
+"use strict";
+
+// POST /api/contact — project requests from the website form (booking.html).
+// Body (JSON): { name, email, phone?, service, projectType?, preferredDate?,
+//                preferredTime?, message, page?, website (honeypot), elapsedMs }
+//
+// The request is e-mailed to the studio only (Brevo), with reply-to set to
+// the sender. Nothing is stored. Nothing is sent to the sender, so the form
+// cannot be used to send e-mails to third parties.
+//
+// 200 { sent: true }   (also returned to bots, which are silently dropped)
+// 400 INVALID_INPUT { fields: [...] } | INVALID_JSON   403 ORIGIN_NOT_ALLOWED
+// 405  413  415  429 RATE_LIMITED (Retry-After)  500 CONFIG_ERROR
+// 503 SERVICE_UNAVAILABLE
+
+const crypto = require("crypto");
+const { sendJson, sendError, allowMethods, log } = require("./_lib/http");
+const { readJsonBody, BodyError } = require("./_lib/body");
+const { getSiteConfig, getEmailConfig, EMAIL_RE } = require("./_lib/config");
+const { createRateLimiter } = require("./_lib/rate-limit");
+const security = require("./_lib/security");
+const { templates } = require("./_lib/emails");
+const { sendBrevoEmail } = require("./_lib/brevo");
+
+const MAX_BODY_BYTES = 16 * 1024; // 3000 characters of non-Latin text fit
+const MIN_FILL_MS = 2500; // faster than this is a script
+
+const SERVICES = {
+  recording: "Recording",
+  content: "Content Creation",
+  mixing: "Mixing",
+  mastering: "Mastering",
+  other: "Other",
+};
+const PROJECT_TYPES = ["Single", "EP", "Album", "Podcast", "Video Content", "Other"];
+
+const str = (v) => (typeof v === "string" ? v.trim() : "");
+const hasControl = (v) => /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v);
+const singleLine = (v) => !/[\r\n]/.test(v) && !hasControl(v);
+
+function validDate(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+}
+
+// Returns { data } or { fields: [names of invalid fields] }.
+function validateContact(body) {
+  const data = {
+    name: str(body.name),
+    email: str(body.email).toLowerCase(),
+    phone: str(body.phone),
+    service: str(body.service).toLowerCase(),
+    projectType: str(body.projectType),
+    preferredDate: str(body.preferredDate),
+    preferredTime: str(body.preferredTime),
+    message: str(body.message).replace(/\r\n?/g, "\n"),
+    page: str(body.page),
+  };
+  const fields = [];
+  if (data.name.length < 2 || data.name.length > 100 || !singleLine(data.name)) fields.push("name");
+  if (data.email.length > 254 || !EMAIL_RE.test(data.email)) fields.push("email");
+  if (data.phone && !/^[+()0-9 .-]{6,30}$/.test(data.phone)) fields.push("phone");
+  if (!Object.prototype.hasOwnProperty.call(SERVICES, data.service)) fields.push("service");
+  if (data.projectType && !PROJECT_TYPES.includes(data.projectType)) fields.push("projectType");
+  if (data.preferredDate && !validDate(data.preferredDate)) fields.push("preferredDate");
+  if (data.preferredTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(data.preferredTime)) fields.push("preferredTime");
+  if (data.message.length < 10 || data.message.length > 3000 || hasControl(data.message.replace(/[\n\t]/g, ""))) fields.push("message");
+  if (!/^\/[A-Za-z0-9._/-]{0,100}$/.test(data.page)) data.page = "";
+  return fields.length ? { fields } : { data };
+}
+
+function createContactHandler({
+  getSite = getSiteConfig,
+  getEmail = getEmailConfig,
+  sendEmail = sendBrevoEmail,
+  // Best effort per warm instance (see api/_lib/rate-limit.js).
+  perClient = createRateLimiter({ limit: 5, windowMs: 10 * 60 * 1000 }),
+  perInstance = createRateLimiter({ limit: 40, windowMs: 10 * 60 * 1000 }),
+  salt = crypto.randomBytes(32).toString("hex"), // instance-only: raw IPs are never kept
+} = {}) {
+  return async function contact(req, res) {
+    if (!allowMethods(req, res, ["POST"])) return;
+
+    let site, email;
+    try {
+      site = getSite();
+      email = getEmail();
+    } catch (error) {
+      log("error", "contact_config_error", { message: error && error.message });
+      return sendError(res, 500, "CONFIG_ERROR", "The form is temporarily unavailable. Please e-mail us instead.");
+    }
+
+    if (!security.isAllowedOrigin(req, site.allowedOrigins)) {
+      return sendError(res, 403, "ORIGIN_NOT_ALLOWED", "Request not allowed.");
+    }
+
+    let body;
+    try {
+      body = await readJsonBody(req, { maxBytes: MAX_BODY_BYTES });
+    } catch (error) {
+      if (error instanceof BodyError) return sendError(res, error.status, error.code, error.message);
+      return sendError(res, 400, "INVALID_JSON", "Invalid JSON body.");
+    }
+
+    // Bots: same answer as a person, nothing sent.
+    const elapsed = Number(body.elapsedMs);
+    if (str(body.website) !== "" || !Number.isFinite(elapsed) || elapsed < MIN_FILL_MS) {
+      log("info", "contact_dropped", { reason: str(body.website) ? "honeypot" : "too_fast" });
+      return sendJson(res, 200, { sent: true });
+    }
+
+    const result = validateContact(body);
+    if (result.fields) {
+      return sendError(res, 400, "INVALID_INPUT", "Please check the highlighted fields.", { fields: result.fields });
+    }
+
+    // Only valid requests count towards the limits.
+    const client = perClient.take(security.hashIp(security.getClientIp(req), salt));
+    const instance = client.allowed ? perInstance.take("all") : client;
+    if (!instance.allowed) {
+      log("info", "contact_rate_limited", {});
+      return sendError(res, 429, "RATE_LIMITED", "Too many requests. Please try again later or e-mail us.", {},
+        { "Retry-After": String(instance.retryAfterSeconds) });
+    }
+
+    const d = result.data;
+    const message = templates.contact_request({ ...d, serviceLabel: SERVICES[d.service] });
+    try {
+      await sendEmail({
+        apiKey: email.apiKey,
+        sender: email.sender,
+        to: email.studio,
+        replyTo: { email: d.email, name: d.name },
+        subject: message.subject,
+        html: message.html,
+        text: message.text,
+        tags: ["mrkll-website", `contact-${d.service}`],
+      });
+    } catch (error) {
+      log("error", "contact_send_failed", { message: error && error.message, status: error && error.status });
+      return sendError(res, 503, "SERVICE_UNAVAILABLE", "Your request could not be sent. Please try again or e-mail us.");
+    }
+
+    log("info", "contact_sent", { service: d.service });
+    return sendJson(res, 200, { sent: true });
+  };
+}
+
+module.exports = createContactHandler();
+module.exports.createContactHandler = createContactHandler;
+module.exports.validateContact = validateContact;
+module.exports.SERVICES = SERVICES;
+module.exports.PROJECT_TYPES = PROJECT_TYPES;

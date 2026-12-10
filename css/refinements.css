@@ -1,0 +1,138 @@
+/* ==========================================================================
+   MRKLL — refinements
+   Loaded LAST on every page. It does not change the design: same palette,
+   typography, layout and animations. It only fixes responsive overflow,
+   broken grids on phones/tablets, keyboard focus and small accessibility
+   details. Removing this file restores the previous behaviour exactly.
+   ========================================================================== */
+
+/* --- Global ----------------------------------------------------------- */
+
+/* The off-canvas mobile menu (translateX(100%)) widened the page on phones.
+   clip (not hidden) keeps position:sticky working. */
+html { overflow-x: clip; }
+
+img, video { max-width: 100%; }
+
+/* Elements hidden with the hidden attribute stay hidden even when a class
+   sets display (e.g. WhatsApp buttons until a number is configured). */
+[hidden] { display: none !important; }
+
+/* Revealed sections keep no transform: a transform makes fixed children
+   (menu, WhatsApp button) scroll with the section. Same animation. */
+.reveal.active { transform: none; }
+
+/* Keyboard focus, in the brand red (mouse clicks are unchanged). */
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--red, #ff1a1a);
+  outline-offset: 3px;
+}
+.booking-form input:focus-visible,
+.booking-form select:focus-visible,
+.booking-form textarea:focus-visible { outline: none; }
+
+/* Hamburger: now a real <button>; looks exactly like the previous icon. */
+button.hamburger {
+  background: none;
+  border: 0;
+  padding: 4px 6px;
+  line-height: 1;
+  font-family: inherit;
+}
+
+/* Closed menu: not reachable with Tab / screen readers (same slide). */
+.mobile-menu { visibility: hidden; transition: transform .4s, visibility 0s linear .4s; }
+.mobile-menu.active { visibility: visible; transition: transform .4s, visibility 0s; }
+.mobile-menu-close {
+  position: absolute;
+  top: 22px;
+  right: 5%;
+  background: none;
+  border: 0;
+  color: var(--red, #ff1a1a);
+  font-size: 2.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+body.menu-open { overflow: hidden; }
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0);
+  white-space: nowrap; border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* --- Booking request form (booking.html) ------------------------------- */
+
+.form-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.form-status { min-height: 1.4em; font-size: .9rem; line-height: 1.6; color: #9a9a9a; margin: 0; }
+.form-status[data-tone="ok"] { color: #fff; }
+.form-status[data-tone="error"] { color: var(--red, #ff1a1a); }
+.form-note { margin: 0; font-size: .78rem; color: #6f6f6f; }
+.booking-form [aria-invalid="true"] { border-color: var(--red, #ff1a1a); }
+.booking-form button[disabled] { opacity: .6; cursor: wait; }
+
+/* --- Recording page: the two intro columns + gap fitted the screen ---- */
+/* (55% + 45% + 120px gap was 120px wider than the container) */
+.recording-grid { grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); }
+
+/* --- Tablets ----------------------------------------------------------- */
+
+@media (max-width: 1199px) {
+  /* Recording packages: 3 × 360px did not fit; cards keep their size. */
+  .packages-grid { grid-template-columns: repeat(auto-fit, minmax(280px, 360px)); }
+}
+
+@media (max-width: 900px) {
+  /* The menu button was hidden on phones: style.css shows it in its mobile
+     block, but a later ".hamburger{display:none}" rule won, leaving phones
+     with no navigation at all. */
+  .hamburger { display: block; }
+
+  /* style.css meant one column here, but its later 4-column rule won. */
+  .workflow { grid-template-columns: minmax(0, 1fr); }
+  .recording-grid { grid-template-columns: minmax(0, 1fr); gap: 50px; padding-bottom: 90px; }
+  .steps-grid { grid-template-columns: minmax(0, 1fr); gap: 55px; }
+  .booking-process,
+  .booking-intro { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .booking-layout { grid-template-columns: minmax(0, 1fr); gap: 50px; }
+}
+
+/* --- Phones ------------------------------------------------------------ */
+
+@media (max-width: 600px) {
+  /* the highlighted package is scaled 1.03: keep it inside the screen */
+  .packages-grid { grid-template-columns: minmax(0, 1fr); padding: 0 6px; }
+
+  .features-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .feature { padding: 28px; }
+
+
+  /* Long section titles (e.g. "REQUIREMENTS" on Mixing/Mastering) were cut
+     off on phones; same size from 444px up. */
+  .booking-title { font-size: clamp(2.5rem, 18vw, 5rem); }
+
+  /* Audio lab: the three project labels touched each other on phones. */
+  .project-info { gap: 18px; }
+  .project-info strong { font-size: 1rem; }
+
+  /* Audio lab A/B switch: 140 + 140 + 140px did not fit a phone. */
+  .compare { width: auto; min-width: 0; flex: 1 1 0; }
+  .switch-line { width: 48px; flex: 0 0 48px; }
+
+}
+
+@media (max-width: 380px) {
+  .feature { padding: 24px; }
+}

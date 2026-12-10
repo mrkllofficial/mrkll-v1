@@ -3,15 +3,27 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="MRKLL Records: label services and artist development — release strategy, distribution and creative direction for independent artists.">
+<link rel="canonical" href="https://mrkll.com/records.html">
+<meta name="theme-color" content="#050505">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MRKLL">
+<meta property="og:title" content="MRKLL Records — Label &amp; Artist Development">
+<meta property="og:description" content="MRKLL Records: label services and artist development — release strategy, distribution and creative direction for independent artists.">
+<meta property="og:url" content="https://mrkll.com/records.html">
+<meta property="og:image" content="https://mrkll.com/images/opt/og-mrkll.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 
-<title>MRKLL Records</title>
+<title>MRKLL Records — Label &amp; Artist Development</title>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/bebas-neue-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
 
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/refinements.css">
 </head>
 
 <body>
@@ -32,9 +44,7 @@
       <a href="contact.html" class="nav-link">CONTACT</a>
     </div>
 
-    <div class="hamburger" id="hamburger">
-      ☰
-    </div>
+    <button type="button" class="hamburger" id="hamburger" aria-label="Open menu" aria-controls="mobileMenu" aria-expanded="false">☰</button>
 
     <a href="contact.html" class="cta-nav">
       START YOUR PROJECT
@@ -48,8 +58,10 @@
   <div class="hero-bg">
 
     <picture>
-      <source media="(max-width:900px)" srcset="images/records-mobile.jpg">
-      <img src="images/records-desktop.jpg" alt="MRKLL Records">
+      <source media="(max-width:900px)" type="image/webp" srcset="images/opt/records-mobile.webp">
+<source media="(max-width:900px)" srcset="images/opt/records-mobile.jpg">
+      <source type="image/webp" srcset="images/opt/records-desktop.webp">
+<img src="images/opt/records-desktop.jpg" alt="MRKLL Records" fetchpriority="high" decoding="async">
     </picture>
 
   </div>
@@ -86,13 +98,15 @@
 
         <picture>
     
-            <source
+            <source media="(max-width:900px)" type="image/webp" srcset="images/opt/artist-development-mobile.webp">
+<source
                 media="(max-width:900px)"
-                srcset="images/artist-development-mobile.jpg">
+                srcset="images/opt/artist-development-mobile.jpg">
     
-            <img
-                src="images/artist-development.jpg"
-                alt="Artist Development">
+            <source type="image/webp" srcset="images/opt/artist-development.webp">
+<img
+                src="images/opt/artist-development.jpg"
+                alt="Artist Development" loading="lazy" decoding="async">
     
         </picture>
     
@@ -112,13 +126,15 @@
 
       <picture>
   
-          <source
+          <source media="(max-width:900px)" type="image/webp" srcset="images/opt/release-strategy-mobile.webp">
+<source
               media="(max-width:900px)"
-              srcset="images/release-strategy-mobile.jpg">
+              srcset="images/opt/release-strategy-mobile.jpg">
   
-          <img
-              src="images/release-strategy.jpg"
-              alt="Release Strategy">
+          <source type="image/webp" srcset="images/opt/release-strategy.webp">
+<img
+              src="images/opt/release-strategy.jpg"
+              alt="Release Strategy" loading="lazy" decoding="async">
   
       </picture>
   
@@ -138,13 +154,15 @@
 
     <picture>
 
-        <source
+        <source media="(max-width:900px)" type="image/webp" srcset="images/opt/distribution-mobile.webp">
+<source
             media="(max-width:900px)"
-            srcset="images/distribution-mobile.jpg">
+            srcset="images/opt/distribution-mobile.jpg">
 
-        <img
-            src="images/distribution.jpg"
-            alt="Distribution">
+        <source type="image/webp" srcset="images/opt/distribution.webp">
+<img
+            src="images/opt/distribution.jpg"
+            alt="Distribution" loading="lazy" decoding="async">
 
     </picture>
 
@@ -164,13 +182,15 @@
 
   <picture>
 
-      <source
+      <source media="(max-width:900px)" type="image/webp" srcset="images/opt/creative-direction-mobile.webp">
+<source
           media="(max-width:900px)"
-          srcset="images/creative-direction-mobile.jpg">
+          srcset="images/opt/creative-direction-mobile.jpg">
 
-      <img
-          src="images/creative-direction.jpg"
-          alt="Creative Direction">
+      <source type="image/webp" srcset="images/opt/creative-direction.webp">
+<img
+          src="images/opt/creative-direction.jpg"
+          alt="Creative Direction" loading="lazy" decoding="async">
 
   </picture>
 
@@ -252,7 +272,7 @@
       </p>
 
       <p class="footer-email">
-        contact@mrkll.com
+        <a href="mailto:contact@mrkll.com">contact@mrkll.com</a>
       </p>
 
       <p class="footer-copy">
@@ -263,7 +283,10 @@
 
 </footer>
 
-<div class="mobile-menu" id="mobileMenu">
+<nav class="mobile-menu" id="mobileMenu" aria-label="Menu">
+
+    <button type="button" class="mobile-menu-close" id="mobileMenuClose" aria-label="Close menu">×</button>
+
 
   <a href="index.html">HOME</a>
   <a href="records.html">RECORDS</a>
@@ -272,17 +295,18 @@
   <a href="clothing.html">CLOTHING</a>
   <a href="contact.html">CONTACT</a>
 
-</div>
+</nav>
 
 <a
 class="whatsapp-float"
-href="https://wa.me/XXXXXXXXXXX"
+href="https://wa.me/" data-whatsapp hidden
 target="_blank">
 
 WHATSAPP
 
 </a>
 
+<script src="js/site-config.js"></script>
 <script src="js/main.js"></script>
 
 </body>

@@ -20,13 +20,13 @@ function isJsonContentType(req) {
   return type.split(";")[0].trim() === "application/json";
 }
 
-function readStream(req) {
+function readStream(req, maxBytes) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on("data", (chunk) => {
       size += chunk.length;
-      if (size > MAX_BYTES) {
+      if (size > maxBytes) {
         reject(new BodyError(413, "PAYLOAD_TOO_LARGE", "Request body too large."));
         req.destroy && req.destroy();
         return;
@@ -38,7 +38,8 @@ function readStream(req) {
   });
 }
 
-async function readJsonBody(req) {
+// maxBytes: 4 KB by default (booking API); the contact form allows more.
+async function readJsonBody(req, { maxBytes = MAX_BYTES } = {}) {
   if (!isJsonContentType(req)) {
     throw new BodyError(415, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json.");
   }
@@ -52,11 +53,11 @@ async function readJsonBody(req) {
   }
 
   if (value === undefined && typeof req.on === "function") {
-    value = await readStream(req);
+    value = await readStream(req, maxBytes);
   }
   if (typeof value === "string" || Buffer.isBuffer(value)) {
     const text = value.toString();
-    if (Buffer.byteLength(text) > MAX_BYTES) {
+    if (Buffer.byteLength(text) > maxBytes) {
       throw new BodyError(413, "PAYLOAD_TOO_LARGE", "Request body too large.");
     }
     try {
@@ -68,7 +69,7 @@ async function readJsonBody(req) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     throw new BodyError(400, "INVALID_JSON", "A JSON object is required.");
   }
-  if (Buffer.byteLength(JSON.stringify(value)) > MAX_BYTES) {
+  if (Buffer.byteLength(JSON.stringify(value)) > maxBytes) {
     throw new BodyError(413, "PAYLOAD_TOO_LARGE", "Request body too large.");
   }
   return value;

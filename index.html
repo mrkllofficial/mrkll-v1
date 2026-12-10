@@ -3,17 +3,31 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="MRKLL is a creative ecosystem for artists and culture in Barcelona: records, recording studios, live events and clothing.">
+<link rel="canonical" href="https://mrkll.com/">
+<meta name="theme-color" content="#050505">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MRKLL">
+<meta property="og:title" content="MRKLL — Record. Create. Connect.">
+<meta property="og:description" content="MRKLL is a creative ecosystem for artists and culture in Barcelona: records, recording studios, live events and clothing.">
+<meta property="og:url" content="https://mrkll.com/">
+<meta property="og:image" content="https://mrkll.com/images/opt/og-mrkll.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"MRKLL","url":"https://mrkll.com/","logo":"https://mrkll.com/images/icon-512.png","email":"contact@mrkll.com","address":{"@type":"PostalAddress","addressLocality":"Barcelona","addressCountry":"ES"}}</script>
 
-<title>MRKLL</title>
+<title>MRKLL — Record. Create. Connect.</title>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/bebas-neue-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
 
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/refinements.css">
 
-<link rel="icon" href="images/favicon.png">
+<link rel="icon" href="images/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="images/apple-touch-icon.png">
 </head>
 
 <body>
@@ -36,9 +50,7 @@
             <a href="contact.html" class="nav-link">CONTACT</a>
         </div>
 
-        <div class="hamburger" id="hamburger">
-            ☰
-        </div>
+        <button type="button" class="hamburger" id="hamburger" aria-label="Open menu" aria-controls="mobileMenu" aria-expanded="false">☰</button>
 
         <a href="contact.html" class="cta-nav">
             ACCESS BY REQUEST
@@ -53,8 +65,10 @@
 
     <div class="hero-bg">
         <picture>
-            <source media="(max-width:900px)" srcset="images/home-mobile.jpg">
-            <img src="images/home-desktop.jpg" alt="MRKLL">
+            <source media="(max-width:900px)" type="image/webp" srcset="images/opt/home-mobile.webp">
+<source media="(max-width:900px)" srcset="images/opt/home-mobile.jpg">
+            <source type="image/webp" srcset="images/opt/home-desktop.webp">
+<img src="images/opt/home-desktop.jpg" alt="MRKLL" fetchpriority="high" decoding="async">
         </picture>
     </div>
 
@@ -126,7 +140,7 @@
 
             <a href="records.html" class="card">
 
-                <img src="images/records-desktop.jpg" alt="Records">
+                <img src="images/opt/records-desktop.jpg" alt="Records" loading="lazy" decoding="async">
 
                 <div class="card-overlay">
 
@@ -148,7 +162,7 @@
 
             <a href="studios.html" class="card">
 
-                <img src="images/studios-desktop.jpg" alt="Studios">
+                <img src="images/opt/studios-desktop.jpg" alt="Studios" loading="lazy" decoding="async">
 
                 <div class="card-overlay">
 
@@ -170,7 +184,7 @@
 
             <a href="live.html" class="card">
 
-                <img src="images/live-desktop.jpg" alt="Live">
+                <img src="images/opt/live-desktop.jpg" alt="Live" loading="lazy" decoding="async">
 
                 <div class="card-overlay">
 
@@ -192,7 +206,7 @@
 
             <a href="clothing.html" class="card">
 
-                <img src="images/clothing-desktop.jpg" alt="Clothing">
+                <img src="images/opt/clothing-desktop.jpg" alt="Clothing" loading="lazy" decoding="async">
 
                 <div class="card-overlay">
 
@@ -290,7 +304,7 @@
         </p>
 
         <p class="footer-email">
-            contact@mrkll.com
+            <a href="mailto:contact@mrkll.com">contact@mrkll.com</a>
         </p>
 
         <p class="footer-copy">
@@ -301,7 +315,10 @@
 
 </footer>
 
-<div class="mobile-menu" id="mobileMenu">
+<nav class="mobile-menu" id="mobileMenu" aria-label="Menu">
+
+    <button type="button" class="mobile-menu-close" id="mobileMenuClose" aria-label="Close menu">×</button>
+
 
     <a href="index.html">HOME</a>
     <a href="records.html">RECORDS</a>
@@ -310,17 +327,18 @@
     <a href="clothing.html">CLOTHING</a>
     <a href="contact.html">CONTACT</a>
 
-</div>
+</nav>
 
 <a
 class="whatsapp-float"
-href="https://wa.me/XXXXXXXXXXX"
+href="https://wa.me/" data-whatsapp hidden
 target="_blank">
 
 WHATSAPP
 
 </a>
 
+<script src="js/site-config.js"></script>
 <script src="js/main.js"></script>
 
 </body>

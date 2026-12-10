@@ -99,6 +99,9 @@ function buildCheckoutSessionParams({ hold, siteUrl, nowMs }) {
       reference: hold.reference,
       package_id: hold.package_id,
       starts_at: new Date(hold.starts_at).toISOString(),
+      // Which site created the session: the webhook of another environment
+      // sharing this Stripe account ignores it (no stray e-mails).
+      site: new URL(siteUrl).host,
       // Read by the current e-mail webhook (kept for compatibility).
       packageType: hold.package_id,
       date: shortDate,
@@ -106,7 +109,7 @@ function buildCheckoutSessionParams({ hold, siteUrl, nowMs }) {
     },
     payment_intent_data: {
       description: `MRKLL ${hold.package_name} — ${hold.reference}`,
-      metadata: { booking_id: hold.booking_id, reference: hold.reference },
+      metadata: { booking_id: hold.booking_id, reference: hold.reference, site: new URL(siteUrl).host },
     },
     success_url: `${siteUrl}/booking-success.html?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${siteUrl}/checkout.html?package=${encodeURIComponent(hold.package_id)}&cancelled=1`,

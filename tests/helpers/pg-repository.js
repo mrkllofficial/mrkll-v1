@@ -82,6 +82,13 @@ function createPgRepository(pool) {
       const { rows } = await pool.query("select * from public.get_booking_details($1)", [bookingId]);
       return rows[0] || null;
     },
+    async findBookingBySession(sessionId) {
+      const { rows } = await pool.query(
+        "select d.* from public.bookings b, public.get_booking_details(b.id) d where b.stripe_checkout_session_id = $1",
+        [sessionId]
+      );
+      return rows[0] || null;
+    },
     async claimNotification(key, bookingId, kind) {
       const { rows } = await pool.query("select public.claim_notification($1, $2, $3) as r", [key, bookingId, kind]);
       return rows[0].r === true;

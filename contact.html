@@ -3,15 +3,27 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Contact MRKLL for records, studios, live events and clothing. Access by request.">
+<link rel="canonical" href="https://mrkll.com/contact.html">
+<meta name="theme-color" content="#050505">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MRKLL">
+<meta property="og:title" content="Contact | MRKLL">
+<meta property="og:description" content="Contact MRKLL for records, studios, live events and clothing. Access by request.">
+<meta property="og:url" content="https://mrkll.com/contact.html">
+<meta property="og:image" content="https://mrkll.com/images/opt/og-mrkll.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 
-<title>MRKLL Contact</title>
+<title>Contact | MRKLL</title>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/bebas-neue-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
 
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/refinements.css">
 </head>
 
 <body>
@@ -32,11 +44,9 @@
       <a href="contact.html" class="nav-link">CONTACT</a>
     </div>
 
-    <div class="hamburger" id="hamburger">
-      ☰
-    </div>
+    <button type="button" class="hamburger" id="hamburger" aria-label="Open menu" aria-controls="mobileMenu" aria-expanded="false">☰</button>
 
-    <a href="#contact-info" class="cta-nav">
+    <a href="contact.html" class="cta-nav">
       CONTACT
     </a>
 
@@ -48,8 +58,10 @@
   <div class="hero-bg">
 
     <picture>
-      <source media="(max-width:900px)" srcset="images/contact-mobile.jpg">
-      <img src="images/contact-desktop.jpg" alt="MRKLL Contact">
+      <source media="(max-width:900px)" type="image/webp" srcset="images/opt/contact-mobile.webp">
+<source media="(max-width:900px)" srcset="images/opt/contact-mobile.jpg">
+      <source type="image/webp" srcset="images/opt/contact-desktop.webp">
+<img src="images/opt/contact-desktop.jpg" alt="MRKLL Contact" fetchpriority="high" decoding="async">
     </picture>
 
   </div>
@@ -143,7 +155,7 @@
 
     <br><br>
 
-    <a href="https://wa.me/XXXXXXXXXXX" class="btn">
+    <a href="https://wa.me/" data-whatsapp hidden class="btn">
       WHATSAPP
     </a>
 
@@ -185,7 +197,7 @@
       </p>
 
       <p class="footer-email">
-        contact@mrkll.com
+        <a href="mailto:contact@mrkll.com">contact@mrkll.com</a>
       </p>
 
       <p class="footer-copy">
@@ -196,7 +208,10 @@
 
 </footer>
 
-<div class="mobile-menu" id="mobileMenu">
+<nav class="mobile-menu" id="mobileMenu" aria-label="Menu">
+
+    <button type="button" class="mobile-menu-close" id="mobileMenuClose" aria-label="Close menu">×</button>
+
 
   <a href="index.html">HOME</a>
   <a href="records.html">RECORDS</a>
@@ -205,17 +220,18 @@
   <a href="clothing.html">CLOTHING</a>
   <a href="contact.html">CONTACT</a>
 
-</div>
+</nav>
 
 <a
 class="whatsapp-float"
-href="https://wa.me/XXXXXXXXXXX"
+href="https://wa.me/" data-whatsapp hidden
 target="_blank">
 
 WHATSAPP
 
 </a>
 
+<script src="js/site-config.js"></script>
 <script src="js/main.js"></script>
 
 </body>

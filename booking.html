@@ -3,15 +3,27 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Tell us about your project and request a recording or content creation session at MRKLL Studios. We reply within 24 hours.">
+<link rel="canonical" href="https://mrkll.com/booking.html">
+<meta name="theme-color" content="#050505">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MRKLL">
+<meta property="og:title" content="Request a Session | MRKLL Studios">
+<meta property="og:description" content="Tell us about your project and request a recording or content creation session at MRKLL Studios. We reply within 24 hours.">
+<meta property="og:url" content="https://mrkll.com/booking.html">
+<meta property="og:image" content="https://mrkll.com/images/opt/og-mrkll.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 
-<title>MRKLL Contact</title>
+<title>Request a Session | MRKLL Studios</title>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/bebas-neue-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
 
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/refinements.css">
 </head>
 
 <body>
@@ -32,11 +44,9 @@
       <a href="contact.html" class="nav-link">CONTACT</a>
     </div>
 
-    <div class="hamburger" id="hamburger">
-      ☰
-    </div>
+    <button type="button" class="hamburger" id="hamburger" aria-label="Open menu" aria-controls="mobileMenu" aria-expanded="false">☰</button>
 
-    <a href="#contact-info" class="cta-nav">
+    <a href="contact.html" class="cta-nav">
       CONTACT
     </a>
 
@@ -48,8 +58,10 @@
   <div class="hero-bg">
 
     <picture>
-      <source media="(max-width:900px)" srcset="images/contact-mobile.jpg">
-      <img src="images/contact-desktop.jpg" alt="MRKLL Contact">
+      <source media="(max-width:900px)" type="image/webp" srcset="images/opt/contact-mobile.webp">
+<source media="(max-width:900px)" srcset="images/opt/contact-mobile.jpg">
+      <source type="image/webp" srcset="images/opt/contact-desktop.webp">
+<img src="images/opt/contact-desktop.jpg" alt="MRKLL Contact" fetchpriority="high" decoding="async">
     </picture>
 
   </div>
@@ -164,76 +176,57 @@ Request a recording or content creation session at MRKLL Studios.
   
   </section>
   <div class="booking-layout">
-      <form class="booking-form">
-      
-      <input type="text"
-      placeholder="Full Name"
-      required>
-      
-      <input type="email"
-      placeholder="Email"
-      required>
-      
-      <input type="tel"
-      placeholder="Phone Number">
-      
-      <select required>
-      
-      <option value="">
-      Select Service
-      </option>
-      
-      <option>
-      Recording
-      </option>
-      
-      <option>
-      Content Creation
-      </option>
-      
+      <form class="booking-form" id="bookingRequestForm" action="/api/contact" method="post" novalidate>
+
+      <label class="visually-hidden" for="bf-name">Full name</label>
+      <input type="text" id="bf-name" name="name" placeholder="Full Name" autocomplete="name" minlength="2" maxlength="100" required>
+
+      <label class="visually-hidden" for="bf-email">Email</label>
+      <input type="email" id="bf-email" name="email" placeholder="Email" autocomplete="email" maxlength="254" required>
+
+      <label class="visually-hidden" for="bf-phone">Phone number (optional)</label>
+      <input type="tel" id="bf-phone" name="phone" placeholder="Phone Number" autocomplete="tel" maxlength="30">
+
+      <label class="visually-hidden" for="bf-service">Service</label>
+      <select id="bf-service" name="service" required>
+      <option value="">Select Service</option>
+      <option value="recording">Recording</option>
+      <option value="content">Content Creation</option>
       </select>
-      
-      <input type="date">
-      
-      <input type="time">
-      
-      <select>
-      
-      <option>
-      Single
-      </option>
-      
-      <option>
-      EP
-      </option>
-      
-      <option>
-      Album
-      </option>
-      
-      <option>
-      Podcast
-      </option>
-      
-      <option>
-      Video Content
-      </option>
-      
-      <option>
-      Other
-      </option>
-      
+
+      <label class="visually-hidden" for="bf-date">Preferred date (optional)</label>
+      <input type="date" id="bf-date" name="preferredDate">
+
+      <label class="visually-hidden" for="bf-time">Preferred time (optional)</label>
+      <input type="time" id="bf-time" name="preferredTime">
+
+      <label class="visually-hidden" for="bf-type">Project type</label>
+      <select id="bf-type" name="projectType">
+      <option>Single</option>
+      <option>EP</option>
+      <option>Album</option>
+      <option>Podcast</option>
+      <option>Video Content</option>
+      <option>Other</option>
       </select>
-      
-      <textarea
-      rows="6"
-      placeholder="Project Details">
-      </textarea>
-      
+
+      <label class="visually-hidden" for="bf-message">Project details</label>
+      <textarea id="bf-message" name="message" rows="6" placeholder="Project Details" minlength="10" maxlength="3000" required></textarea>
+
+      <!-- Anti-spam field: invisible to people, filled in by bots. -->
+      <div class="form-trap" aria-hidden="true">
+        <label for="bf-website">Website</label>
+        <input type="text" id="bf-website" name="website" tabindex="-1" autocomplete="off">
+      </div>
+
       <button type="submit" class="btn">
       REQUEST BOOKING
       </button>
-      
+
+      <p class="form-status" id="bookingFormStatus" role="status" aria-live="polite"></p>
+
+      <p class="form-note">We only use your details to answer this request.</p>
+
       </form>
       <div class="booking-sidebar">
 
@@ -327,7 +320,7 @@ Request a recording or content creation session at MRKLL Studios.
 
     <br><br>
 
-    <a href="https://wa.me/XXXXXXXXXXX" class="btn">
+    <a href="https://wa.me/" data-whatsapp hidden class="btn">
       WHATSAPP
     </a>
 
@@ -369,7 +362,7 @@ Request a recording or content creation session at MRKLL Studios.
       </p>
 
       <p class="footer-email">
-          contact@mrkll.com
+          <a href="mailto:contact@mrkll.com">contact@mrkll.com</a>
       </p>
 
       <p class="footer-copy">
@@ -380,7 +373,10 @@ Request a recording or content creation session at MRKLL Studios.
 
 </footer>
 
-<div class="mobile-menu" id="mobileMenu">
+<nav class="mobile-menu" id="mobileMenu" aria-label="Menu">
+
+    <button type="button" class="mobile-menu-close" id="mobileMenuClose" aria-label="Close menu">×</button>
+
 
   <a href="index.html">HOME</a>
   <a href="records.html">RECORDS</a>
@@ -389,18 +385,20 @@ Request a recording or content creation session at MRKLL Studios.
   <a href="clothing.html">CLOTHING</a>
   <a href="contact.html">CONTACT</a>
 
-</div>
+</nav>
 
 <a
 class="whatsapp-float"
-href="https://wa.me/XXXXXXXXXXX"
+href="https://wa.me/" data-whatsapp hidden
 target="_blank">
 
 WHATSAPP
 
 </a>
 
+<script src="js/site-config.js"></script>
 <script src="js/main.js"></script>
+<script src="js/booking-form.js"></script>
 
 </body>
 </html>

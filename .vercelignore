@@ -3,3 +3,15 @@ scripts/
 tests/
 docs/
 .github/
+node_modules/
+.env
+.vercel/
+
+# Original photos: the site serves only the optimised copies in images/opt/
+# (rebuild them with: python3 scripts/optimize-images.py). Kept in the repo.
+/images/*.jpg
+/images/*.JPG
+/images/*.jpG
+/images/favicon.png
+/images/OLD/
+/old/

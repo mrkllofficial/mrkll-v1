@@ -3,18 +3,29 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="MRKLL Studios in Barcelona: professional recording, mixing, mastering and content creation for artists.">
+<link rel="canonical" href="https://mrkll.com/studios.html">
+<meta name="theme-color" content="#050505">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MRKLL">
+<meta property="og:title" content="MRKLL Studios — Recording, Mixing &amp; Mastering in Barcelona">
+<meta property="og:description" content="MRKLL Studios in Barcelona: professional recording, mixing, mastering and content creation for artists.">
+<meta property="og:url" content="https://mrkll.com/studios.html">
+<meta property="og:image" content="https://mrkll.com/images/opt/og-mrkll.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 
-<title>MRKLL Studios</title>
+<title>MRKLL Studios — Recording, Mixing &amp; Mastering in Barcelona</title>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" href="fonts/bebas-neue-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
 
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-
-<script src="https://unpkg.com/lucide@latest"></script>
 
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/audio-lab.css">
+<link rel="stylesheet" href="css/refinements.css">
 
 </head>
 
@@ -36,9 +47,7 @@
       <a href="contact.html" class="nav-link">CONTACT</a>
     </div>
 
-    <div class="hamburger" id="hamburger">
-      ☰
-    </div>
+    <button type="button" class="hamburger" id="hamburger" aria-label="Open menu" aria-controls="mobileMenu" aria-expanded="false">☰</button>
 
     <a href="contact.html" class="cta-nav">
       BOOK NOW
@@ -52,8 +61,10 @@
   <div class="hero-bg">
 
     <picture>
-      <source media="(max-width:900px)" srcset="images/studios-mobile.jpg">
-      <img src="images/studios-desktop.jpg" alt="MRKLL Studios">
+      <source media="(max-width:900px)" type="image/webp" srcset="images/opt/studios-mobile.webp">
+<source media="(max-width:900px)" srcset="images/opt/studios-mobile.jpg">
+      <source type="image/webp" srcset="images/opt/studios-desktop.webp">
+<img src="images/opt/studios-desktop.jpg" alt="MRKLL Studios" fetchpriority="high" decoding="async">
     </picture>
 
   </div>
@@ -90,13 +101,15 @@
 
         <picture>
 
-          <source
+          <source media="(max-width:900px)" type="image/webp" srcset="images/opt/recording-mobile.webp">
+<source
               media="(max-width:900px)"
-              srcset="images/recording-mobile.jpg">
+              srcset="images/opt/recording-mobile.jpg">
       
-          <img
-              src="images/recording.jpg"
-              alt="Recording">
+          <source type="image/webp" srcset="images/opt/recording.webp">
+<img
+              src="images/opt/recording.jpg"
+              alt="Recording" loading="lazy" decoding="async">
       
       </picture>
     
@@ -116,13 +129,15 @@
 
       <picture>
 
-        <source
+        <source media="(max-width:900px)" type="image/webp" srcset="images/opt/mixing-mobile.webp">
+<source
             media="(max-width:900px)"
-            srcset="images/mixing-mobile.jpg">
+            srcset="images/opt/mixing-mobile.jpg">
     
-        <img
-            src="images/mixing.jpg"
-            alt="Mixing">
+        <source type="image/webp" srcset="images/opt/mixing.webp">
+<img
+            src="images/opt/mixing.jpg"
+            alt="Mixing" loading="lazy" decoding="async">
     
     </picture>
   
@@ -142,13 +157,15 @@
 
     <picture>
 
-      <source
+      <source media="(max-width:900px)" type="image/webp" srcset="images/opt/mastering-mobile.webp">
+<source
           media="(max-width:900px)"
-          srcset="images/mastering-mobile.jpg">
+          srcset="images/opt/mastering-mobile.jpg">
   
-      <img
-          src="images/mastering.jpg"
-          alt="Mastering">
+      <source type="image/webp" srcset="images/opt/mastering.webp">
+<img
+          src="images/opt/mastering.jpg"
+          alt="Mastering" loading="lazy" decoding="async">
   
   </picture>
 
@@ -168,13 +185,15 @@
 
   <picture>
 
-    <source
+    <source media="(max-width:900px)" type="image/webp" srcset="images/opt/content-creation-mobile.webp">
+<source
         media="(max-width:900px)"
-        srcset="images/content-creation-mobile.jpg">
+        srcset="images/opt/content-creation-mobile.jpg">
 
-    <img
-        src="images/content-creation.jpg"
-        alt="Content Creation">
+    <source type="image/webp" srcset="images/opt/content-creation.webp">
+<img
+        src="images/opt/content-creation.jpg"
+        alt="Content Creation" loading="lazy" decoding="async">
 
 </picture>
 
@@ -212,7 +231,7 @@ WHY MRKLL
 
 <div class="feature">
 
-  <i data-lucide="audio-waveform"></i>
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="audio-waveform" class="lucide lucide-audio-waveform" aria-hidden="true" focusable="false"><path d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2"/></svg>
 
 <h3>
 INDUSTRY LOW END
@@ -226,7 +245,7 @@ Powerful, controlled and translation-ready low end engineered to perform consist
 
 <div class="feature">
 
-  <i data-lucide="mic"></i>
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="mic" class="lucide lucide-mic" aria-hidden="true" focusable="false"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg>
 
 <h3>
 CLEAR VOCALS
@@ -240,7 +259,7 @@ Vocals that remain natural, emotional and perfectly balanced while respecting th
 
 <div class="feature">
 
-  <i data-lucide="compass"></i>
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="compass" class="lucide lucide-compass" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/></svg>
 
 <h3>
 CREATIVE DIRECTION
@@ -254,7 +273,7 @@ Every project benefits from production insight, arrangement feedback and artisti
 
 <div class="feature">
 
-  <i data-lucide="globe"></i>
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="globe" class="lucide lucide-globe" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
 
 <h3>
 WORLDWIDE DELIVERY
@@ -447,13 +466,13 @@ Work remotely from anywhere in the world with secure delivery, fast communicatio
 </p>
                 <div id="waveform"></div>
 
-                <audio id="audioRaw">
+                <audio id="audioRaw" preload="metadata">
 
                   <source src="audio/fulltrack-raw.mp3" type="audio/mpeg">
               
               </audio>
               
-              <audio id="audioMixed">
+              <audio id="audioMixed" preload="metadata">
               
                   <source src="audio/fulltrack-mixed.mp3" type="audio/mpeg">
               
@@ -461,11 +480,11 @@ Work remotely from anywhere in the world with secure delivery, fast communicatio
 
               <div class="transport">
 
-                <button id="restart" class="transport-btn">
+                <button id="restart" class="transport-btn" type="button" aria-label="Restart">
                     ↺
                 </button>
             
-                <button id="play" class="play-button">
+                <button id="play" class="play-button" type="button" aria-label="Play">
                     ▶
                 </button>
             
@@ -742,7 +761,7 @@ Work remotely from anywhere in the world with secure delivery, fast communicatio
       </p>
 
       <p class="footer-email">
-        contact@mrkll.com
+        <a href="mailto:contact@mrkll.com">contact@mrkll.com</a>
       </p>
 
       <p class="footer-copy">
@@ -753,7 +772,16 @@ Work remotely from anywhere in the world with secure delivery, fast communicatio
 
 </footer>
 
-<div class="mobile-menu" id="mobileMenu">
+<!-- Closes the two sections left open above (kept as they were, so the
+     page spacing is unchanged); the menu and WhatsApp button must not be
+     inside a section, or they scroll with it and widen the page. -->
+</section>
+</section>
+
+<nav class="mobile-menu" id="mobileMenu" aria-label="Menu">
+
+    <button type="button" class="mobile-menu-close" id="mobileMenuClose" aria-label="Close menu">×</button>
+
 
   <a href="index.html">HOME</a>
   <a href="records.html">RECORDS</a>
@@ -762,25 +790,21 @@ Work remotely from anywhere in the world with secure delivery, fast communicatio
   <a href="clothing.html">CLOTHING</a>
   <a href="contact.html">CONTACT</a>
 
-</div>
+</nav>
 
 <a
 class="whatsapp-float"
-href="https://wa.me/XXXXXXXXXXX"
+href="https://wa.me/" data-whatsapp hidden
 target="_blank">
 
 WHATSAPP
 
 </a>
 
+<script src="js/site-config.js"></script>
 <script src="js/main.js"></script>
-<script src="https://unpkg.com/wavesurfer.js"></script>
 <script src="js/audio-lab.js"></script>
 
-
-<script>
-  lucide.createIcons();
-  </script>
 
 </body>
 </html>

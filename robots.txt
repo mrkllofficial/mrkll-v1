@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /checkout.html
+Disallow: /booking-success.html
+
+Sitemap: https://mrkll.com/sitemap.xml

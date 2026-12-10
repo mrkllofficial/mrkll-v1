@@ -226,6 +226,27 @@ const templates = {
     };
   },
 
+  // Request sent from the website form (booking.html). To the studio only;
+  // the studio replies directly (reply-to = the sender).
+  contact_request({ name, email, phone, serviceLabel, projectType, preferredDate, preferredTime, message, page }) {
+    const rows = [
+      ["Name", name],
+      ["Email", email],
+      ["Phone", phone || "—"],
+      ["Service", serviceLabel],
+      ["Project type", projectType || "—"],
+      ["Preferred date", preferredDate || "—"],
+      ["Preferred time", preferredTime || "—"],
+      ["Sent from", page || "—"],
+    ];
+    const base = studioLayout("New website request", rows, "Reply to this e-mail to answer the sender directly.");
+    return {
+      subject: oneLine(`Website request — ${serviceLabel} — ${name}`),
+      html: base.html.replace(/<\/div>$/, `  <hr>\n  <p><strong>Message:</strong></p>\n  <p style="white-space:pre-wrap;">${escapeHtml(message)}</p>\n</div>`),
+      text: `${base.text}\n\nMessage:\n${message}`,
+    };
+  },
+
   // Sessions created before the booking system (metadata packageType/date/time).
   legacy_customer({ name, packageName, duration, date, time, price }) {
     return {

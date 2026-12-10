@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Booking Confirmed — MRKLL</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<title>Booking status — MRKLL</title>
+<meta name="description" content="Check the status of your MRKLL Studios booking after payment: confirmed, being confirmed, expired or refunded.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#050505">
+<link rel="icon" href="images/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="images/apple-touch-icon.png">
+<link rel="preload" href="fonts/bebas-neue-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
 <style>
 :root{--bg:#050505;--red:#ff1a1a;--white:#fff;--gray:#929292;--line:rgba(255,255,255,.10)}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -22,6 +28,13 @@ a{color:inherit;text-decoration:none}
 main{width:min(1080px,92%);margin:auto;padding:90px 0 110px;position:relative;z-index:1}
 .status{display:inline-flex;align-items:center;gap:10px;border:1px solid rgba(255,26,26,.35);padding:10px 15px;color:#d9d9d9;font-size:11px;letter-spacing:2.5px;text-transform:uppercase;background:rgba(255,26,26,.04)}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--red);box-shadow:0 0 14px rgba(255,26,26,.8)}
+.status[data-tone="wait"] .dot{animation:pulse 1.4s ease-in-out infinite}
+.status[data-tone="bad"] .dot{background:#777;box-shadow:none}
+@keyframes pulse{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.status[data-tone="wait"] .dot{animation:none}.btn{transition:none}.btn:hover{transform:none}}
+[hidden]{display:none!important}
+.btn{cursor:pointer;background:transparent;color:inherit;font-family:inherit}
+.btn:focus-visible,.logo:focus-visible{outline:2px solid var(--red);outline-offset:3px}
 h1{font-family:"Bebas Neue",sans-serif;font-size:clamp(5rem,13vw,10.5rem);line-height:.82;letter-spacing:2px;margin-top:28px;max-width:900px}
 h1 span{color:var(--red)}
 .lead{max-width:650px;color:#aaa;font-size:17px;line-height:1.8;margin-top:30px}
@@ -52,28 +65,35 @@ footer{margin-top:auto;border-top:1px solid rgba(255,255,255,.06);padding:24px 4
 </header>
 
 <main>
-  <div class="status"><span class="dot"></span> Payment received</div>
-  <h1>YOU'RE<br><span>CONFIRMED.</span></h1>
-  <p class="lead">Your MRKLL recording session payment has been successfully processed in test mode. Your booking details are shown below when available.</p>
+  <!-- The page never claims "confirmed" by itself: js/booking-success.js
+       asks /api/booking-status, which only reports what the Stripe webhook
+       recorded in the database. -->
+  <div class="status" id="statusPill" data-tone="wait" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span> <span id="statusLabel">Checking your booking</span></div>
+  <h1 id="statusTitle">ONE<br><span>MOMENT.</span></h1>
+  <p class="lead" id="statusText">We are checking the status of your booking. This usually takes a few seconds.</p>
+  <noscript><p class="lead">Please enable JavaScript to see your booking status. You will also receive a confirmation e-mail once your booking is confirmed.</p></noscript>
 
   <section class="grid">
-    <div class="card">
+    <div class="card" id="bookingDetails" hidden>
       <div class="card-head">Booking summary</div>
       <div class="rows">
-        <div class="row"><span>Service</span><strong id="service">MRKLL Recording Session</strong></div>
-        <div class="row"><span>Package</span><strong id="package">Confirmed</strong></div>
-        <div class="row"><span>Date</span><strong id="date">Confirmed after payment</strong></div>
-        <div class="row"><span>Time</span><strong id="time">Confirmed after payment</strong></div>
-        <div class="row total"><span>Total</span><strong id="total">PAID</strong></div>
+        <div class="row"><span>Reference</span><strong id="reference">—</strong></div>
+        <div class="row"><span>Package</span><strong id="package">—</strong></div>
+        <div class="row"><span>Date</span><strong id="date">—</strong></div>
+        <div class="row"><span>Time</span><strong id="time">—</strong></div>
+        <div class="row total"><span>Total</span><strong id="total">—</strong></div>
       </div>
-      <p class="note">Keep your confirmation details. A final booking confirmation and session information will be handled by MRKLL.</p>
+      <p class="note">Keep your booking reference. Times are Barcelona time.</p>
+      <p class="note" id="testBadge" hidden>Test mode — no real payment was taken.</p>
     </div>
 
     <div class="card next">
       <div class="card-head">What's next</div>
-      <h2>SEE YOU<br><span style="color:var(--red)">IN THE STUDIO.</span></h2>
-      <p>We’ve received your payment. If you need to contact us about your session, reach out directly and include your booking reference.</p>
+      <h2 id="nextTitle">SEE YOU<br><span style="color:var(--red)">IN THE STUDIO.</span></h2>
+      <p id="nextText">If you need to contact us about your session, reach out directly and include your booking reference.</p>
       <div class="actions">
+        <button type="button" class="btn" id="retryBtn" hidden>TRY AGAIN</button>
+        <a class="btn" id="rebookBtn" href="checkout.html" hidden>CHOOSE A SESSION</a>
         <a class="btn" href="index.html">BACK TO MRKLL</a>
         <a class="btn secondary" href="contact.html">CONTACT US</a>
       </div>
@@ -84,13 +104,7 @@ footer{margin-top:auto;border-top:1px solid rgba(255,255,255,.06);padding:24px 4
 <footer><span>MRKLL</span><span>WHERE FREQUENCIES BECOME REALITY</span></footer>
 </div>
 
-<script>
-const params = new URLSearchParams(window.location.search);
-const packageType = params.get('package');
-const packageNames = { starter:'Recording Starter', pro:'Recording Pro', legend:'Recording Legend' };
-if(packageType && packageNames[packageType]) document.getElementById('package').textContent = packageNames[packageType];
-const sessionId = params.get('session_id');
-if(sessionId) document.title = 'Booking Confirmed — MRKLL';
-</script>
+<script src="js/booking-core.js"></script>
+<script src="js/booking-success.js"></script>
 </body>
 </html>

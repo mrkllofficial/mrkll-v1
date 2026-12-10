@@ -3,15 +3,27 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="MRKLL Clothing: limited drops and apparel built around culture and identity.">
+<link rel="canonical" href="https://mrkll.com/clothing.html">
+<meta name="theme-color" content="#050505">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MRKLL">
+<meta property="og:title" content="MRKLL Clothing — Apparel, Culture, Identity">
+<meta property="og:description" content="MRKLL Clothing: limited drops and apparel built around culture and identity.">
+<meta property="og:url" content="https://mrkll.com/clothing.html">
+<meta property="og:image" content="https://mrkll.com/images/opt/og-mrkll.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 
-<title>MRKLL Clothing</title>
+<title>MRKLL Clothing — Apparel, Culture, Identity</title>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/bebas-neue-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
 
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/refinements.css">
 </head>
 
 <body>
@@ -32,9 +44,7 @@
       <a href="contact.html" class="nav-link">CONTACT</a>
     </div>
 
-    <div class="hamburger" id="hamburger">
-      ☰
-    </div>
+    <button type="button" class="hamburger" id="hamburger" aria-label="Open menu" aria-controls="mobileMenu" aria-expanded="false">☰</button>
 
     <a href="contact.html" class="cta-nav">
       JOIN THE WAITLIST
@@ -48,8 +58,10 @@
   <div class="hero-bg">
 
     <picture>
-      <source media="(max-width:900px)" srcset="images/clothing-mobile.jpg">
-      <img src="images/clothing-desktop.jpg" alt="MRKLL Clothing">
+      <source media="(max-width:900px)" type="image/webp" srcset="images/opt/clothing-mobile.webp">
+<source media="(max-width:900px)" srcset="images/opt/clothing-mobile.jpg">
+      <source type="image/webp" srcset="images/opt/clothing-desktop.webp">
+<img src="images/opt/clothing-desktop.jpg" alt="MRKLL Clothing" fetchpriority="high" decoding="async">
     </picture>
 
   </div>
@@ -85,13 +97,15 @@
 
         <picture>
     
-            <source
+            <source media="(max-width:900px)" type="image/webp" srcset="images/opt/limited-drops-mobile.webp">
+<source
                 media="(max-width:900px)"
-                srcset="images/limited-drops-mobile.jpg">
+                srcset="images/opt/limited-drops-mobile.jpg">
     
-            <img
-                src="images/limited-drops.jpg"
-                alt="Limited Drops">
+            <source type="image/webp" srcset="images/opt/limited-drops.webp">
+<img
+                src="images/opt/limited-drops.jpg"
+                alt="Limited Drops" loading="lazy" decoding="async">
     
         </picture>
     
@@ -111,13 +125,15 @@
 
       <picture>
   
-          <source
+          <source media="(max-width:900px)" type="image/webp" srcset="images/opt/premium-quality-mobile.webp">
+<source
               media="(max-width:900px)"
-              srcset="images/premium-quality-mobile.jpg">
+              srcset="images/opt/premium-quality-mobile.jpg">
   
-          <img
-              src="images/premium-quality.jpg"
-              alt="Premium Quality">
+          <source type="image/webp" srcset="images/opt/premium-quality.webp">
+<img
+              src="images/opt/premium-quality.jpg"
+              alt="Premium Quality" loading="lazy" decoding="async">
   
       </picture>
   
@@ -137,13 +153,15 @@
 
     <picture>
 
-        <source
+        <source media="(max-width:900px)" type="image/webp" srcset="images/opt/community-driven-mobile.webp">
+<source
             media="(max-width:900px)"
-            srcset="images/community-driven-mobile.jpg">
+            srcset="images/opt/community-driven-mobile.jpg">
 
-        <img
-            src="images/community-driven.jpg"
-            alt="Community Driven">
+        <source type="image/webp" srcset="images/opt/community-driven.webp">
+<img
+            src="images/opt/community-driven.jpg"
+            alt="Community Driven" loading="lazy" decoding="async">
 
     </picture>
 
@@ -163,13 +181,15 @@
 
   <picture>
 
-      <source
+      <source media="(max-width:900px)" type="image/webp" srcset="images/opt/mrkll-identity-mobile.webp">
+<source
           media="(max-width:900px)"
-          srcset="images/mrkll-identity-mobile.jpg">
+          srcset="images/opt/mrkll-identity-mobile.jpg">
 
-      <img
-          src="images/mrkll-identity.jpg"
-          alt="MRKLL Identity">
+      <source type="image/webp" srcset="images/opt/mrkll-identity.webp">
+<img
+          src="images/opt/mrkll-identity.jpg"
+          alt="MRKLL Identity" loading="lazy" decoding="async">
 
   </picture>
 
@@ -271,7 +291,7 @@
       </p>
 
       <p class="footer-email">
-          contact@mrkll.com
+          <a href="mailto:contact@mrkll.com">contact@mrkll.com</a>
       </p>
 
       <p class="footer-copy">
@@ -282,7 +302,10 @@
 
 </footer>
 
-<div class="mobile-menu" id="mobileMenu">
+<nav class="mobile-menu" id="mobileMenu" aria-label="Menu">
+
+    <button type="button" class="mobile-menu-close" id="mobileMenuClose" aria-label="Close menu">×</button>
+
 
   <a href="index.html">HOME</a>
   <a href="records.html">RECORDS</a>
@@ -291,17 +314,18 @@
   <a href="clothing.html">CLOTHING</a>
   <a href="contact.html">CONTACT</a>
 
-</div>
+</nav>
 
 <a
 class="whatsapp-float"
-href="https://wa.me/XXXXXXXXXXX"
+href="https://wa.me/" data-whatsapp hidden
 target="_blank">
 
 WHATSAPP
 
 </a>
 
+<script src="js/site-config.js"></script>
 <script src="js/main.js"></script>
 
 </body>

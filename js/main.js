@@ -1,15 +1,70 @@
 const hamburger = document.getElementById("hamburger");
 const mobileMenu = document.getElementById("mobileMenu");
+const mobileMenuClose = document.getElementById("mobileMenuClose");
 
-if(hamburger){
+function setMenu(open){
+
+    if(!mobileMenu) return;
+
+    mobileMenu.classList.toggle("active", open);
+    document.body.classList.toggle("menu-open", open);
+
+    if(hamburger){
+        hamburger.setAttribute("aria-expanded", String(open));
+        hamburger.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    }
+
+    if(open && mobileMenuClose){
+        // focus after the slide starts, so the menu is visible
+        setTimeout(() => mobileMenuClose.focus(), 50);
+    }else if(!open && hamburger && mobileMenu.contains(document.activeElement)){
+        hamburger.focus();
+    }
+
+}
+
+if(hamburger && mobileMenu){
 
     hamburger.addEventListener("click", () => {
 
-        mobileMenu.classList.toggle("active");
+        setMenu(!mobileMenu.classList.contains("active"));
 
     });
 
+    if(mobileMenuClose){
+        mobileMenuClose.addEventListener("click", () => setMenu(false));
+    }
+
+    mobileMenu.querySelectorAll("a").forEach(link => {
+        link.addEventListener("click", () => setMenu(false));
+    });
+
+    document.addEventListener("keydown", event => {
+        if(event.key === "Escape" && mobileMenu.classList.contains("active")){
+            setMenu(false);
+        }
+    });
+
 }
+
+/* =========================
+   WHATSAPP (js/site-config.js)
+========================= */
+
+(() => {
+
+    const config = window.MRKLL_CONFIG || {};
+    const number = String(config.whatsappNumber || "").replace(/\D/g, "");
+
+    if(number.length < 8 || number.length > 15) return; // not configured: buttons stay hidden
+
+    document.querySelectorAll("[data-whatsapp]").forEach(link => {
+        link.href = "https://wa.me/" + number;
+        link.rel = "noopener";
+        link.hidden = false;
+    });
+
+})();
 
 
 /* =========================

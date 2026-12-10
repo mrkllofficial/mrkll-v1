@@ -251,14 +251,43 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await page.context().close();
   });
 
-  await t.test("pay on Stripe: redirected to the confirmation page", async () => {
+  await t.test("pay on Stripe: the confirmation page shows the REAL state (processing, then confirmed by the webhook)", async () => {
     const page = await openPage();
-    await pickSlot(page);
+    const { date, start } = await pickSlot(page);
     await page.click("#continueBtn");
     await page.waitForURL(/__stripe\//);
     await page.click("#pay");
     await page.waitForURL(/booking-success\.html\?session_id=cs_test_e2e_/);
+    // Paid on Stripe but no webhook yet: never "confirmed".
+    await page.waitForFunction(() => document.getElementById("statusLabel").textContent === "Confirming payment");
+    assert.match(await page.textContent("#statusTitle"), /ALMOST\s*THERE\./);
+    const [b] = await bookingFor(date, start);
+    assert.equal(b.status, "pending_payment");
+    assert.equal(await page.textContent("#reference"), b.reference);
+    assert.ok((await page.textContent("#time")).startsWith(`${start} — `));
+    assert.equal(await page.isVisible("#testBadge"), true, "test mode is stated");
+    // The webhook confirms the booking: the page follows.
+    const sessionId = new URL(page.url()).searchParams.get("session_id");
+    const r = await pool.query("select public.confirm_booking($1, $2, 'pi_e2e_success', $3, 'eur', 'E2E', 'e2e@example.com', null) as r",
+      [b.id, sessionId, b.price_cents]);
+    assert.equal(r.rows[0].r, "confirmed");
+    await page.waitForFunction(() => document.getElementById("statusLabel").textContent === "Confirmed", null, { timeout: 15000 });
+    assert.match(await page.textContent("#statusTitle"), /YOU'RE\s*BOOKED\./);
+    assert.equal(await page.isVisible("#bookingDetails"), true);
+    assert.deepEqual(page.errors, []);
     await page.context().close();
+  });
+
+  await t.test("confirmation page: unknown or malformed links never claim a booking", async () => {
+    const context = await newCustomer({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    for (const q of ["", "?session_id=nope", "?session_id=cs_test_doesnotexist123"]) {
+      await page.goto(`${server.base}/booking-success.html${q}`);
+      await page.waitForFunction(() => document.getElementById("statusLabel").textContent === "Not found");
+      assert.equal(await page.isVisible("#bookingDetails"), false, q);
+      assert.doesNotMatch(`${await page.textContent("#statusTitle")} ${await page.textContent("#statusText")}`, /confirmed|booked/i, q);
+    }
+    await context.close();
   });
 
   await t.test("slot taken by someone else meanwhile: clear message, calendar refreshed", async () => {
@@ -367,7 +396,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
 
   await t.test("other pages are unaffected: no JavaScript errors, mobile menu still works", async () => {
     const pages = ["index.html", "records.html", "studios.html", "recording.html", "mixing.html", "mastering.html",
-      "live.html", "clothing.html", "contact.html", "booking.html", "booking-success.html"];
+      "live.html", "clothing.html", "contact.html", "booking.html", "booking-success.html", "404.html"];
     const context = await newCustomer({ viewport: { width: 390, height: 844 } });
     for (const name of pages) {
       const page = await context.newPage();
@@ -384,7 +413,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
       }
       await page.waitForTimeout(150);
       assert.deepEqual(errors.filter((e) => !/lucide|WaveSurfer/.test(e)), [], `${name}: no errors`);
-      assert.deepEqual(calls, [], `${name}: no booking API calls outside the checkout`);
+      if (name !== "booking-success.html") assert.deepEqual(calls, [], `${name}: no booking API calls outside the checkout`);
       await page.close();
     }
     await context.close();

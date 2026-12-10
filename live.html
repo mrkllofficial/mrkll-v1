@@ -3,15 +3,27 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="MRKLL Live: events, performances and community, including the MRKLL Producer Contest 2026.">
+<link rel="canonical" href="https://mrkll.com/live.html">
+<meta name="theme-color" content="#050505">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MRKLL">
+<meta property="og:title" content="MRKLL Live — Events, Performances &amp; Community">
+<meta property="og:description" content="MRKLL Live: events, performances and community, including the MRKLL Producer Contest 2026.">
+<meta property="og:url" content="https://mrkll.com/live.html">
+<meta property="og:image" content="https://mrkll.com/images/opt/og-mrkll.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 
-<title>MRKLL Live</title>
+<title>MRKLL Live — Events, Performances &amp; Community</title>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/bebas-neue-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
 
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/refinements.css">
 </head>
 
 <body>
@@ -32,9 +44,7 @@
       <a href="contact.html" class="nav-link">CONTACT</a>
     </div>
 
-    <div class="hamburger" id="hamburger">
-      ☰
-    </div>
+    <button type="button" class="hamburger" id="hamburger" aria-label="Open menu" aria-controls="mobileMenu" aria-expanded="false">☰</button>
 
     <a href="contact.html" class="cta-nav">
       JOIN THE MOVEMENT
@@ -48,8 +58,10 @@
   <div class="hero-bg">
 
     <picture>
-      <source media="(max-width:900px)" srcset="images/live-mobile.jpg">
-      <img src="images/live-desktop.jpg" alt="MRKLL Live">
+      <source media="(max-width:900px)" type="image/webp" srcset="images/opt/live-mobile.webp">
+<source media="(max-width:900px)" srcset="images/opt/live-mobile.jpg">
+      <source type="image/webp" srcset="images/opt/live-desktop.webp">
+<img src="images/opt/live-desktop.jpg" alt="MRKLL Live" fetchpriority="high" decoding="async">
     </picture>
 
   </div>
@@ -86,13 +98,15 @@
 
         <picture>
     
-            <source
+            <source media="(max-width:900px)" type="image/webp" srcset="images/opt/music-created-in-the-moment-mobile.webp">
+<source
                 media="(max-width:900px)"
-                srcset="images/music-created-in-the-moment-mobile.jpg">
+                srcset="images/opt/music-created-in-the-moment-mobile.jpg">
     
-            <img
-                src="images/music-created-in-the-moment.jpg"
-                alt="Music Created In The Moment">
+            <source type="image/webp" srcset="images/opt/music-created-in-the-moment.webp">
+<img
+                src="images/opt/music-created-in-the-moment.jpg"
+                alt="Music Created In The Moment" loading="lazy" decoding="async">
     
         </picture>
     
@@ -112,13 +126,15 @@
 
       <picture>
   
-          <source
+          <source media="(max-width:900px)" type="image/webp" srcset="images/opt/human-machine-mobile.webp">
+<source
               media="(max-width:900px)"
-              srcset="images/human-machine-mobile.jpg">
+              srcset="images/opt/human-machine-mobile.jpg">
   
-          <img
-              src="images/human-machine.jpg"
-              alt="Human Machine">
+          <source type="image/webp" srcset="images/opt/human-machine.webp">
+<img
+              src="images/opt/human-machine.jpg"
+              alt="Human Machine" loading="lazy" decoding="async">
   
       </picture>
   
@@ -138,13 +154,15 @@
 
     <picture>
 
-        <source
+        <source media="(max-width:900px)" type="image/webp" srcset="images/opt/sound-you-can-feel-mobile.webp">
+<source
             media="(max-width:900px)"
-            srcset="images/sound-you-can-feel-mobile.jpg">
+            srcset="images/opt/sound-you-can-feel-mobile.jpg">
 
-        <img
-            src="images/sound-you-can-feel.jpg"
-            alt="Sound You Can Feel">
+        <source type="image/webp" srcset="images/opt/sound-you-can-feel.webp">
+<img
+            src="images/opt/sound-you-can-feel.jpg"
+            alt="Sound You Can Feel" loading="lazy" decoding="async">
 
     </picture>
 
@@ -164,13 +182,15 @@
 
   <picture>
 
-      <source
+      <source media="(max-width:900px)" type="image/webp" srcset="images/opt/connected-by-purpose-mobile.webp">
+<source
           media="(max-width:900px)"
-          srcset="images/connected-by-purpose-mobile.jpg">
+          srcset="images/opt/connected-by-purpose-mobile.jpg">
 
-      <img
-          src="images/connected-by-purpose.jpg"
-          alt="Connected By Purpose">
+      <source type="image/webp" srcset="images/opt/connected-by-purpose.webp">
+<img
+          src="images/opt/connected-by-purpose.jpg"
+          alt="Connected By Purpose" loading="lazy" decoding="async">
 
   </picture>
 
@@ -278,7 +298,7 @@
       </p>
 
       <p class="footer-email">
-        contact@mrkll.com
+        <a href="mailto:contact@mrkll.com">contact@mrkll.com</a>
       </p>
 
       <p class="footer-copy">
@@ -289,7 +309,10 @@
 
 </footer>
 
-<div class="mobile-menu" id="mobileMenu">
+<nav class="mobile-menu" id="mobileMenu" aria-label="Menu">
+
+    <button type="button" class="mobile-menu-close" id="mobileMenuClose" aria-label="Close menu">×</button>
+
 
   <a href="index.html">HOME</a>
   <a href="records.html">RECORDS</a>
@@ -298,17 +321,18 @@
   <a href="clothing.html">CLOTHING</a>
   <a href="contact.html">CONTACT</a>
 
-</div>
+</nav>
 
 <a
 class="whatsapp-float"
-href="https://wa.me/XXXXXXXXXXX"
+href="https://wa.me/" data-whatsapp hidden
 target="_blank">
 
 WHATSAPP
 
 </a>
 
+<script src="js/site-config.js"></script>
 <script src="js/main.js"></script>
 
 </body>

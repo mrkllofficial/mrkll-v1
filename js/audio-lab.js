@@ -11,7 +11,7 @@ restart.addEventListener("click", () => {
 
     currentAudio.currentTime = 0;
 
-    updateProgress();
+    updateTime(); // was updateProgress(), which does not exist (ReferenceError)
 
 });
 
@@ -33,7 +33,7 @@ let playing = false;
 
 function formatTime(seconds){
 
-    if(isNaN(seconds)) return "00:00";
+    if(!Number.isFinite(seconds) || seconds < 0) return "00:00"; // before metadata: no "Infinity:NaN"
 
     const minutes = Math.floor(seconds / 60);
     const secs = Math.floor(seconds % 60);
@@ -60,18 +60,28 @@ function updateTime(){
     projectDuration.textContent =
         formatTime(currentAudio.duration);
 
-    progress.style.width = (currentAudio.currentTime/currentAudio.duration)*100 + "%";
+    const ratio = Number.isFinite(currentAudio.duration) && currentAudio.duration > 0
+        ? currentAudio.currentTime / currentAudio.duration
+        : 0;
+
+    progress.style.width = Math.min(100, ratio * 100) + "%";
 
     handle.style.left = progress.style.width;
 }
 
 function playCurrent(){
 
-    currentAudio.play();
+    const attempt = currentAudio.play();
 
     playButton.innerHTML="❚❚";
+    playButton.setAttribute("aria-label","Pause");
 
     playing=true;
+
+    // e.g. file not loaded yet or playback refused: show the real state
+    if(attempt && typeof attempt.catch === "function"){
+        attempt.catch(() => pauseCurrent());
+    }
 
 }
 
@@ -80,6 +90,7 @@ function pauseCurrent(){
     currentAudio.pause();
 
     playButton.innerHTML="▶";
+    playButton.setAttribute("aria-label","Play");
 
     playing=false;
 
@@ -273,6 +284,7 @@ tabs.forEach(tab=>{
         playing = false;
 
         playButton.innerHTML="▶";
+        playButton.setAttribute("aria-label","Play");
 
         rawAudio.src = demo.raw;
 
@@ -310,7 +322,9 @@ timeline.addEventListener("click",(e)=>{
 
     const percent = (e.clientX - rect.left) / rect.width;
 
-    currentAudio.currentTime = percent * currentAudio.duration;
+    if(!Number.isFinite(currentAudio.duration)) return;
+
+    currentAudio.currentTime = Math.max(0, Math.min(1, percent)) * currentAudio.duration;
 
     updateTime();
 

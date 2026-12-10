@@ -3,18 +3,29 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Book a recording session at MRKLL Studios in Barcelona: a treated recording room, professional engineering and three session packages.">
+<link rel="canonical" href="https://mrkll.com/recording.html">
+<meta name="theme-color" content="#050505">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MRKLL">
+<meta property="og:title" content="Recording Sessions | MRKLL Studios Barcelona">
+<meta property="og:description" content="Book a recording session at MRKLL Studios in Barcelona: a treated recording room, professional engineering and three session packages.">
+<meta property="og:url" content="https://mrkll.com/recording.html">
+<meta property="og:image" content="https://mrkll.com/images/opt/og-mrkll.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 
-<title>Recording | MRKLL</title>
+<title>Recording Sessions | MRKLL Studios Barcelona</title>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" href="fonts/bebas-neue-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
 
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-
-<script src="https://unpkg.com/lucide@latest"></script>
 
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/recording.css">
+<link rel="stylesheet" href="css/refinements.css">
 </head>
 
 <body>
@@ -35,9 +46,7 @@
       <a href="contact.html" class="nav-link">CONTACT</a>
     </div>
 
-    <div class="hamburger" id="hamburger">
-      ☰
-    </div>
+    <button type="button" class="hamburger" id="hamburger" aria-label="Open menu" aria-controls="mobileMenu" aria-expanded="false">☰</button>
 
     <a href="contact.html" class="cta-nav">
       BOOK NOW
@@ -51,8 +60,10 @@
   <div class="hero-bg">
 
     <picture>
-        <source media="(max-width:900px)" srcset="images/recording-mobile.jpg">      
-      <img src="images/studios-desktop.jpg" alt="MRKLL Studios">
+        <source media="(max-width:900px)" type="image/webp" srcset="images/opt/recording-mobile.webp">
+<source media="(max-width:900px)" srcset="images/opt/recording-mobile.jpg">      
+      <source type="image/webp" srcset="images/opt/studios-desktop.webp">
+<img src="images/opt/studios-desktop.jpg" alt="MRKLL Studios" fetchpriority="high" decoding="async">
         </picture>
 
   </div>
@@ -486,13 +497,13 @@
 </p>
                 <div id="waveform"></div>
 
-                <audio id="audioRaw">
+                <audio id="audioRaw" preload="metadata">
 
                   <source src="audio/fulltrack-raw.mp3" type="audio/mpeg">
               
               </audio>
               
-              <audio id="audioMixed">
+              <audio id="audioMixed" preload="metadata">
               
                   <source src="audio/fulltrack-mixed.mp3" type="audio/mpeg">
               
@@ -500,11 +511,11 @@
 
               <div class="transport">
 
-                <button id="restart" class="transport-btn">
+                <button id="restart" class="transport-btn" type="button" aria-label="Restart">
                     ↺
                 </button>
             
-                <button id="play" class="play-button">
+                <button id="play" class="play-button" type="button" aria-label="Play">
                     ▶
                 </button>
             
@@ -581,7 +592,7 @@
 
     <div class="studio-proof-image">
 
-        <img src="images/recording-room.jpg" alt="MRKLL Recording Room">
+        <img src="images/opt/recording-room.jpg" alt="MRKLL Recording Room" loading="lazy" decoding="async">
 
     </div>
 
@@ -791,7 +802,7 @@
             are available on request.
         </p>
     
-        <a href="#contact" class="custom-link">
+        <a href="booking.html" class="custom-link">
             DISCUSS YOUR PROJECT
             <span>→</span>
         </a>
@@ -859,7 +870,7 @@
       Now let's create something exceptional together.
   </p>
 
-  <a href="#services" class="cta-button">
+  <a href="#packages" class="cta-button">
       START YOUR PROJECT
   </a>
 
@@ -1032,7 +1043,7 @@
       </p>
 
       <p class="footer-email">
-        contact@mrkll.com
+        <a href="mailto:contact@mrkll.com">contact@mrkll.com</a>
       </p>
 
       <p class="footer-copy">
@@ -1043,7 +1054,10 @@
 
 </footer>
 
-<div class="mobile-menu" id="mobileMenu">
+<nav class="mobile-menu" id="mobileMenu" aria-label="Menu">
+
+    <button type="button" class="mobile-menu-close" id="mobileMenuClose" aria-label="Close menu">×</button>
+
 
   <a href="index.html">HOME</a>
   <a href="records.html">RECORDS</a>
@@ -1052,25 +1066,21 @@
   <a href="clothing.html">CLOTHING</a>
   <a href="contact.html">CONTACT</a>
 
-</div>
+</nav>
 
 <a
 class="whatsapp-float"
-href="https://wa.me/XXXXXXXXXXX"
+href="https://wa.me/" data-whatsapp hidden
 target="_blank">
 
 WHATSAPP
 
 </a>
 
+<script src="js/site-config.js"></script>
 <script src="js/main.js"></script>
-<script src="https://unpkg.com/wavesurfer.js"></script>
 <script src="js/audio-lab.js"></script>
 
-
-<script>
-  lucide.createIcons();
-  </script>
 
 </body>
 </html>

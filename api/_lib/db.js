@@ -146,6 +146,18 @@ function createSupabaseRepository(client) {
       return (Array.isArray(data) ? data[0] : data) || null;
     },
 
+    // Booking linked to a Stripe Checkout Session (success page), or null.
+    async findBookingBySession(sessionId) {
+      const { data, error } = await client
+        .from("bookings")
+        .select("id")
+        .eq("stripe_checkout_session_id", sessionId)
+        .maybeSingle();
+      if (error) throw toDbError(error);
+      if (!data) return null;
+      return this.getBookingDetails(data.id);
+    },
+
     async claimNotification(key, bookingId, kind) {
       const { data, error } = await client.rpc("claim_notification", {
         p_key: key, p_booking_id: bookingId, p_kind: kind,

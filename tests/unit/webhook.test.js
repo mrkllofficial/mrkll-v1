@@ -41,7 +41,7 @@ function fakeRepo({ outcome = "confirmed", booking = details(), refund = null, e
   };
 }
 
-function setup({ repo = fakeRepo(), stripeOpts, livemode = false, config } = {}) {
+function setup({ repo = fakeRepo(), stripeOpts, livemode = false, config, siteHost = null, legacyEmails = true } = {}) {
   const { stripe, refunds } = ev.stripeForWebhook(stripeOpts);
   const mailer = ev.fakeMailer();
   const handler = createWebhookHandler({
@@ -51,6 +51,8 @@ function setup({ repo = fakeRepo(), stripeOpts, livemode = false, config } = {})
     getEmail: () => ev.EMAIL_CONFIG,
     getLivemode: () => livemode,
     sendEmail: mailer.send,
+    getSiteHost: () => siteHost,
+    legacyEmails: () => legacyEmails,
   });
   return { handler, repo, mailer, refunds };
 }
@@ -273,4 +275,70 @@ test("legacy sessions (created before the booking system) keep the original e-ma
   assert.ok(mailer.sent[0].html.includes("Recording Starter"));
   await ev.deliver(handler, legacy);
   assert.equal(mailer.sent.length, 2, "no duplicate legacy e-mails");
+});
+
+// ---------------------------------------------------------------------
+// Payments that are not bookings of this site
+// ---------------------------------------------------------------------
+
+test("payments without booking id that are not previous-checkout bookings are ignored, no e-mails", async () => {
+  for (const metadata of [
+    {},                                                         // e.g. another product on the account
+    { packageType: "vip", date: "3 December 2026", time: "10:00" }, // unknown package (used to default to Pro)
+    { packageType: "pro", date: "", time: "10:00" },             // incomplete
+    { packageType: "pro", date: "3 December 2026" },             // no time
+    { packageType: "pro", date: "x".repeat(101), time: "10:00" },
+  ]) {
+    const repo = fakeRepo();
+    const { handler, mailer } = setup({ repo });
+    const r = await ev.deliver(handler, ev.makeEvent("checkout.session.completed", ev.checkoutSession({ metadata })));
+    assert.equal(r.status, 200);
+    assert.equal(r.json.result, "ignored_not_a_booking", JSON.stringify(metadata));
+    assert.equal(mailer.sent.length, 0, JSON.stringify(metadata));
+    assert.equal(repo.calls.confirm.length, 0);
+  }
+});
+
+test("previous-checkout e-mails can be switched off (BOOKING_LEGACY_EMAILS=disabled)", async () => {
+  const { handler, mailer } = setup({ legacyEmails: false });
+  const r = await ev.deliver(handler, ev.makeEvent("checkout.session.completed", ev.checkoutSession({
+    metadata: { packageType: "pro", date: "3 December 2026", time: "10:00" },
+  })));
+  assert.equal(r.json.result, "ignored_legacy_disabled");
+  assert.equal(mailer.sent.length, 0);
+  assert.equal(webhookModule.legacyEmailsEnabled({}), true);
+  assert.equal(webhookModule.legacyEmailsEnabled({ BOOKING_LEGACY_EMAILS: " Disabled " }), false);
+  assert.equal(webhookModule.legacyEmailsEnabled({ BOOKING_LEGACY_EMAILS: "enabled" }), true);
+});
+
+test("sessions and charges tagged with another site are ignored before touching the database", async () => {
+  const repo = fakeRepo();
+  const { handler, mailer } = setup({ repo, siteHost: "mrkll.com" });
+  const other = ev.checkoutSession({ bookingId: BOOKING, metadata: { booking_id: BOOKING, site: "staging.mrkll.vercel.app" } });
+  for (const type of ["checkout.session.completed", "checkout.session.expired", "checkout.session.async_payment_failed"]) {
+    const r = await ev.deliver(handler, ev.makeEvent(type, other));
+    assert.equal(r.status, 200);
+    assert.equal(r.json.result, "ignored_other_site", type);
+  }
+  const ch = { ...ev.charge({ paymentIntent: "pi_other" }), metadata: { booking_id: BOOKING, site: "staging.mrkll.vercel.app" } };
+  assert.equal((await ev.deliver(handler, ev.makeEvent("charge.refunded", ch))).json.result, "ignored_other_site");
+  assert.equal(repo.calls.begin.length, 0);
+  assert.equal(repo.calls.refund.length, 0);
+  assert.equal(mailer.sent.length, 0);
+
+  // Same site, or no tag (sessions created before the tag existed): processed.
+  const mine = ev.checkoutSession({ id: "cs_test_1", bookingId: BOOKING, paymentIntent: "pi_1", metadata: { booking_id: BOOKING, site: "mrkll.com" } });
+  assert.equal((await ev.deliver(handler, ev.makeEvent("checkout.session.completed", mine))).json.result, "confirmed");
+  assert.equal((await ev.deliver(setup({ siteHost: "mrkll.com" }).handler, paid())).json.result, "confirmed");
+  // Without SITE_URL there is no filtering at all.
+  assert.equal(webhookModule.belongsToOtherSite({ metadata: { site: "x" } }, null), false);
+});
+
+test("isLegacyBookingSession recognises only the previous checkout's sessions", () => {
+  const f = webhookModule.isLegacyBookingSession;
+  assert.equal(f({ metadata: { packageType: "legend", date: "1 May 2026", time: "14:00" } }), true);
+  assert.equal(f({ metadata: { packageType: "toString", date: "1 May 2026", time: "14:00" } }), false);
+  assert.equal(f({ metadata: { packageType: "pro", date: "  ", time: "14:00" } }), false);
+  assert.equal(f({}), false);
+  assert.equal(f(null), false);
 });
