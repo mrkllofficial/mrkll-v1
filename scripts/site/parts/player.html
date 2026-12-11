@@ -1,0 +1,37 @@
+<div class="ab" data-reveal>
+  <div class="ab-player">
+    <div class="ab-top">
+      <div class="audio-tabs" role="tablist" aria-label="Choose a demo">
+        <button type="button" role="tab" id="tab-fulltrack" class="audio-tab active" data-demo="fulltrack" aria-selected="true" aria-controls="abPanel">Full track</button>
+        <button type="button" role="tab" id="tab-vocals" class="audio-tab" data-demo="vocals" aria-selected="false" aria-controls="abPanel" tabindex="-1">Vocals</button>
+      </div>
+      <p class="ab-meta"><strong id="projectTitle">Full track</strong><span id="projectDuration">00:00</span></p>
+    </div>
+    <div class="ab-main" id="abPanel" role="tabpanel" aria-labelledby="tab-fulltrack">
+      <button type="button" id="restart" class="transport-btn" aria-label="Restart"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.2 6.2A5.2 5.2 0 1 1 2.8 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M2.6 2.8v3.6h3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" id="play" class="play-button" aria-label="Play"><svg class="icon-play" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M5 3.2v11.6L14.6 9z" fill="currentColor"/></svg><svg class="icon-pause" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M4.5 3h3v12h-3zM10.5 3h3v12h-3z" fill="currentColor"/></svg></button>
+      <div class="ab-track">
+        <div class="timeline" role="slider" tabindex="0" aria-label="Playback position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="00:00 of 00:00">
+          <div class="timeline-progress"></div>
+          <div class="timeline-handle"></div>
+        </div>
+        <div class="time-display"><span id="current">00:00</span><span id="duration">-00:00</span></div>
+      </div>
+      <div class="compare-switch" role="group" aria-label="Version">
+        <button type="button" id="rawBtn" class="compare active" aria-pressed="true">RAW</button>
+        <button type="button" id="mixedBtn" class="compare" aria-pressed="false">MRKLL</button>
+      </div>
+      <audio id="audioRaw" preload="metadata"><source src="audio/fulltrack-raw.mp3" type="audio/mpeg"></audio>
+      <audio id="audioMixed" preload="metadata"><source src="audio/fulltrack-mixed.mp3" type="audio/mpeg"></audio>
+    </div>
+  </div>
+  <div class="ab-notes">
+    <ul class="changes-list" id="changesList" aria-label="What changes in the MRKLL version">
+      <li>Punch</li>
+      <li>Stereo image</li>
+      <li>Controlled low end</li>
+      <li>Clarity</li>
+    </ul>
+    <p class="ab-honest">Both versions play at matched loudness (within 1 LU), so you hear the work, not the volume.</p>
+  </div>
+</div>

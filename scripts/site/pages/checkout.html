@@ -1,0 +1,82 @@
+<!--{
+  "title": "Book Your Session | MRKLL",
+  "description": "Choose a date and time for your MRKLL Studios recording session and pay securely online.",
+  "robots": "noindex, nofollow",
+  "scripts": ["js/booking-core.js", "js/booking.js"]
+}-->
+<section class="hero hero--compact checkout-hero">
+  <div class="container hero-content">
+    <p class="eyebrow">Studios · Recording</p>
+    <h1>Book your <span class="accent">session.</span></h1>
+    <p class="lead">Choose a package, then an available date and time. Payment is handled securely by Stripe.</p>
+  </div>
+</section>
+
+<section class="section section--tight section--line" aria-label="Booking">
+  <div class="container checkout-grid">
+
+    <section class="calendar-panel panel" aria-labelledby="calendar-title">
+      <h2 id="calendar-title" class="panel-title">Select a date</h2>
+
+      <div class="calendar-header">
+        <button type="button" class="calendar-nav" id="prevMonth" aria-label="Previous month" disabled>←</button>
+        <h3 id="monthTitle" aria-live="polite">&nbsp;</h3>
+        <button type="button" class="calendar-nav" id="nextMonth" aria-label="Next month" disabled>→</button>
+      </div>
+
+      <div class="calendar-weekdays" aria-hidden="true">
+        <span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span>
+      </div>
+
+      <div id="calendarDays" class="calendar-days"></div>
+
+      <div id="calendarStatus" class="calendar-status booking-message info" role="status" aria-live="polite">
+        <p id="calendarStatusText">Loading availability…</p>
+        <p id="calendarStatusDetail" class="calendar-status-detail" hidden></p>
+        <button type="button" id="calendarRetry" class="slot calendar-action" hidden>TRY AGAIN</button>
+        <a id="calendarContact" class="slot calendar-action" href="contact.html" hidden>CONTACT US</a>
+      </div>
+      <noscript><p class="booking-message">The booking calendar needs JavaScript. Please enable it or <a class="inline-link" href="contact.html">contact us</a>.</p></noscript>
+
+      <div class="calendar-legend" aria-hidden="true">
+        <span><i class="legend-swatch available"></i>Available</span>
+        <span><i class="legend-swatch booked"></i>Fully booked</span>
+        <span><i class="legend-swatch closed"></i>Closed / not bookable</span>
+      </div>
+
+      <div class="time-slots">
+        <h4>Available times</h4>
+        <div id="timeSlots" class="slots"></div>
+        <p class="slots-note">All times are Barcelona time (CET/CEST). Crossed-out times are already booked.</p>
+      </div>
+    </section>
+
+    <aside class="summary-panel panel" aria-label="Your booking">
+      <div class="summary-card">
+        <span class="section-tag">Your booking</span>
+
+        <div class="package-switch" role="group" aria-label="Session package">
+          <button type="button" class="slot" data-package="starter">STARTER</button>
+          <button type="button" class="slot" data-package="pro">PRO</button>
+          <button type="button" class="slot" data-package="legend">LEGEND</button>
+        </div>
+
+        <h3 id="package-name">Recording Session</h3>
+        <div class="summary-row"><span>Location</span><strong>MRKLL Studios · Barcelona</strong></div>
+        <div class="summary-row"><span>Duration</span><strong id="package-duration">—</strong></div>
+        <div class="summary-row"><span>Date</span><strong id="selected-date">Not selected</strong></div>
+        <div class="summary-row"><span>Session</span><strong id="session-time">Not selected</strong></div>
+        <div class="summary-row"><span>Recording engineer</span><strong>Included</strong></div>
+        <hr>
+        <div class="summary-row total"><span>Total</span><strong id="package-price">—</strong></div>
+        <p class="summary-note">VAT included</p>
+
+        <p id="bookingMessage" class="booking-message" role="status" aria-live="polite" hidden></p>
+
+        <button type="button" id="continueBtn" class="btn btn--primary" disabled>CONTINUE →</button>
+        <p class="summary-trust">Secure payment with Stripe. Your time slot is held for you while you pay.</p>
+      </div>
+    </aside>
+
+  </div>
+</section>

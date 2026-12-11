@@ -17,7 +17,7 @@ try {
 }
 
 const PAGES = ["index.html", "records.html", "studios.html", "recording.html", "mixing.html", "mastering.html",
-  "booking.html", "live.html", "clothing.html", "contact.html", "404.html"];
+  "booking.html", "live.html", "clothing.html", "contact.html", "booking-success.html", "404.html"];
 const WIDTHS = (process.env.SITE_WIDTHS || "360,390,430,768,1024,1440,1920").split(",").map(Number);
 
 // The public pages never touch the database: a repository that fails loudly.
@@ -144,7 +144,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
   });
 
   await t.test("audio lab: restart and play buttons do not throw", async () => {
-    for (const name of ["studios.html", "recording.html"]) {
+    for (const name of ["studios.html", "mixing.html"]) {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
       const page = await context.newPage();
       const errors = [];
@@ -157,6 +157,51 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.deepEqual(errors, [], name);
       await context.close();
     }
+  });
+
+  await t.test("audio lab: tabs, A/B switch and progress bar work with the keyboard and expose ARIA state", async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`${server.base}/studios.html`);
+    const attr = (sel, name) => page.getAttribute(sel, name);
+    // Tabs: roving tabindex, arrow keys move selection.
+    assert.equal(await attr("#tab-fulltrack", "aria-selected"), "true");
+    assert.equal(await attr("#tab-vocals", "tabindex"), "-1");
+    await page.focus("#tab-fulltrack");
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "tab-vocals");
+    assert.equal(await attr("#tab-vocals", "aria-selected"), "true");
+    assert.equal(await attr("#tab-fulltrack", "aria-selected"), "false");
+    assert.equal(await attr("#abPanel", "aria-labelledby"), "tab-vocals");
+    // A/B switch: aria-pressed follows the choice.
+    assert.equal(await attr("#rawBtn", "aria-pressed"), "true");
+    await page.click("#mixedBtn");
+    assert.equal(await attr("#mixedBtn", "aria-pressed"), "true");
+    assert.equal(await attr("#rawBtn", "aria-pressed"), "false");
+    // Progress bar is a focusable slider.
+    const slider = ".timeline[role=slider]";
+    assert.equal(await attr(slider, "tabindex"), "0");
+    // The MRKLL version is now the one playing: wait for its metadata.
+    await page.waitForFunction(() => {
+      const a = document.getElementById("audioMixed");
+      return a && Number.isFinite(a.duration) && a.duration > 0;
+    });
+    await page.focus(slider);
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowRight"); // +5 s
+    await page.waitForFunction((sel) => Number(document.querySelector(sel).getAttribute("aria-valuenow")) > 0, slider);
+    const now = Number(await attr(slider, "aria-valuenow"));
+    assert.ok(now > 0 && now < 100, `ArrowRight moves forward (aria-valuenow=${now})`);
+    await page.keyboard.press("Home");
+    await page.waitForFunction((sel) => document.querySelector(sel).getAttribute("aria-valuenow") === "0", slider);
+    assert.ok((await attr(slider, "aria-valuetext")).length > 0);
+    // The player stays compact on desktop.
+    const box = await page.locator(".ab-player").boundingBox();
+    assert.ok(box.width <= 722, `player width ${box.width}`);
+    assert.deepEqual(errors, []);
+    await context.close();
   });
 
   const menuState = (page) => page.evaluate(() => {
@@ -346,7 +391,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     }
   });
 
-  await t.test("Studios service cards: the whole card is a link (mouse, touch, keyboard); size unchanged", async () => {
+  await t.test("Studios service cards: the whole card is a link (mouse, touch, keyboard)", async () => {
     const cards = [["recording.html", "RECORDING"], ["mixing.html", "MIXING"], ["mastering.html", "MASTERING"]];
     for (const width of [390, 1440]) {
       const context = await browser.newContext({ viewport: { width, height: 900 } });
@@ -357,8 +402,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
         await card.scrollIntoViewIfNeeded();
         await page.waitForTimeout(100);
         const box = await card.boundingBox();
-        assert.equal(Math.round(box.height), 320, `${name}: original card height`);
-        assert.match(await card.locator("h3").textContent(), new RegExp(name));
+        assert.match(await card.locator("h3").textContent(), new RegExp(name, "i"));
         // Click the photo area (top-left corner), far from the text.
         await page.mouse.click(box.x + 12, box.y + 12);
         await page.waitForURL(new RegExp(`/${href.replace(".", "\\.")}$`));
@@ -382,7 +426,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await context.close();
   });
 
-  await t.test("service page CTAs: Recording packages → checkout, Mastering → request form, Mixing → e-mail", async () => {
+  await t.test("service page CTAs: Recording packages → checkout, Mastering and Mixing → request form, Mixing → e-mail", async () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await page.route("**/api/availability**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
@@ -398,13 +442,16 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.equal(await page.locator(`#${target}`).count(), 1, `${sel} target exists`);
     }
     await page.goto(`${server.base}/mastering.html`);
-    await page.click("a.btn:has-text('ORDER MASTERING')");
+    await page.click("a.btn:has-text('Request mastering')");
     await page.waitForURL(/\/booking\.html\?service=mastering#bookingRequestForm$/);
     assert.equal(await page.inputValue("#bf-service"), "mastering", "service preselected");
     await page.goto(`${server.base}/mixing.html`);
-    assert.match(await page.getAttribute("a.btn:has-text('EMAIL')", "href"), /^mailto:/);
-    // BOOK NOW in the header
-    assert.equal(await page.getAttribute(".cta-nav", "href"), "contact.html");
+    assert.match(await page.getAttribute("a.btn:has-text('Email us')", "href"), /^mailto:/);
+    await page.click("a.btn:has-text('Request a mix')");
+    await page.waitForURL(/\/booking\.html\?service=mixing#bookingRequestForm$/);
+    assert.equal(await page.inputValue("#bf-service"), "mixing", "service preselected");
+    // BOOK A SESSION in the header goes to the recording packages.
+    assert.equal(await page.getAttribute(".cta-nav", "href"), "recording.html#packages");
     await context.close();
   });
 
@@ -413,8 +460,8 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     const page = await context.newPage();
     const res = await page.goto(`${server.base}/does/not/exist`);
     assert.equal(res.status(), 404);
-    assert.match(await page.textContent("h2"), /PAGE\s*NOT FOUND/);
-    assert.equal(await page.locator("link[href='/css/style.css']").count(), 1, "absolute asset paths work at any depth");
+    assert.match(await page.textContent("h1"), /Page\s*not\s*found/i);
+    assert.equal(await page.locator("link[href='/css/mrkll.css']").count(), 1, "absolute asset paths work at any depth");
     assert.equal(await page.evaluate(() => document.fonts.check("16px 'Bebas Neue'")), true);
     await context.close();
   });

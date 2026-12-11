@@ -172,49 +172,51 @@ document.querySelectorAll(".mobile-submenu-toggle").forEach(button => {
 
 
 /* =========================
-   SCROLL REVEAL
+   REVEAL ON SCROLL
+   Elements with data-reveal (or the children of data-reveal-group) fade
+   up once when they enter the viewport. Without JavaScript, without
+   IntersectionObserver or with reduced motion, everything stays visible.
 ========================= */
-const sections = document.querySelectorAll("section");
 
-sections.forEach(section=>{
-    section.classList.add("reveal");
-});
+(() => {
 
-const revealOnScroll = () => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if(reduced || !("IntersectionObserver" in window)) return;
 
-    sections.forEach(section=>{
-
-        const top = section.getBoundingClientRect().top;
-
-        if(top < window.innerHeight * 0.9){
-
-            section.classList.add("active");
-
-        }
-
+    const targets = [];
+    document.querySelectorAll("[data-reveal]").forEach(el => targets.push(el));
+    document.querySelectorAll("[data-reveal-group]").forEach(group => {
+        Array.from(group.children).forEach((child, i) => {
+            child.style.setProperty("--delay", Math.min(i, 6) * 0.07 + "s");
+            targets.push(child);
+        });
     });
 
-};
+    const observer = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+            if(!entry.isIntersecting) return;
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+        });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
 
-window.addEventListener("scroll", revealOnScroll);
+    targets.forEach(el => {
+        // Already on screen at load: no animation, no flash.
+        if(el.getBoundingClientRect().top < window.innerHeight) return;
+        el.classList.add("reveal-on");
+        observer.observe(el);
+    });
 
-revealOnScroll();
+})();
 
 const navbar = document.querySelector(".navbar");
 
-window.addEventListener("scroll",()=>{
+const updateNavbar = () => {
+    if(navbar) navbar.classList.toggle("scrolled", window.scrollY > 30);
+};
 
-    if(window.scrollY>30){
-
-        navbar.classList.add("scrolled");
-
-    }else{
-
-        navbar.classList.remove("scrolled");
-
-    }
-
-});
+window.addEventListener("scroll", updateNavbar, { passive: true });
+updateNavbar();
 
 /* =========================
    ACTIVE PAGE

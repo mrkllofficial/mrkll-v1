@@ -49,13 +49,22 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     return browser.newContext({ ...options, extraHTTPHeaders: { "x-real-ip": `198.18.0.${customer}` } });
   };
 
+  // The site opts in to cross-document view transitions; the fake Stripe
+  // page of the test server is same-origin and does not, so Chromium reports
+  // the skipped transition there. Real Stripe is cross-origin (no transition
+  // is attempted), so this message cannot occur live.
+  const recordError = (page, e) => {
+    if (/ViewTransition opt-in disabled/.test(e.message) && /\/__stripe\//.test(page.url())) return;
+    page.errors.push(e.message);
+  };
+
   async function openPage({ width = 1280, height = 900, pkg = "pro" } = {}) {
     const context = await newCustomer({ viewport: { width, height } });
     const page = await context.newPage();
     // Fonts come from Google; not needed for these checks (and keeps tests offline).
     await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
     page.errors = [];
-    page.on("pageerror", (e) => page.errors.push(e.message));
+    page.on("pageerror", (e) => recordError(page, e));
     await page.goto(`${server.base}/checkout.html?package=${pkg}`);
     await idle(page);
     return page;
@@ -325,7 +334,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     const page = await context.newPage();
     page.errors = [];
     page.warnings = [];
-    page.on("pageerror", (e) => page.errors.push(e.message));
+    page.on("pageerror", (e) => recordError(page, e));
     page.on("console", (m) => { if (m.type() === "warning") page.warnings.push(m.text()); });
     let active = true;
     await page.route("**/api/availability**", (r) => (active ? handler(r) : r.fallback()));
@@ -482,7 +491,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     const context = await newCustomer({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     page.errors = [];
-    page.on("pageerror", (e) => page.errors.push(e.message));
+    page.on("pageerror", (e) => recordError(page, e));
     await page.goto(`${server.base}/index.html`);
     await page.click(".nav-dropdown .nav-link");                       // menu → Studios
     await page.waitForURL(/\/studios\.html$/);

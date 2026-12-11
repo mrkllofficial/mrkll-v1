@@ -134,6 +134,28 @@ function startTestServer({ repository, contactMailer = null }) {
       return;
     }
     res.setHeader("content-type", TYPES[path.extname(full)] || "application/octet-stream");
+    // Like Vercel: a known length and byte ranges, so audio is seekable.
+    const size = fs.statSync(full).size;
+    res.setHeader("accept-ranges", "bytes");
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
+    if (range && (range[1] || range[2])) {
+      let start = range[1] ? Number(range[1]) : size - Number(range[2]);
+      let end = range[1] && range[2] ? Number(range[2]) : size - 1;
+      start = Math.max(0, start);
+      end = Math.min(end, size - 1);
+      if (start > end) {
+        res.statusCode = 416;
+        res.setHeader("content-range", `bytes */${size}`);
+        res.end();
+        return;
+      }
+      res.statusCode = 206;
+      res.setHeader("content-range", `bytes ${start}-${end}/${size}`);
+      res.setHeader("content-length", String(end - start + 1));
+      fs.createReadStream(full, { start, end }).pipe(res);
+      return;
+    }
+    res.setHeader("content-length", String(size));
     fs.createReadStream(full).pipe(res);
   });
 

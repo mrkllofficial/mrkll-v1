@@ -9,7 +9,9 @@
     "test:db": "bash scripts/db-test.sh",
     "test:staging": "bash scripts/staging-rehearsal.sh && REHEARSAL_M1_FROM=199b81c bash scripts/staging-rehearsal.sh",
     "test:migrations": "bash scripts/test-migration-runner.sh",
-    "images": "python3 scripts/optimize-images.py"
+    "images": "python3 scripts/optimize-images.py",
+    "site": "node scripts/site/build.js",
+    "site:check": "node scripts/site/build.js --check"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.118.0",

@@ -142,15 +142,32 @@ test("STUDIOS menu: dropdown and mobile sub-menu on every page, to the three ser
 
 test("Studios service cards are whole-card links; service CTAs lead to checkout or the request form", () => {
   const studios = read("studios.html");
-  const cards = [...studios.matchAll(/<a class="service-card" href="([^"]+)">[\s\S]*?<h3>([A-Z ]+)<\/h3>[\s\S]*?<\/a>/g)].map((m) => `${m[2]}=${m[1]}`);
-  assert.deepEqual(cards, ["RECORDING=recording.html", "MIXING=mixing.html", "MASTERING=mastering.html"]);
+  const cards = [...studios.matchAll(/<a class="service-card" href="([^"]+)">[\s\S]*?<h3>([A-Za-z ]+)<\/h3>[\s\S]*?<\/a>/g)].map((m) => `${m[2]}=${m[1]}`);
+  assert.deepEqual(cards, ["Recording=recording.html", "Mixing=mixing.html", "Mastering=mastering.html"]);
 
   const recording = read("recording.html");
   for (const pkg of ["starter", "pro", "legend"]) {
     assert.ok(recording.includes(`href="checkout.html?package=${pkg}"`), `recording: ${pkg} → checkout`);
   }
   assert.ok(read("mastering.html").includes('href="booking.html?service=mastering#bookingRequestForm"'), "mastering CTA");
-  assert.match(read("mixing.html"), /href="mailto:[^"]+@mrkll\.com" class="btn"/, "mixing CTA");
+  const mixing = read("mixing.html");
+  assert.match(mixing, /href="mailto:[^"]+@mrkll\.com" class="btn btn--secondary"/, "mixing e-mail CTA");
+  assert.ok(mixing.includes('href="booking.html?service=mixing#bookingRequestForm"'), "mixing request CTA");
+  assert.equal(read("index.html").includes("recording.html#packages"), true, "header CTA → recording packages");
   const booking = read("booking.html");
   for (const v of ["recording", "content", "mixing", "mastering"]) assert.ok(booking.includes(`<option value="${v}">`), `booking form offers ${v}`);
+});
+
+test("generated pages match their sources (npm run site:check) and image slots are documented", () => {
+  const { execFileSync } = require("child_process");
+  execFileSync(process.execPath, [path.join(ROOT, "scripts/site/build.js"), "--check"], { cwd: ROOT, stdio: "pipe" });
+  const manifest = JSON.parse(read("images/manifest.json"));
+  const list = Object.entries(manifest.images);
+  assert.ok(list.length >= 20, `${list.length} image slots`);
+  for (const [id, img] of list) {
+    assert.match(id, /^IMG-\d{2}$/);
+    assert.ok(img.alt && img.file && img.ratio, `${id}: alt, file and ratio documented`);
+    assert.ok(["placeholder", "interim", "final"].includes(img.status), `${id}: status ${img.status}`);
+  }
+  for (const p of PAGES) assert.doesNotMatch(read(p), /JOIN NOW|Producer Contest/i, `${p}: contest block removed`);
 });

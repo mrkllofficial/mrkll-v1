@@ -1,0 +1,45 @@
+<!--{
+  "title": "Booking status — MRKLL",
+  "description": "Check the status of your MRKLL Studios booking after payment: confirmed, being confirmed, expired or refunded.",
+  "robots": "noindex, nofollow",
+  "referrer": "no-referrer",
+  "scripts": ["js/booking-core.js", "js/booking-success.js"]
+}-->
+<!-- The page never claims "confirmed" by itself: js/booking-success.js
+     asks /api/booking-status, which only reports what the Stripe webhook
+     recorded in the database. -->
+<section class="hero hero--compact">
+  <div class="container hero-content">
+    <div class="status" id="statusPill" data-tone="wait" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span> <span id="statusLabel">Checking your booking</span></div>
+    <h1 id="statusTitle" class="status-title">ONE<br><span>MOMENT.</span></h1>
+    <p class="lead" id="statusText">We are checking the status of your booking. This usually takes a few seconds.</p>
+    <noscript><p class="lead">Please enable JavaScript to see your booking status. You will also receive a confirmation e-mail once your booking is confirmed.</p></noscript>
+  </div>
+</section>
+
+<section class="section section--tight section--line" aria-label="Booking details">
+  <div class="container status-grid">
+    <div class="panel" id="bookingDetails" hidden>
+      <p class="section-tag">Booking summary</p>
+      <div class="summary-row"><span>Reference</span><strong id="reference">—</strong></div>
+      <div class="summary-row"><span>Package</span><strong id="package">—</strong></div>
+      <div class="summary-row"><span>Date</span><strong id="date">—</strong></div>
+      <div class="summary-row"><span>Time</span><strong id="time">—</strong></div>
+      <div class="summary-row total"><span>Total</span><strong id="total">—</strong></div>
+      <p class="note">Keep your booking reference. Times are Barcelona time.</p>
+      <p class="note" id="testBadge" hidden>Test mode — no real payment was taken.</p>
+    </div>
+
+    <div class="panel">
+      <p class="section-tag">What's next</p>
+      <h2 id="nextTitle" class="next-title">SEE YOU<br><span style="color:var(--red)">IN THE STUDIO.</span></h2>
+      <p id="nextText">If you need to contact us about your session, reach out directly and include your booking reference.</p>
+      <div class="actions">
+        <button type="button" class="btn btn--primary" id="retryBtn" hidden>TRY AGAIN</button>
+        <a class="btn btn--primary" id="rebookBtn" href="checkout.html" hidden>CHOOSE A SESSION</a>
+        <a class="btn btn--secondary" href="index.html">BACK TO MRKLL</a>
+        <a class="btn btn--secondary" href="contact.html">CONTACT US</a>
+      </div>
+    </div>
+  </div>
+</section>

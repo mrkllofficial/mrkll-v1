@@ -1,0 +1,93 @@
+<!--{
+  "title": "Request a Project | MRKLL Studios",
+  "description": "Request a project at MRKLL: mixing, mastering, content creation, custom recording sessions, records and live. We reply personally to every request.",
+  "scripts": ["js/booking-form.js"]
+}-->
+<section class="hero hero--compact">
+  <div class="container hero-content">
+    <p class="eyebrow">Studios · Request</p>
+    <h1>Request a <span class="accent">project.</span></h1>
+    <p class="lead">Mixing, mastering, content creation or a custom session — tell us what you're making and we'll reply personally.</p>
+    <p class="small">Looking for a standard recording session? <a class="inline-link" href="recording.html#packages">Book it online</a> — choose a package, date and time, and pay securely.</p>
+  </div>
+</section>
+
+<section class="section section--tight section--line" aria-labelledby="form-title">
+  <div class="container request-layout">
+    <form class="form booking-form" id="bookingRequestForm" action="/api/contact" method="post" novalidate>
+      <h2 id="form-title" class="h3">Your project</h2>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="bf-name">Full name</label>
+          <input type="text" id="bf-name" name="name" autocomplete="name" minlength="2" maxlength="100" required>
+        </div>
+        <div class="field">
+          <label for="bf-email">Email</label>
+          <input type="email" id="bf-email" name="email" autocomplete="email" maxlength="254" required>
+        </div>
+        <div class="field">
+          <label for="bf-phone">Phone <span class="optional">(optional)</span></label>
+          <input type="tel" id="bf-phone" name="phone" autocomplete="tel" maxlength="30">
+        </div>
+        <div class="field">
+          <label for="bf-service">Service</label>
+          <select id="bf-service" name="service" required>
+            <option value="">Select a service</option>
+            <option value="recording">Recording (custom session)</option>
+            <option value="mixing">Mixing</option>
+            <option value="mastering">Mastering</option>
+            <option value="content">Content creation</option>
+            <option value="other">Records, Live or something else</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="bf-type">Project type</label>
+          <select id="bf-type" name="projectType">
+            <option>Single</option>
+            <option>EP</option>
+            <option>Album</option>
+            <option>Podcast</option>
+            <option>Video Content</option>
+            <option>Other</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="bf-date">Preferred date <span class="optional">(optional)</span></label>
+          <input type="date" id="bf-date" name="preferredDate">
+        </div>
+        <div class="field">
+          <label for="bf-time">Preferred time <span class="optional">(optional)</span></label>
+          <input type="time" id="bf-time" name="preferredTime">
+        </div>
+        <div class="field span-2">
+          <label for="bf-message">Project details</label>
+          <textarea id="bf-message" name="message" rows="6" placeholder="Tell us about the music, your goals, references and timing." minlength="10" maxlength="3000" required></textarea>
+        </div>
+      </div>
+
+      <!-- Anti-spam field: invisible to people, filled in by bots. -->
+      <div class="form-trap" aria-hidden="true">
+        <label for="bf-website">Website</label>
+        <input type="text" id="bf-website" name="website" tabindex="-1" autocomplete="off">
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn--primary">Send request</button>
+        <p class="form-note">We only use your details to answer this request.</p>
+      </div>
+      <p class="form-status" id="bookingFormStatus" role="status" aria-live="polite"></p>
+    </form>
+
+    <aside class="aside-card" aria-labelledby="next-title">
+      <p class="eyebrow">What happens next</p>
+      <h2 id="next-title" class="h3">A personal reply, not an automated quote.</h2>
+      <ol class="steps">
+        <li class="step"><p><strong>We read your request.</strong> Every request is reviewed personally by our team.</p></li>
+        <li class="step"><p><strong>We agree the details.</strong> Scope, files, dates and price are confirmed with you.</p></li>
+        <li class="step"><p><strong>Nothing to pay now.</strong> No payment is required at this stage.</p></li>
+      </ol>
+      <p class="small">Prefer email? Write to <a class="inline-link" href="mailto:{{email}}">{{email}}</a>.</p>
+    </aside>
+  </div>
+</section>
