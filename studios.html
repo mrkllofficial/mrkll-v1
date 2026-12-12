@@ -6,13 +6,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MRKLL Studios — Recording, Mixing &amp; Mastering in Barcelona</title>
-<meta name="description" content="MRKLL Studios in Barcelona: recording sessions booked online, mixing, mastering and content creation for artists.">
+<meta name="description" content="MRKLL Studios in Barcelona: recording sessions with an engineer, studio rental without an engineer, Mix &amp; Master and content creation.">
 <link rel="canonical" href="https://mrkll.com/studios.html">
 <meta name="theme-color" content="#050505">
+<meta name="color-scheme" content="dark">
+<style>html{background:#050505;color-scheme:dark}</style>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MRKLL">
 <meta property="og:title" content="MRKLL Studios — Recording, Mixing &amp; Mastering in Barcelona">
-<meta property="og:description" content="MRKLL Studios in Barcelona: recording sessions booked online, mixing, mastering and content creation for artists.">
+<meta property="og:description" content="MRKLL Studios in Barcelona: recording sessions with an engineer, studio rental without an engineer, Mix &amp; Master and content creation.">
 <meta property="og:url" content="https://mrkll.com/studios.html">
 <meta property="og:image" content="https://mrkll.com/images/opt/og-mrkll.jpg">
 <meta property="og:image:width" content="1200">
@@ -35,12 +37,12 @@
     <nav class="nav-links" aria-label="Main">
       <a href="index.html" class="nav-link">HOME</a>
       <a href="records.html" class="nav-link">RECORDS</a>
-      <div class="nav-dropdown" data-nav-dropdown>
-        <a href="studios.html" class="nav-link">STUDIOS</a>
-        <button type="button" class="nav-dropdown-toggle" aria-expanded="false" aria-controls="studiosMenu" aria-label="Studios services"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+      <div class="nav-dropdown is-active" data-nav-dropdown>
+        <a href="studios.html" class="nav-link active" aria-current="page">STUDIOS</a>
+        <button type="button" class="nav-dropdown-toggle" aria-expanded="false" aria-controls="studiosMenu" aria-label="Show Studios services"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
         <div class="nav-dropdown-menu" id="studiosMenu">
-          <a href="mixing.html">MIXING</a>
           <a href="recording.html">RECORDING</a>
+          <a href="mixing.html">MIXING</a>
           <a href="mastering.html">MASTERING</a>
         </div>
       </div>
@@ -55,19 +57,61 @@
 
 <main id="main">
 <section class="hero">
-  <div class="hero-media"><figure class="media ratio-16x9 m-ratio-4x5" data-img="IMG-06" style="--pos:60% 50%;--pos-m:35% 50%"><picture><source type="image/webp" srcset="images/opt/studios-desktop.webp"><img src="images/opt/studios-desktop.jpg" alt="Artists and engineer in a session at MRKLL Studios" width="2000" height="1363" fetchpriority="high" decoding="async"></picture></figure></div>
+  <div class="hero-media"><figure class="media ratio-16x9 m-ratio-4x5" data-img="IMG-06" style="--pos:60% 50%;--pos-m:35% 50%"><picture><source type="image/webp" srcset="images/opt/studios-desktop.webp"><img src="images/opt/studios-desktop.jpg" alt="Artists and engineer in a session at MRKLL Studios" width="2000" height="1363" fetchpriority="high" decoding="sync"></picture></figure></div>
   <div class="container hero-content">
     <p class="eyebrow">MRKLL Studios · Barcelona</p>
     <h1>Record. Mix.<br><span class="accent">Master.</span></h1>
     <p class="lead">A focused studio for artists who care how their music feels — from the first take to the final master.</p>
     <div class="actions">
       <a href="recording.html#packages" class="btn btn--primary">Book a session</a>
-      <a href="booking.html" class="btn btn--secondary">Request a project</a>
+      <a href="studio-rental.html" class="btn btn--secondary">Rent the studio</a>
     </div>
   </div>
 </section>
 
-<section class="section" id="services" aria-labelledby="services-title">
+<section class="section" id="ways" aria-labelledby="ways-title">
+  <div class="container">
+    <div class="section-head section-head--split">
+      <div class="stack-s">
+        <p class="eyebrow">Recording sessions · Studio rental</p>
+        <h2 id="ways-title">Two ways to use the <span class="accent">studio.</span></h2>
+      </div>
+      <p class="lead">Record with our engineer, or take the room and run the session yourself. Same studio, two different services.</p>
+    </div>
+    <div class="ways" data-reveal-group>
+      <article class="way">
+        <div class="way-head">
+          <p class="eyebrow">With an engineer</p>
+          <h3>Recording sessions</h3>
+          <p>You perform, we run the session. A recording engineer works beside you from setup to the final take.</p>
+        </div>
+        <dl class="way-facts">
+          <div><dt>Engineer</dt><dd>Included</dd></div>
+          <div><dt>Booking</dt><dd>Instant, paid online</dd></div>
+          <div><dt>Sessions</dt><dd>2, 4 or 6 hours</dd></div>
+          <div><dt>Price</dt><dd>From €120</dd></div>
+        </dl>
+        <a href="recording.html#packages" class="btn btn--primary">Book a session</a>
+      </article>
+      <article class="way">
+        <div class="way-head">
+          <p class="eyebrow">Without an engineer</p>
+          <h3>Studio rental</h3>
+          <p>The room is yours. For artists, producers and engineers who know the workflow and want to run their own session.</p>
+        </div>
+        <dl class="way-facts">
+          <div><dt>Engineer</dt><dd>Not included</dd></div>
+          <div><dt>Booking</dt><dd>Request, confirmed by MRKLL</dd></div>
+          <div><dt>Rental</dt><dd>2, 4 or 6 hours, or a full day</dd></div>
+          <div><dt>Price</dt><dd>Confirmed before you book</dd></div>
+        </dl>
+        <a href="studio-rental.html" class="btn btn--secondary">Check availability</a>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section section--line" id="services" aria-labelledby="services-title">
   <div class="container">
     <div class="section-head section-head--split">
       <div class="stack-s">
@@ -89,15 +133,15 @@
         <figure class="media ratio-4x3 m-ratio-4x3 media-zoom is-placeholder" data-img="IMG-08" aria-hidden="true"><span class="ph-mark">MRKLL</span><figcaption class="ph-label"><strong>IMG-08</strong> Studios · Services — Mixing · 4:3</figcaption></figure>
         <div class="service-text">
           <h3>Mixing</h3>
-          <p>Depth, balance and impact — mixes built to translate on every system.</p>
-          <span class="text-link">Explore mixing</span>
+          <p>Mix &amp; Master from a beat and vocals or from full stems — also for music recorded elsewhere.</p>
+          <span class="text-link">Explore Mix &amp; Master</span>
         </div>
       </a>
       <a class="service-card" href="mastering.html">
         <figure class="media ratio-4x3 m-ratio-4x3 media-zoom is-placeholder" data-img="IMG-09" aria-hidden="true"><span class="ph-mark">MRKLL</span><figcaption class="ph-label"><strong>IMG-09</strong> Studios · Services — Mastering · 4:3</figcaption></figure>
         <div class="service-text">
           <h3>Mastering</h3>
-          <p>The last step before release: tonal balance, loudness and consistency across your project.</p>
+          <p>The last step before release: tonal balance, loudness and consistency. Standard mastering €49 per track.</p>
           <span class="text-link">Explore mastering</span>
         </div>
       </a>
@@ -165,22 +209,28 @@
     <div class="section-head section-head--split">
       <div class="stack-s">
         <p class="eyebrow">How it works</p>
-        <h2 id="routes-title">Two ways to start.</h2>
+        <h2 id="routes-title">Three ways to <span class="accent">start.</span></h2>
       </div>
-      <p class="lead">Recording sessions are booked and paid online. Everything else starts with a conversation.</p>
+      <p class="lead">Recording sessions are booked and paid online. Rentals and Mix &amp; Master orders are confirmed personally. For anything else, <a class="inline-link" href="booking.html">request a project</a>.</p>
     </div>
-    <div class="routes" data-reveal-group>
+    <div class="routes routes--3" data-reveal-group>
       <a class="route" href="recording.html#packages">
         <p class="eyebrow">Book online</p>
         <h3>Book a recording session</h3>
         <p>Pick Starter, Pro or Legend, choose an available date and time, and pay securely online. Your booking is confirmed by email.</p>
         <span class="text-link">See packages</span>
       </a>
-      <a class="route" href="booking.html">
-        <p class="eyebrow">On request</p>
-        <h3>Request a project</h3>
-        <p>Mixing, mastering, content or a custom session. Tell us about your music and we'll reply personally to agree the details.</p>
-        <span class="text-link">Send a request</span>
+      <a class="route" href="studio-rental.html">
+        <p class="eyebrow">Self-operated</p>
+        <h3>Rent the studio</h3>
+        <p>Check availability, choose a date, start time and duration, and send your request. We confirm the booking and the terms with you.</p>
+        <span class="text-link">Check availability</span>
+      </a>
+      <a class="route" href="mixing.html#order">
+        <p class="eyebrow">Recorded anywhere</p>
+        <h3>Order Mix &amp; Master</h3>
+        <p>Beat and vocals, full stems or standard mastering from €49. Price and delivery are confirmed before work begins.</p>
+        <span class="text-link">Choose a service</span>
       </a>
     </div>
   </div>
@@ -198,8 +248,12 @@
         <div class="answer"><p>Choose a package on the <a class="inline-link" href="recording.html#packages">Recording page</a>, select an available date and time, and pay online through Stripe. You'll receive a confirmation email once the payment is complete. All times are Barcelona time.</p></div>
       </details>
       <details>
-        <summary>How do mixing and mastering work?</summary>
-        <div class="answer"><p>Send a <a class="inline-link" href="booking.html">project request</a> with a few details about your track. We reply to agree scope, files and timing before any work begins. Nothing is charged through the website for these services.</p></div>
+        <summary>What is the difference between a session and a rental?</summary>
+        <div class="answer"><p>A <a class="inline-link" href="recording.html#packages">recording session</a> includes an engineer who runs the session for you. A <a class="inline-link" href="studio-rental.html">studio rental</a> gives you the room without an engineer, for people who run their own sessions.</p></div>
+      </details>
+      <details>
+        <summary>How do I order Mix &amp; Master?</summary>
+        <div class="answer"><p>Choose a service on the <a class="inline-link" href="mixing.html#order">Mix &amp; Master page</a> and send your order. We reply to confirm price, revisions and delivery before any work begins. Your music does not need to be recorded at MRKLL.</p></div>
       </details>
       <details>
         <summary>Can I work with you remotely?</summary>
@@ -216,11 +270,11 @@
 <section class="cta-band">
   <div class="container" data-reveal>
     <p class="eyebrow">Ready when you are</p>
-    <h2>Start your next record.</h2>
-    <p class="lead">Book studio time now, or tell us about the project you have in mind.</p>
+    <h2>Start your next <span class="accent">record.</span></h2>
+    <p class="lead">Book a session with our engineer, rent the room for your own session, or send us your tracks.</p>
     <div class="actions">
       <a href="recording.html#packages" class="btn btn--primary">Book a session</a>
-      <a href="booking.html" class="btn btn--secondary">Request a project</a>
+      <a href="studio-rental.html" class="btn btn--secondary">Rent the studio</a>
     </div>
   </div>
 </section>
@@ -230,7 +284,7 @@
   <div class="container footer-inner">
     <div class="footer-brand">
       <a href="index.html" class="footer-logo">MRKLL</a>
-      <p class="footer-line">Where Sound Becomes Frequencies</p>
+      <p class="footer-line">Where the frequencies becomes reality</p>
     </div>
     <nav class="footer-nav" aria-label="Footer">
       <div class="footer-col">
@@ -239,6 +293,7 @@
         <a href="recording.html">Recording</a>
         <a href="mixing.html">Mixing</a>
         <a href="mastering.html">Mastering</a>
+        <a href="studio-rental.html">Studio rental</a>
       </div>
       <div class="footer-col">
         <p class="footer-title">MRKLL</p>
@@ -272,12 +327,12 @@
     <a href="records.html">RECORDS</a>
     <div class="mobile-submenu">
       <div class="mobile-submenu-head">
-        <a href="studios.html">STUDIOS</a>
-        <button type="button" class="mobile-submenu-toggle" aria-expanded="false" aria-controls="mobileStudiosMenu" aria-label="Show Studios services"><span aria-hidden="true"></span></button>
+        <a href="studios.html" class="active" aria-current="page">STUDIOS</a>
+        <button type="button" class="mobile-submenu-toggle" aria-expanded="false" aria-controls="mobileStudiosMenu" aria-label="Show Studios services"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
       </div>
       <div class="mobile-submenu-list" id="mobileStudiosMenu" hidden>
-        <a href="mixing.html">MIXING</a>
         <a href="recording.html">RECORDING</a>
+        <a href="mixing.html">MIXING</a>
         <a href="mastering.html">MASTERING</a>
       </div>
     </div>

@@ -9,6 +9,8 @@
 <meta name="description" content="Book a recording session at MRKLL Studios in Barcelona: a treated room, a recording engineer and three session packages, booked and paid online.">
 <link rel="canonical" href="https://mrkll.com/recording.html">
 <meta name="theme-color" content="#050505">
+<meta name="color-scheme" content="dark">
+<style>html{background:#050505;color-scheme:dark}</style>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MRKLL">
 <meta property="og:title" content="Recording Sessions | MRKLL Studios Barcelona">
@@ -35,12 +37,12 @@
     <nav class="nav-links" aria-label="Main">
       <a href="index.html" class="nav-link">HOME</a>
       <a href="records.html" class="nav-link">RECORDS</a>
-      <div class="nav-dropdown" data-nav-dropdown>
-        <a href="studios.html" class="nav-link">STUDIOS</a>
-        <button type="button" class="nav-dropdown-toggle" aria-expanded="false" aria-controls="studiosMenu" aria-label="Studios services"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+      <div class="nav-dropdown is-active" data-nav-dropdown>
+        <a href="studios.html" class="nav-link active">STUDIOS</a>
+        <button type="button" class="nav-dropdown-toggle" aria-expanded="false" aria-controls="studiosMenu" aria-label="Show Studios services"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
         <div class="nav-dropdown-menu" id="studiosMenu">
+          <a href="recording.html" class="active" aria-current="page">RECORDING</a>
           <a href="mixing.html">MIXING</a>
-          <a href="recording.html">RECORDING</a>
           <a href="mastering.html">MASTERING</a>
         </div>
       </div>
@@ -55,7 +57,7 @@
 
 <main id="main">
 <section class="hero">
-  <div class="hero-media"><figure class="media ratio-16x9 m-ratio-4x5" data-img="IMG-11" style="--pos:70% 40%;--pos-m:50% 30%"><picture><source media="(max-width:767px)" type="image/webp" srcset="images/opt/recording-mobile.webp"><source media="(max-width:767px)" srcset="images/opt/recording-mobile.jpg"><source type="image/webp" srcset="images/opt/recording.webp"><img src="images/opt/recording.jpg" alt="Artist recording a take at MRKLL Studios" width="2000" height="1653" fetchpriority="high" decoding="async"></picture></figure></div>
+  <div class="hero-media"><figure class="media ratio-16x9 m-ratio-4x5" data-img="IMG-11" style="--pos:70% 40%;--pos-m:50% 30%"><picture><source media="(max-width:767px)" type="image/webp" srcset="images/opt/recording-mobile.webp"><source media="(max-width:767px)" srcset="images/opt/recording-mobile.jpg"><source type="image/webp" srcset="images/opt/recording.webp"><img src="images/opt/recording.jpg" alt="Artist recording a take at MRKLL Studios" width="2000" height="1653" fetchpriority="high" decoding="sync"></picture></figure></div>
   <div class="container hero-content">
     <p class="eyebrow">Studios · Recording</p>
     <h1>Capture the<br><span class="accent">performance.</span></h1>
@@ -91,7 +93,7 @@
     <div class="split-media" data-reveal><figure class="media ratio-3x2 m-ratio-4x5 is-placeholder" data-img="IMG-12" aria-hidden="true"><span class="ph-mark">MRKLL</span><figcaption class="ph-label"><strong>IMG-12</strong> Recording · The room · 3:2</figcaption></figure></div>
     <div class="split-text" data-reveal>
       <p class="eyebrow">The room</p>
-      <h2 id="room-title">Built for focus.</h2>
+      <h2 id="room-title">Built for <span class="accent">focus.</span></h2>
       <p class="body-l">Everything in the session is there to help you deliver your strongest performance — nothing more.</p>
       <ul class="checklist">
         <li>Acoustically treated recording room</li>
@@ -164,6 +166,32 @@
   </div>
 </section>
 
+<section class="section section--line" aria-labelledby="more-title">
+  <div class="container">
+    <div class="section-head section-head--split">
+      <div class="stack-s">
+        <p class="eyebrow">Also at MRKLL Studios</p>
+        <h2 id="more-title">Before and after <span class="accent">the session.</span></h2>
+      </div>
+      <p class="lead">Run the session yourself, or send us tracks you recorded anywhere for mixing and mastering.</p>
+    </div>
+    <div class="routes" data-reveal-group>
+      <a class="route" href="studio-rental.html">
+        <p class="eyebrow">Without an engineer</p>
+        <h3>Rent the studio</h3>
+        <p>The room for your own session: choose a date, start time and duration and send a request. We confirm price and terms with you.</p>
+        <span class="text-link">Check availability</span>
+      </a>
+      <a class="route" href="mixing.html#order">
+        <p class="eyebrow">Recorded anywhere</p>
+        <h3>Order Mix &amp; Master</h3>
+        <p>Beat and vocals, full stems or standard mastering from €49 — for music recorded with us or anywhere else.</p>
+        <span class="text-link">Choose a service</span>
+      </a>
+    </div>
+  </div>
+</section>
+
 <section class="section section--line" aria-labelledby="next-title">
   <div class="container">
     <div class="section-head section-head--split">
@@ -220,7 +248,7 @@
 <section class="cta-band">
   <div class="container" data-reveal>
     <p class="eyebrow">Ready to record</p>
-    <h2>Your next record starts here.</h2>
+    <h2>Your next record <span class="accent">starts here.</span></h2>
     <p class="lead">Choose a package and book your date online, or ask us about a custom session.</p>
     <div class="actions">
       <a href="#packages" class="btn btn--primary cta-button">See packages</a>
@@ -234,7 +262,7 @@
   <div class="container footer-inner">
     <div class="footer-brand">
       <a href="index.html" class="footer-logo">MRKLL</a>
-      <p class="footer-line">Where Sound Becomes Frequencies</p>
+      <p class="footer-line">Where the frequencies becomes reality</p>
     </div>
     <nav class="footer-nav" aria-label="Footer">
       <div class="footer-col">
@@ -243,6 +271,7 @@
         <a href="recording.html">Recording</a>
         <a href="mixing.html">Mixing</a>
         <a href="mastering.html">Mastering</a>
+        <a href="studio-rental.html">Studio rental</a>
       </div>
       <div class="footer-col">
         <p class="footer-title">MRKLL</p>
@@ -276,12 +305,12 @@
     <a href="records.html">RECORDS</a>
     <div class="mobile-submenu">
       <div class="mobile-submenu-head">
-        <a href="studios.html">STUDIOS</a>
-        <button type="button" class="mobile-submenu-toggle" aria-expanded="false" aria-controls="mobileStudiosMenu" aria-label="Show Studios services"><span aria-hidden="true"></span></button>
+        <a href="studios.html" class="active">STUDIOS</a>
+        <button type="button" class="mobile-submenu-toggle" aria-expanded="false" aria-controls="mobileStudiosMenu" aria-label="Show Studios services"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
       </div>
       <div class="mobile-submenu-list" id="mobileStudiosMenu" hidden>
+        <a href="recording.html" class="active" aria-current="page">RECORDING</a>
         <a href="mixing.html">MIXING</a>
-        <a href="recording.html">RECORDING</a>
         <a href="mastering.html">MASTERING</a>
       </div>
     </div>

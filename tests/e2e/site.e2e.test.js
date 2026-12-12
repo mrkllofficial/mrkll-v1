@@ -17,7 +17,7 @@ try {
 }
 
 const PAGES = ["index.html", "records.html", "studios.html", "recording.html", "mixing.html", "mastering.html",
-  "booking.html", "live.html", "clothing.html", "contact.html", "booking-success.html", "404.html"];
+  "studio-rental.html", "booking.html", "live.html", "clothing.html", "contact.html", "booking-success.html", "404.html"];
 const WIDTHS = (process.env.SITE_WIDTHS || "360,390,430,768,1024,1440,1920").split(",").map(Number);
 
 // The public pages never touch the database: a repository that fails loudly.
@@ -48,6 +48,9 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
           if (r.status() >= 400 && !(name === "404.html" && r.url().endsWith("/404.html"))) problems.push(`${r.status()}: ${r.url()}`);
         });
         page.on("request", (r) => { if (!r.url().startsWith(server.base) && !r.url().startsWith("data:")) problems.push(`external: ${r.url()}`); });
+        // The site tests run without a database: the rental calendar gets an empty, valid month.
+        await page.route("**/api/availability**", (r) => r.fulfill({ contentType: "application/json",
+          body: JSON.stringify({ timezone: "Europe/Madrid", today: "2027-01-20", month: "2027-01", minMonth: "2027-01", maxMonth: "2027-03", package: "pro", days: [] }) }));
         await page.goto(`${server.base}/${name}`, { waitUntil: "load" });
         // Scroll through the page so lazy images and reveal sections load.
         const height = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -143,6 +146,93 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await context.close();
   });
 
+  await t.test("Mix & Master order: the chosen option travels with the request", async () => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+    await page.goto(`${server.base}/booking.html?service=mixmaster&offer=stems#bookingRequestForm`);
+    const before = server.log.contact.length;
+    await page.fill("#bf-name", "Ana García");
+    await page.fill("#bf-email", "ana@example.com");
+    await page.fill("#bf-message", "Twelve stems, 120 BPM, reference attached later.");
+    await page.waitForTimeout(2600);
+    await page.click("#bookingRequestForm button[type=submit]");
+    await page.waitForFunction(() => document.getElementById("bookingFormStatus").getAttribute("data-tone") === "ok");
+    assert.equal(server.log.contact.length, before + 1);
+    const mail = server.log.contact[server.log.contact.length - 1];
+    assert.equal(mail.subject, "Website request — Mix & Master — Ana García");
+    assert.match(mail.text, /Option: .*stems/i);
+    await context.close();
+  });
+
+  await t.test("studio rental: live availability, request without payment, separate from session checkout", async () => {
+    const month = "2027-02";
+    const days = [];
+    for (let d = 1; d <= 28; d++) {
+      const date = `${month}-${String(d).padStart(2, "0")}`;
+      const sunday = new Date(`${date}T12:00:00Z`).getUTCDay() === 0;
+      days.push({ date, status: sunday ? "closed" : d === 3 ? "unavailable" : "available",
+        slots: sunday ? [] : [{ start: "10:00", end: "12:00", available: true }, { start: "12:30", end: "14:30", available: false }] });
+    }
+    for (const width of [390, 1440]) {
+      const context = await browser.newContext({ viewport: { width, height: 900 } });
+      const page = await context.newPage();
+      const asked = [];
+      await page.route("**/api/availability**", (r) => {
+        asked.push(new URL(r.request().url()).searchParams.get("package"));
+        r.fulfill({ contentType: "application/json", body: JSON.stringify({ timezone: "Europe/Madrid", today: "2027-01-20", month, minMonth: month, maxMonth: month, package: "starter", days }) });
+      });
+      await page.route("**/api/checkout**", () => { throw new Error("rental must not start a checkout"); });
+      await page.goto(`${server.base}/studio-rental.html`);
+      await page.click("#rentalCalendar [data-duration='2']");
+      assert.equal(await page.getAttribute("#rentalCalendar [data-duration='2']", "aria-pressed"), "true");
+      await page.waitForFunction(() => document.querySelectorAll("#rtCalendarDays .calendar-day:not([disabled])").length > 10);
+      assert.ok(asked.includes("starter"), "2 hours reads the 2-hour slots");
+      await page.click("#rtCalendarDays .calendar-day:not([disabled]) >> nth=0");
+      assert.equal(await page.locator("#rtTimeSlots .slot.unavailable").count(), 1, "taken slots are shown as unavailable");
+      await page.click("#rtTimeSlots .slot:not(.unavailable)");
+      assert.equal(await page.textContent("#rtSumTime"), "10:00 – 12:00");
+      assert.equal(await page.textContent("#rtSumPrice"), "On confirmation", "no unapproved price");
+      const before = server.log.contact.length;
+      await page.fill("#rt-name", "Ana García");
+      await page.fill("#rt-email", "ana@example.com");
+      await page.fill("#rt-message", "Production session for two people.");
+      await page.waitForTimeout(2600);
+      await page.click("#rentalForm button[type=submit]");
+      assert.match(await page.textContent("#rtFormStatus"), /tick the box/);
+      assert.equal(server.log.contact.length, before, "nothing sent without the confirmation");
+      await page.check("#rt-ack");
+      await page.click("#rentalForm button[type=submit]");
+      await page.waitForFunction(() => document.getElementById("rtFormStatus").getAttribute("data-tone") === "ok");
+      const mail = server.log.contact[server.log.contact.length - 1];
+      assert.equal(mail.subject, "Website request — Studio Rental — Ana García");
+      assert.match(mail.text, /STUDIO RENTAL REQUEST \(self-operated, no engineer\)/);
+      assert.match(mail.text, /Time: 10:00 – 12:00/);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${width}: no horizontal scroll`);
+      await context.close();
+    }
+  });
+
+  await t.test("studio rental: if availability cannot load, a preferred date and time can still be requested", async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.route("**/api/availability**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
+    await page.goto(`${server.base}/studio-rental.html`);
+    await page.waitForFunction(() => !document.getElementById("rtFallback").hidden);
+    await page.click("#rentalCalendar [data-duration='day']");
+    await page.fill("#rt-date", "2027-03-10");
+    await page.fill("#rt-name", "Ana García");
+    await page.fill("#rt-email", "ana@example.com");
+    await page.fill("#rt-message", "Full day for a writing camp.");
+    await page.check("#rt-ack");
+    await page.waitForTimeout(2600);
+    const before = server.log.contact.length;
+    await page.click("#rentalForm button[type=submit]");
+    await page.waitForFunction(() => document.getElementById("rtFormStatus").getAttribute("data-tone") === "ok");
+    assert.equal(server.log.contact.length, before + 1);
+    assert.match(server.log.contact[server.log.contact.length - 1].text, /Duration: Full day/);
+    await context.close();
+  });
+
   await t.test("audio lab: restart and play buttons do not throw", async () => {
     for (const name of ["studios.html", "mixing.html"]) {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -218,10 +308,10 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     return !dd.classList.contains("open") && getComputedStyle(dd.querySelector(".nav-dropdown-menu")).visibility === "hidden";
   });
 
-  await t.test("STUDIOS dropdown (desktop mouse): hover opens, leaving closes, items navigate, header unchanged", async () => {
+  await t.test("STUDIOS dropdown (desktop mouse): the arrow opens it, hover does not, the text goes to Studios", async () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
-    const SERVICE = ["mixing.html", "recording.html", "mastering.html", "booking.html", "studios.html"];
+    const SERVICE = ["mixing.html", "recording.html", "mastering.html", "studio-rental.html", "booking.html", "studios.html"];
     for (const p of PAGES) {
       await page.goto(`${server.base}/${p}`);
       assert.equal(await page.locator(".nav-inner").evaluate((e) => e.getBoundingClientRect().height), 80, `${p}: header height`);
@@ -256,7 +346,12 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       if (g.active) assert.equal(g.activeBorder, "rgba(255, 30, 30, 0.35)", `${p}: active border = .nav-link.active`);
     }
     await page.goto(`${server.base}/index.html`);
+    // Hovering STUDIOS or the arrow never opens the menu (no hover/click conflict).
     await page.hover(".nav-dropdown .nav-link");
+    await page.hover(".nav-dropdown-toggle");
+    await page.waitForTimeout(400);
+    assert.equal((await menuState(page)).open, false, "hover does not open");
+    await page.click(".nav-dropdown-toggle");
     await page.waitForFunction(() => getComputedStyle(document.querySelector(".nav-dropdown-menu")).visibility === "visible");
     assert.deepEqual(await menuState(page), { open: true, expanded: "true", visibility: "visible" });
 
@@ -269,20 +364,23 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       { x: box.x + box.width / 2, y: box.y + box.height / 2 });
     assert.ok(topElement, "nothing covers the menu");
     assert.deepEqual(await page.$$eval(".nav-dropdown-menu a", (as) => as.map((a) => `${a.textContent.trim()} ${a.getAttribute("href")}`)),
-      ["MIXING mixing.html", "RECORDING recording.html", "MASTERING mastering.html"]);
+      ["RECORDING recording.html", "MIXING mixing.html", "MASTERING mastering.html"]);
 
-    // The pointer can travel from STUDIOS into the menu without closing it.
+    // Moving the pointer away keeps it open; a second click on the arrow closes it.
     await page.hover(".nav-dropdown-menu a[href='recording.html']");
-    assert.equal((await menuState(page)).open, true);
     await page.mouse.move(700, 600);
+    await page.waitForTimeout(400);
+    assert.equal((await menuState(page)).open, true);
+    await page.click(".nav-dropdown-toggle");
     await waitClosed(page);
+    assert.equal(await page.getAttribute(".nav-dropdown-toggle", "aria-expanded"), "false");
 
     // STUDIOS itself still goes to studios.html
     await page.click(".nav-dropdown .nav-link");
     await page.waitForURL(/\/studios\.html$/);
 
-    for (const [href, title] of [["mixing.html", /MIXING/i], ["recording.html", /RECORDING/i], ["mastering.html", /MASTERING/i]]) {
-      await page.hover(".nav-dropdown .nav-link");
+    for (const [href, title] of [["recording.html", /RECORDING/i], ["mixing.html", /MIX/i], ["mastering.html", /MASTERING/i]]) {
+      await page.click(".nav-dropdown-toggle");
       await page.click(`.nav-dropdown-menu a[href='${href}']`);
       await page.waitForURL(new RegExp(`/${href.replace(".", "\\.")}$`));
       assert.match(await page.title(), title);
@@ -327,13 +425,13 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("ArrowDown");
     const focused = () => page.evaluate(() => document.activeElement.getAttribute("href"));
-    assert.equal(await focused(), "mixing.html");
-    await page.keyboard.press("ArrowDown");
     assert.equal(await focused(), "recording.html");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await focused(), "mixing.html");
     await page.keyboard.press("End");
     assert.equal(await focused(), "mastering.html");
     await page.keyboard.press("ArrowDown");
-    assert.equal(await focused(), "mixing.html", "wraps around");
+    assert.equal(await focused(), "recording.html", "wraps around");
     await page.keyboard.press("ArrowUp");
     assert.equal(await focused(), "mastering.html");
     // Tab out of the menu closes it.
@@ -426,7 +524,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await context.close();
   });
 
-  await t.test("service page CTAs: Recording packages → checkout, Mastering and Mixing → request form, Mixing → e-mail", async () => {
+  await t.test("service page CTAs: Recording packages → checkout, Mix & Master and Mastering → order form with the option preselected", async () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await page.route("**/api/availability**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
@@ -442,14 +540,23 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.equal(await page.locator(`#${target}`).count(), 1, `${sel} target exists`);
     }
     await page.goto(`${server.base}/mastering.html`);
-    await page.click("a.btn:has-text('Request mastering')");
-    await page.waitForURL(/\/booking\.html\?service=mastering#bookingRequestForm$/);
+    await page.click(".hero a.btn:has-text('Order mastering')");
+    await page.waitForURL(/\/booking\.html\?service=mastering&offer=standard#bookingRequestForm$/);
     assert.equal(await page.inputValue("#bf-service"), "mastering", "service preselected");
-    await page.goto(`${server.base}/mixing.html`);
-    assert.match(await page.getAttribute("a.btn:has-text('Email us')", "href"), /^mailto:/);
-    await page.click("a.btn:has-text('Request a mix')");
-    await page.waitForURL(/\/booking\.html\?service=mixing#bookingRequestForm$/);
-    assert.equal(await page.inputValue("#bf-service"), "mixing", "service preselected");
+    assert.equal(await page.inputValue("#bf-offer"), "standard", "standard mastering preselected");
+    assert.equal(await page.isVisible("#bf-offer-field"), true);
+    for (const [text, offer] of [["Order beat + vocals", "beat-vocals"], ["Order full stems", "stems"]]) {
+      await page.goto(`${server.base}/mixing.html`);
+      assert.match(await page.getAttribute("a.btn:has-text('Email us')", "href"), /^mailto:/);
+      await page.click(`#order a.btn:has-text('${text}')`);
+      await page.waitForURL(new RegExp(`/booking\\.html\\?service=mixmaster&offer=${offer}#bookingRequestForm$`));
+      assert.equal(await page.inputValue("#bf-service"), "mixmaster", "Mix & Master preselected");
+      assert.equal(await page.inputValue("#bf-offer"), offer);
+      // Only the options of the chosen service are offered.
+      assert.deepEqual(await page.$$eval("#bf-offer option", (os) => os.filter((o) => !o.hidden && !o.disabled && o.value).map((o) => o.value)), ["beat-vocals", "stems"]);
+    }
+    await page.selectOption("#bf-service", "recording");
+    assert.equal(await page.isVisible("#bf-offer-field"), false, "no option list for other services");
     // BOOK A SESSION in the header goes to the recording packages.
     assert.equal(await page.getAttribute(".cta-nav", "href"), "recording.html#packages");
     await context.close();

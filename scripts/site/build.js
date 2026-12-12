@@ -32,7 +32,8 @@ const MANIFEST_PATH = path.join(ROOT, "images", "manifest.json");
 const INVENTORY_PATH = path.join(ROOT, "docs", "image-inventory.md");
 const SITE = "https://mrkll.com";
 const EMAIL = "contact@mrkll.com";
-const BRAND_LINE = "Where Sound Becomes Frequencies";
+// The official MRKLL motto: keep it exactly as written (approved wording).
+const BRAND_LINE = "Where the frequencies becomes reality";
 
 const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8")).images;
 
@@ -88,7 +89,9 @@ function imageTag(id, opts, root) {
   const size = jpegSize(path.join(ROOT, `${src.desktop}.jpg`));
   const pos = m.position || {};
   const style = `--pos:${pos.desktop || "50% 50%"};--pos-m:${pos.mobile || pos.desktop || "50% 50%"}`;
-  const loading = opts.eager ? `fetchpriority="high" decoding="async"` : `loading="lazy" decoding="async"`;
+  // Above-the-fold images decode before the first paint of the page, so a
+  // page never appears for a frame with an empty hero (page-change flash).
+  const loading = opts.eager ? `fetchpriority="high" decoding="sync"` : `loading="lazy" decoding="async"`;
   const mobile = src.mobile !== src.desktop
     ? `<source media="(max-width:767px)" type="image/webp" srcset="${root}${src.mobile}.webp">` +
       `<source media="(max-width:767px)" srcset="${root}${src.mobile}.jpg">`
@@ -109,18 +112,32 @@ const NAV = [
   ["clothing.html", "CLOTHING"],
   ["contact.html", "CONTACT"],
 ];
-const STUDIO_ITEMS = [["mixing.html", "MIXING"], ["recording.html", "RECORDING"], ["mastering.html", "MASTERING"]];
+const STUDIO_ITEMS = [["recording.html", "RECORDING"], ["mixing.html", "MIXING"], ["mastering.html", "MASTERING"]];
+// Pages that belong to STUDIOS in the main navigation.
+const STUDIO_PAGES = ["studios", "recording", "mixing", "mastering", "studio-rental", "booking", "checkout"];
+
+// The navigation entry of a page, rendered in the HTML (not added later by
+// JavaScript), so the header is identical from the first frame of every page.
+function navKey(name) {
+  if (STUDIO_PAGES.includes(name)) return "studios.html";
+  const own = `${name}.html`;
+  return NAV.some(([href]) => href === own) ? own : null;
+}
 const CHEVRON = `<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
 
-function header(r) {
+const current = (name, href) => (`${name}.html` === href ? ` aria-current="page"` : "");
+
+function header(r, name) {
+  const active = navKey(name);
   const links = NAV.map(([href, label]) => {
-    if (href !== "studios.html") return `      <a href="${r}${href}" class="nav-link">${label}</a>`;
+    const on = href === active;
+    if (href !== "studios.html") return `      <a href="${r}${href}" class="nav-link${on ? " active" : ""}"${current(name, href)}>${label}</a>`;
     return [
-      `      <div class="nav-dropdown" data-nav-dropdown>`,
-      `        <a href="${r}studios.html" class="nav-link">STUDIOS</a>`,
-      `        <button type="button" class="nav-dropdown-toggle" aria-expanded="false" aria-controls="studiosMenu" aria-label="Studios services">${CHEVRON}</button>`,
+      `      <div class="nav-dropdown${on ? " is-active" : ""}" data-nav-dropdown>`,
+      `        <a href="${r}studios.html" class="nav-link${on ? " active" : ""}"${current(name, href)}>STUDIOS</a>`,
+      `        <button type="button" class="nav-dropdown-toggle" aria-expanded="false" aria-controls="studiosMenu" aria-label="Show Studios services">${CHEVRON}</button>`,
       `        <div class="nav-dropdown-menu" id="studiosMenu">`,
-      ...STUDIO_ITEMS.map(([h, l]) => `          <a href="${r}${h}">${l}</a>`),
+      ...STUDIO_ITEMS.map(([h, l]) => `          <a href="${r}${h}"${`${name}.html` === h ? ` class="active" aria-current="page"` : ""}>${l}</a>`),
       `        </div>`,
       `      </div>`,
     ].join("\n");
@@ -139,17 +156,19 @@ ${links}
 </header>`;
 }
 
-function mobileMenu(r) {
+function mobileMenu(r, name) {
+  const active = navKey(name);
   const items = NAV.map(([href, label]) => {
-    if (href !== "studios.html") return `    <a href="${r}${href}">${label}</a>`;
+    const on = href === active ? ` class="active"` : "";
+    if (href !== "studios.html") return `    <a href="${r}${href}"${on}${current(name, href)}>${label}</a>`;
     return [
       `    <div class="mobile-submenu">`,
       `      <div class="mobile-submenu-head">`,
-      `        <a href="${r}studios.html">STUDIOS</a>`,
-      `        <button type="button" class="mobile-submenu-toggle" aria-expanded="false" aria-controls="mobileStudiosMenu" aria-label="Show Studios services"><span aria-hidden="true"></span></button>`,
+      `        <a href="${r}studios.html"${on}${current(name, href)}>STUDIOS</a>`,
+      `        <button type="button" class="mobile-submenu-toggle" aria-expanded="false" aria-controls="mobileStudiosMenu" aria-label="Show Studios services">${CHEVRON}</button>`,
       `      </div>`,
       `      <div class="mobile-submenu-list" id="mobileStudiosMenu" hidden>`,
-      ...STUDIO_ITEMS.map(([h, l]) => `        <a href="${r}${h}">${l}</a>`),
+      ...STUDIO_ITEMS.map(([h, l]) => `        <a href="${r}${h}"${`${name}.html` === h ? ` class="active" aria-current="page"` : ""}>${l}</a>`),
       `      </div>`,
       `    </div>`,
     ].join("\n");
@@ -183,6 +202,7 @@ function footer(r) {
         <a href="${r}recording.html">Recording</a>
         <a href="${r}mixing.html">Mixing</a>
         <a href="${r}mastering.html">Mastering</a>
+        <a href="${r}studio-rental.html">Studio rental</a>
       </div>
       <div class="footer-col">
         <p class="footer-title">MRKLL</p>
@@ -221,6 +241,10 @@ function head(page, r) {
     page.robots ? `<meta name="robots" content="${page.robots}">` : `<link rel="canonical" href="${url}">`,
     page.referrer ? `<meta name="referrer" content="${page.referrer}">` : null,
     `<meta name="theme-color" content="#050505">`,
+    // Dark from the very first frame, before the stylesheets arrive: no
+    // white browser canvas between two pages (iOS Safari, slow networks).
+    `<meta name="color-scheme" content="dark">`,
+    `<style>html{background:#050505;color-scheme:dark}</style>`,
     `<meta property="og:type" content="website">`,
     `<meta property="og:site_name" content="MRKLL">`,
     `<meta property="og:title" content="${esc(page.ogTitle || page.title)}">`,
@@ -274,7 +298,7 @@ ${head(page, r)}
 </head>
 <body${page.bodyClass ? ` class="${page.bodyClass}"` : ""}>
 
-${chrome ? header(r) : ""}
+${chrome ? header(r, name) : ""}
 
 <main id="main">
 ${body.trim()}
@@ -282,7 +306,7 @@ ${body.trim()}
 
 ${chrome ? footer(r) : ""}
 
-${chrome ? mobileMenu(r) : ""}
+${chrome ? mobileMenu(r, name) : ""}
 
 ${WHATSAPP}
 

@@ -11,14 +11,41 @@
   var startedAt = Date.now();
   var sending = false;
 
-  // booking.html?service=mastering (CTA on the Mastering page) preselects the service.
+  // booking.html?service=mastering&offer=standard (order buttons on the
+  // Mix & Master and Mastering pages) preselects the service and its option.
+  var select = form.elements.service;
+  var offer = form.elements.offer;
+  var offerField = document.getElementById("bf-offer-field");
+
+  // The option list only offers what fits the chosen service.
+  function syncOffer() {
+    if (!offer || !offerField) return;
+    var service = select.value;
+    var first = null;
+    Array.prototype.forEach.call(offer.options, function (o) {
+      var fits = o.getAttribute("data-for") === service;
+      o.hidden = !fits;
+      o.disabled = !fits;
+      if (fits && !first) first = o;
+    });
+    offerField.hidden = !first;
+    offer.disabled = !first;
+    if (first && offer.selectedOptions[0] && offer.selectedOptions[0].disabled) offer.value = first.value;
+  }
+
   try {
-    var wanted = new URLSearchParams(window.location.search).get("service");
-    var select = form.elements.service;
+    var params = new URLSearchParams(window.location.search);
+    var wanted = params.get("service");
     if (wanted && select && Array.prototype.some.call(select.options, function (o) { return o.value === wanted; })) {
       select.value = wanted;
     }
+    syncOffer();
+    var wantedOffer = params.get("offer");
+    if (wantedOffer && offer && Array.prototype.some.call(offer.options, function (o) { return o.value === wantedOffer && !o.disabled; })) {
+      offer.value = wantedOffer;
+    }
   } catch (e) { /* old browsers: no preselection */ }
+  if (select) select.addEventListener("change", syncOffer);
 
   var LABELS = {
     name: "your name", email: "a valid e-mail", phone: "a valid phone number", service: "a service",
@@ -70,6 +97,11 @@
       if (el.name) data[el.name] = el.value;
     });
     data.preferredTime = String(data.preferredTime || "").slice(0, 5); // some browsers add seconds
+    // The chosen option (e.g. "Full stems") leads the message the studio receives.
+    if (offer && !offer.disabled && offer.selectedOptions[0]) {
+      data.message = "Option: " + offer.selectedOptions[0].textContent.trim() + "\n\n" + String(data.message || "").trim();
+    }
+    delete data.offer;
     data.page = window.location.pathname;
     data.elapsedMs = Date.now() - startedAt;
 
@@ -92,8 +124,9 @@
         button.disabled = false;
         if (r.status === 200) {
           form.reset();
+          syncOffer();
           startedAt = Date.now();
-          say("Thank you — your request has been sent. We'll contact you within 24 hours.", "ok");
+          say("Thank you — your request has been sent. We'll reply personally by e-mail.", "ok");
           return;
         }
         var err = r.json && r.json.error;

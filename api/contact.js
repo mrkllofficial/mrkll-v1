@@ -1,6 +1,7 @@
 "use strict";
 
-// POST /api/contact — project requests from the website form (booking.html).
+// POST /api/contact — project requests from the website forms (booking.html)
+// and studio rental requests (studio-rental.html).
 // Body (JSON): { name, email, phone?, service, projectType?, preferredDate?,
 //                preferredTime?, message, page?, website (honeypot), elapsedMs }
 //
@@ -30,6 +31,8 @@ const SERVICES = {
   content: "Content Creation",
   mixing: "Mixing",
   mastering: "Mastering",
+  mixmaster: "Mix & Master",
+  rental: "Studio Rental", // studio-rental.html: self-operated, no engineer
   other: "Other",
 };
 const PROJECT_TYPES = ["Single", "EP", "Album", "Podcast", "Video Content", "Other"];

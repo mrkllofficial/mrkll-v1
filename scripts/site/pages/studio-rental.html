@@ -1,0 +1,236 @@
+<!--{
+  "title": "Studio Rental | MRKLL Studios Barcelona",
+  "ogTitle": "Studio Rental | MRKLL Studios Barcelona",
+  "description": "Rent MRKLL Studios in Barcelona without an engineer. Check availability, choose date, start time and duration, and send your rental request.",
+  "scripts": ["js/rental.js"]
+}-->
+<section class="hero">
+  <div class="hero-media">{{img IMG-22 eager}}</div>
+  <div class="container hero-content">
+    <p class="eyebrow">Studios · Studio rental</p>
+    <h1>The room<br><span class="accent">is yours.</span></h1>
+    <p class="lead">Rent MRKLL Studios without an engineer — for artists, producers and engineers who run their own sessions.</p>
+    <div class="actions">
+      <a href="#availability" class="btn btn--primary">Check availability</a>
+      <a href="recording.html#packages" class="btn btn--secondary">Need an engineer?</a>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="who-title">
+  <div class="container">
+    <div class="section-head section-head--split">
+      <div class="stack-s">
+        <p class="eyebrow">Who it's for</p>
+        <h2 id="who-title">Your session, your workflow.</h2>
+      </div>
+      <p class="lead">A studio rental is self-operated: no MRKLL engineer is included. If you'd like one beside you, book a <a class="inline-link" href="recording.html#packages">recording session</a> instead.</p>
+    </div>
+    <div class="features features--3" data-reveal-group>
+      <div class="feature"><span class="feature-index">01</span><h3>Artists</h3><p>Who record on their own or with their own team and want a treated room to do it in.</p></div>
+      <div class="feature"><span class="feature-index">02</span><h3>Producers</h3><p>Who need a focused space for writing, recording and production sessions.</p></div>
+      <div class="feature"><span class="feature-index">03</span><h3>Engineers</h3><p>Who bring their own clients and run the session themselves.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section section--line" id="availability" aria-labelledby="availability-title">
+  <div class="container">
+    <div class="section-head section-head--split">
+      <div class="stack-s">
+        <p class="eyebrow">Availability</p>
+        <h2 id="availability-title">Choose your <span class="accent">time.</span></h2>
+      </div>
+      <p class="lead">Pick a duration, a date and a start time, then send your request. Nothing is charged now: we confirm availability, price and terms with you first.</p>
+    </div>
+
+    <div class="checkout-grid rental-grid">
+      <section class="calendar-panel panel" id="rentalCalendar" aria-labelledby="rental-date-title">
+        <h3 id="rental-date-title" class="panel-title">1 · Duration and date</h3>
+
+        <div class="package-switch duration-switch" role="group" aria-label="Rental duration">
+          <button type="button" class="slot" data-duration="2" aria-pressed="false">2 HOURS</button>
+          <button type="button" class="slot active" data-duration="4" aria-pressed="true">4 HOURS</button>
+          <button type="button" class="slot" data-duration="6" aria-pressed="false">6 HOURS</button>
+          <button type="button" class="slot" data-duration="day" aria-pressed="false">FULL DAY</button>
+        </div>
+
+        <div class="calendar-header">
+          <button type="button" class="calendar-nav" id="rtPrevMonth" aria-label="Previous month" disabled>←</button>
+          <h4 id="rtMonthTitle" class="calendar-month" aria-live="polite">&nbsp;</h4>
+          <button type="button" class="calendar-nav" id="rtNextMonth" aria-label="Next month" disabled>→</button>
+        </div>
+        <div class="calendar-weekdays" aria-hidden="true">
+          <span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span>
+        </div>
+        <div id="rtCalendarDays" class="calendar-days"></div>
+
+        <div id="rtStatus" class="calendar-status booking-message info" role="status" aria-live="polite">
+          <p id="rtStatusText">Loading availability…</p>
+        </div>
+        <noscript><p class="booking-message">The availability calendar needs JavaScript. You can still <a class="inline-link" href="booking.html">send a request</a> or <a class="inline-link" href="mailto:{{email}}">e-mail us</a>.</p></noscript>
+
+        <div class="calendar-legend" aria-hidden="true">
+          <span><i class="legend-swatch available"></i>Available</span>
+          <span><i class="legend-swatch booked"></i>Fully booked</span>
+          <span><i class="legend-swatch closed"></i>Closed / not bookable</span>
+        </div>
+
+        <div class="fallback-fields" id="rtFallback" hidden>
+          <div class="field">
+            <label for="rt-date">Preferred date</label>
+            <input type="date" id="rt-date">
+          </div>
+          <div class="field">
+            <label for="rt-time">Preferred start time</label>
+            <input type="time" id="rt-time" min="10:00" max="21:00" step="1800">
+          </div>
+        </div>
+
+        <div class="time-slots" id="rtTimes">
+          <h4>2 · Start time</h4>
+          <div id="rtTimeSlots" class="slots"></div>
+          <p class="slots-note" id="rtSlotsNote">All times are Barcelona time (CET/CEST). Crossed-out times are already booked.</p>
+        </div>
+      </section>
+
+      <aside class="summary-panel panel" aria-labelledby="rental-summary-title">
+        <form class="summary-card rental-form" id="rentalForm" action="/api/contact" method="post" novalidate>
+          <span class="section-tag" id="rental-summary-title">3 · Your request</span>
+          <h3 class="summary-title">Studio rental</h3>
+          <div class="summary-row"><span>Engineer</span><strong>Not included</strong></div>
+          <div class="summary-row"><span>Duration</span><strong id="rtSumDuration">4 hours</strong></div>
+          <div class="summary-row"><span>Date</span><strong id="rtSumDate">Not selected</strong></div>
+          <div class="summary-row"><span>Time</span><strong id="rtSumTime">Not selected</strong></div>
+          <div class="summary-row total"><span>Price</span><strong id="rtSumPrice" class="is-pending">On confirmation</strong></div>
+          <p class="summary-note" id="rtPriceNote">Price confirmed with you before you book.</p>
+
+          <div class="form-grid form-grid--compact">
+            <div class="field">
+              <label for="rt-name">Full name</label>
+              <input type="text" id="rt-name" name="name" autocomplete="name" required minlength="2" maxlength="100">
+            </div>
+            <div class="field">
+              <label for="rt-email">Email</label>
+              <input type="email" id="rt-email" name="email" autocomplete="email" required maxlength="254">
+            </div>
+            <div class="field">
+              <label for="rt-phone">Phone <span class="optional">(optional)</span></label>
+              <input type="tel" id="rt-phone" name="phone" autocomplete="tel" pattern="[+()0-9 .\-]{6,30}" maxlength="30">
+            </div>
+            <div class="field-pair">
+              <div class="field">
+                <label for="rt-people">People</label>
+                <select id="rt-people" name="people">
+                  <option value="1">1</option>
+                  <option value="2" selected>2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
+                  <option value="5+">5 or more</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rt-use">Use</label>
+                <select id="rt-use" name="use">
+                  <option value="Recording">Recording</option>
+                  <option value="Production">Production</option>
+                  <option value="Mixing">Mixing</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="rt-message">About your session</label>
+              <textarea id="rt-message" name="message" required minlength="10" maxlength="2400" placeholder="What you'll work on and anything we should know."></textarea>
+            </div>
+            <div class="form-trap" aria-hidden="true">
+              <label for="rt-website">Website</label>
+              <input type="text" id="rt-website" name="website" tabindex="-1" autocomplete="off">
+            </div>
+            <label class="check" for="rt-ack">
+              <input type="checkbox" id="rt-ack" name="ack" required>
+              <span>I understand that this is a request: MRKLL confirms availability, price and rental terms before the booking is final.</span>
+            </label>
+          </div>
+
+          <button type="submit" class="btn btn--primary">Send rental request</button>
+          <p id="rtFormStatus" class="form-status" role="status" aria-live="polite"></p>
+          <p class="summary-trust">We only use your details to reply to this request. Identity checks and the rental agreement are handled privately after confirmation — never through this website.</p>
+        </form>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<section class="section section--line" aria-labelledby="steps-title">
+  <div class="container">
+    <div class="section-head section-head--split">
+      <div class="stack-s">
+        <p class="eyebrow">How it works</p>
+        <h2 id="steps-title">Clear from the first <span class="accent">message.</span></h2>
+      </div>
+      <p class="lead">A rental is confirmed personally, so you know the price, the terms and who you are dealing with before your session.</p>
+    </div>
+    <ol class="steps steps--4" data-reveal-group>
+      <li class="step"><h3>Send your request</h3><p>Choose duration, date and start time and tell us about your session.</p></li>
+      <li class="step"><h3>We confirm</h3><p>We reply personally to confirm availability, price and the rental terms.</p></li>
+      <li class="step"><h3>Verify and sign</h3><p>We verify your identity privately and share the rental agreement for you to accept.</p></li>
+      <li class="step"><h3>Your session</h3><p>Arrive, get set up and work at your own pace in the room.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="section section--line" aria-labelledby="terms-title">
+  <div class="container split">
+    <div class="split-text stack-m" data-reveal>
+      <p class="eyebrow">Before you book</p>
+      <h2 id="terms-title">Terms you can trust.</h2>
+      <p class="body-l">Every rental comes with a written agreement, sent before your booking is final. It sets out the rules of use, cancellation, any deposit and responsibility for the room and its equipment — so nothing is left to interpretation.</p>
+    </div>
+    <ul class="checklist checklist--large" data-reveal>
+      <li>Written rental agreement before every booking</li>
+      <li>Price confirmed before you commit</li>
+      <li>Identity verified privately, never through this website</li>
+      <li>Only the details needed to reply to your request</li>
+    </ul>
+  </div>
+</section>
+
+<section class="section section--line" aria-labelledby="faq-title">
+  <div class="container faq-layout">
+    <div class="section-head">
+      <p class="eyebrow">Questions</p>
+      <h2 id="faq-title">Good to <span class="accent">know.</span></h2>
+    </div>
+    <div class="faq" data-reveal>
+      <details>
+        <summary>Is an engineer included?</summary>
+        <div class="answer"><p>No. A studio rental is self-operated. If you want an engineer to run the session, book a <a class="inline-link" href="recording.html#packages">recording session</a>.</p></div>
+      </details>
+      <details>
+        <summary>When is my rental confirmed?</summary>
+        <div class="answer"><p>After we reply to your request and you accept the rental agreement. Until then, the time you chose is not reserved.</p></div>
+      </details>
+      <details>
+        <summary>Why do you verify identity?</summary>
+        <div class="answer"><p>You'll be working in the room on your own. We verify identity privately, after confirming your request, and never ask you to upload documents through this website.</p></div>
+      </details>
+      <details>
+        <summary>Which time zone are the times in?</summary>
+        <div class="answer"><p>All dates and times are Barcelona time (CET/CEST).</p></div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section class="cta-band">
+  <div class="container" data-reveal>
+    <p class="eyebrow">Studio rental</p>
+    <h2>Make the room <span class="accent">yours.</span></h2>
+    <p class="lead">Check availability and send your request in a few minutes.</p>
+    <div class="actions">
+      <a href="#availability" class="btn btn--primary">Check availability</a>
+      <a href="mailto:{{email}}" class="btn btn--secondary">Email us</a>
+    </div>
+  </div>
+</section>

@@ -49,7 +49,6 @@
 html {
   background: var(--black);
   color-scheme: dark;
-  scroll-behavior: smooth;
   scroll-padding-top: calc(var(--nav-h) + 16px);
   overflow-x: clip;
   -webkit-text-size-adjust: 100%;
@@ -68,6 +67,10 @@ body {
 }
 
 img, video, svg { display: block; max-width: 100%; }
+
+/* No grey/blue tap rectangle on phones: links and buttons have their own
+   pressed and focus styles. */
+a, button, summary, label { -webkit-tap-highlight-color: transparent; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 ul, ol { list-style: none; }
@@ -104,26 +107,36 @@ strong { color: var(--text); font-weight: 600; }
 
 /* Typography */
 
+/* Bebas Neue exists in a single weight. Its presence comes from size (the
+   scale of the original site) and a hairline outline in the text colour,
+   proportional to the size, which thickens the strokes without changing the
+   typeface (no synthetic bold). */
 .display,
 h1, .h1, .h2 {
   font-family: var(--font-display);
   font-weight: 400;
   color: var(--text);
-  letter-spacing: .005em;
+  letter-spacing: .012em;
   text-wrap: balance;
+  -webkit-text-stroke: .014em currentColor;
+  paint-order: stroke fill;
 }
 
-h1, .h1 { font-size: clamp(56px, 9.2vw, 140px); line-height: .9; }
-.display { font-size: clamp(72px, 15vw, 232px); line-height: .84; }
+h1, .h1 { font-size: clamp(60px, 10.4vw, 168px); line-height: .88; }
+.display { font-size: clamp(80px, 16vw, 248px); line-height: .84; }
 h2, .h2 {
   font-family: var(--font-display);
   font-weight: 400;
   color: var(--text);
-  font-size: clamp(42px, 5.8vw, 88px);
-  line-height: .95;
-  letter-spacing: .005em;
+  font-size: clamp(48px, 6.8vw, 108px);
+  line-height: .92;
+  letter-spacing: .012em;
   text-wrap: balance;
+  -webkit-text-stroke: .014em currentColor;
+  paint-order: stroke fill;
 }
+/* Section titles alternate: white, or white with a red closing line. */
+h2 .accent { display: inline; }
 h3, .h3 {
   font-family: var(--font-text);
   font-size: clamp(18px, 1.5vw, 21px);
@@ -271,11 +284,14 @@ h3, .h3 {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 12px 0 3px;
+  min-width: 34px;
+  padding: 0 13px 0 7px;
   border-radius: 0 999px 999px 0;
   color: var(--text-2);
+  cursor: pointer;
   transition: color var(--fast) var(--ease);
 }
+.nav-dropdown-toggle:hover { color: var(--text); }
 .nav-dropdown-toggle svg { transition: transform var(--fast) var(--ease); }
 .nav-dropdown.open .nav-dropdown-toggle svg { transform: rotate(180deg); }
 .nav-dropdown:hover > .nav-link,
@@ -394,6 +410,7 @@ h3, .h3 {
   transition: opacity .35s var(--ease), transform .35s var(--ease), visibility 0s linear .35s;
 }
 .mobile-menu.active { opacity: 1; visibility: visible; transform: none; transition: opacity .35s var(--ease), transform .35s var(--ease), visibility 0s; }
+.mobile-menu.no-transition { transition: none; }
 body.menu-open { overflow: hidden; }
 
 .mobile-menu-top {
@@ -429,21 +446,14 @@ body.menu-open { overflow: hidden; }
 .mobile-submenu-head { display: flex; align-items: center; justify-content: space-between; }
 .mobile-submenu-toggle {
   width: 44px; height: 44px;
-  position: relative;
+  display: grid;
+  place-items: center;
   border: 1px solid var(--line-strong);
   border-radius: 50%;
+  color: var(--text);
 }
-.mobile-submenu-toggle span,
-.mobile-submenu-toggle span::after {
-  position: absolute;
-  left: 50%; top: 50%;
-  width: 14px; height: 1.5px;
-  background: var(--text);
-  transform: translate(-50%, -50%);
-  transition: transform var(--fast) var(--ease);
-}
-.mobile-submenu-toggle span::after { content: ""; transform: translate(-50%, -50%) rotate(90deg); }
-.mobile-submenu-toggle[aria-expanded="true"] span::after { transform: translate(-50%, -50%); }
+.mobile-submenu-toggle svg { width: 12px; height: 12px; transition: transform var(--fast) var(--ease); }
+.mobile-submenu-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 .mobile-submenu-list { display: flex; flex-direction: column; padding: 4px 0 12px 2px; }
 .mobile-submenu-list a {
   padding: 10px 0;
@@ -607,11 +617,11 @@ a:hover .media-zoom img, a:focus-visible .media-zoom img { transform: scale(1.03
   gap: 32px;
   margin-top: clamp(32px, 4vw, 56px);
 }
+/* The motto is shown exactly as written (no forced capitals). */
 .brand-line {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: .22em;
-  text-transform: uppercase;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: .04em;
   color: var(--text-2);
 }
 
@@ -1236,7 +1246,7 @@ a.route:hover, a.route:focus-visible { border-color: var(--line-strong); backgro
 .footer-inner { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; }
 @media (min-width: 900px) { .footer-inner { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } }
 .footer-logo { font-family: var(--font-display); font-size: clamp(64px, 8vw, 112px); line-height: .85; letter-spacing: .04em; color: var(--red); display: inline-block; }
-.footer-line { margin-top: 16px; font-size: 13px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--text-2); }
+.footer-line { margin-top: 16px; font-size: 15px; font-weight: 500; letter-spacing: .04em; color: var(--text-2); }
 .footer-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 24px; }
 @media (min-width: 640px) { .footer-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .footer-col { display: grid; gap: 12px; align-content: start; }
@@ -1274,6 +1284,60 @@ a.route:hover, a.route:focus-visible { border-color: var(--line-strong); backgro
 }
 .whatsapp-float:hover { background: var(--red); }
 
+/* 11b — Studio services: sessions vs rental, Mix & Master, rental form --- */
+
+/* Two services side by side (Studios). */
+.ways { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 860px) { .ways { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } }
+.way {
+  display: grid;
+  gap: 32px;
+  align-content: start;
+  padding: clamp(28px, 3.4vw, 48px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+  background: var(--surface-1);
+  transition: border-color var(--fast) var(--ease);
+}
+.way:hover { border-color: var(--line-strong); }
+.way-head { display: grid; gap: 14px; }
+.way-head h3 { font-family: var(--font-display); font-weight: 400; font-size: clamp(40px, 4vw, 60px); line-height: .95; letter-spacing: .012em; -webkit-text-stroke: .012em currentColor; }
+.way-head p:not(.eyebrow) { max-width: 46ch; }
+.way-facts { display: grid; border-top: 1px solid var(--line); }
+.way-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.way-facts dt { color: var(--text-3); }
+.way-facts dd { color: var(--text); font-weight: 500; text-align: right; }
+.way .btn { justify-self: start; }
+
+/* Three routes (Studios). */
+@media (min-width: 1024px) { .routes--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Price under a hero lead (Mastering). */
+.hero-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; font-size: 14px; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; color: var(--text-2); }
+.hero-price strong { font-family: var(--font-display); font-weight: 400; font-size: 40px; line-height: 1; letter-spacing: .02em; color: var(--text); }
+
+/* A price confirmed by quote (Mix & Master). */
+.plan-price--quote .amount { font-size: clamp(48px, 4.4vw, 60px); color: var(--text-2); }
+
+/* Studio rental: duration switch, fallback fields and request form. */
+.duration-switch { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.duration-switch .slot { font-size: 11px; letter-spacing: .08em; }
+.calendar-month { font-family: var(--font-display); font-weight: 400; font-size: clamp(30px, 3vw, 40px); line-height: 1; letter-spacing: .02em; color: var(--text); }
+.rental-grid .calendar-panel.has-problem .calendar-header { display: none; }
+.fallback-fields { display: grid; gap: 16px; margin-top: 20px; }
+@media (min-width: 560px) { .fallback-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fallback-fields[hidden] { display: none; }
+.summary-title { font-family: var(--font-display); font-weight: 400; font-size: 36px; line-height: 1; margin-bottom: 12px; color: var(--text); }
+.summary-row.total strong.is-pending { font-family: var(--font-text); font-size: 16px; font-weight: 600; color: var(--text); }
+.rental-form .form-grid--compact { grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 8px 0 20px; }
+.field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.rental-form .field textarea { min-height: 112px; }
+.check { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: start; font-size: 13px; line-height: 1.55; color: var(--text-2); cursor: pointer; }
+.check input { width: 18px; height: 18px; margin-top: 1px; accent-color: var(--red); }
+.check input[aria-invalid="true"] { outline: 2px solid var(--red); outline-offset: 2px; }
+.rental-form .form-status { margin-top: 12px; }
+.checklist--large { font-size: 17px; gap: 16px; }
+
 /* 12 — Motion ------------------------------------------------------------ */
 
 /* Elements marked data-reveal fade up once when they enter the viewport.
@@ -1286,12 +1350,11 @@ a.route:hover, a.route:focus-visible { border-color: var(--line-strong); backgro
   transition: opacity .7s var(--ease) var(--delay, 0s), transform .7s var(--ease) var(--delay, 0s);
 }
 
-@view-transition { navigation: auto; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .25s; }
+/* No cross-page transition: the browser keeps the current page on screen
+   until the next one is ready and then swaps them in a single frame. A
+   cross-fade showed both pages on top of each other. */
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
   .reveal-on { opacity: 1; transform: none; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
-  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 }

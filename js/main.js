@@ -35,8 +35,23 @@ if(hamburger && mobileMenu){
         mobileMenuClose.addEventListener("click", () => setMenu(false));
     }
 
+    // A link to another page leaves the menu open: the next page replaces it
+    // directly. Closing it first would uncover the current page for a moment
+    // before the new one appears (the page-change flash). Only links to a
+    // section of this same page close the menu.
     mobileMenu.querySelectorAll("a").forEach(link => {
-        link.addEventListener("click", () => setMenu(false));
+        link.addEventListener("click", () => {
+            if(link.hash && link.pathname === window.location.pathname) setMenu(false);
+        });
+    });
+
+    // Coming back with the Back button (page restored from the cache): the
+    // menu is closed at once, without the closing animation.
+    window.addEventListener("pageshow", event => {
+        if(!event.persisted || !mobileMenu.classList.contains("active")) return;
+        mobileMenu.classList.add("no-transition");
+        setMenu(false);
+        requestAnimationFrame(() => requestAnimationFrame(() => mobileMenu.classList.remove("no-transition")));
     });
 
     document.addEventListener("keydown", event => {
@@ -49,10 +64,13 @@ if(hamburger && mobileMenu){
 
 /* =========================
    STUDIOS DROPDOWN (desktop header)
-   Mouse: opens on hover. Click / tap on the chevron: opens and stays open.
-   Keyboard: Enter / Space / ArrowDown on the chevron, arrows inside the
-   menu, Escape closes and returns focus. Closes on an outside click, on
-   leaving the menu with Tab, and when an item is chosen.
+   Two separate controls, the same with mouse, touch and keyboard:
+   - the word STUDIOS is a link to studios.html;
+   - the arrow opens and closes the menu (Recording, Mixing, Mastering).
+   Hover does not open the menu, so a click on the arrow always does what
+   it shows. Keyboard: Enter / Space / ArrowDown on the arrow, arrows inside
+   the menu, Escape closes and returns focus. The menu also closes on an
+   outside click, when focus leaves it and when an item is chosen.
 ========================= */
 
 document.querySelectorAll("[data-nav-dropdown]").forEach(dropdown => {
@@ -62,45 +80,23 @@ document.querySelectorAll("[data-nav-dropdown]").forEach(dropdown => {
     if(!toggle || !menu) return;
 
     const items = Array.from(menu.querySelectorAll("a"));
-    const hoverDevice = window.matchMedia("(hover: hover) and (pointer: fine)");
-    let closeTimer = null;
-    let pinned = false; // opened by click / keyboard: hover-out does not close it
 
     const isOpen = () => dropdown.classList.contains("open");
 
     function setOpen(open, focus){
-        clearTimeout(closeTimer);
-        if(!open) pinned = false;
         dropdown.classList.toggle("open", open);
         toggle.setAttribute("aria-expanded", String(open));
+        toggle.setAttribute("aria-label", open ? "Hide Studios services" : "Show Studios services");
         if(open && focus === "first") items[0].focus();
         if(open && focus === "last") items[items.length - 1].focus();
     }
 
-    dropdown.addEventListener("mouseenter", () => {
-        if(hoverDevice.matches) setOpen(true);
-    });
-
-    dropdown.addEventListener("mouseleave", () => {
-        if(!hoverDevice.matches || pinned) return;
-        closeTimer = setTimeout(() => setOpen(false), 200);
-    });
-
-    toggle.addEventListener("click", () => {
-        if(isOpen() && !pinned && hoverDevice.matches){
-            pinned = true; // already open from hover: a click keeps it open
-            return;
-        }
-        const open = !isOpen();
-        setOpen(open);
-        pinned = open;
-    });
+    toggle.addEventListener("click", () => setOpen(!isOpen()));
 
     toggle.addEventListener("keydown", event => {
         if(event.key === "ArrowDown" || event.key === "ArrowUp"){
             event.preventDefault();
             setOpen(true, event.key === "ArrowDown" ? "first" : "last");
-            pinned = true;
         }
     });
 
@@ -183,6 +179,18 @@ document.querySelectorAll(".mobile-submenu-toggle").forEach(button => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if(reduced || !("IntersectionObserver" in window)) return;
 
+    // Back / Forward: the page comes back where it was left, fully visible.
+    const nav = performance.getEntriesByType ? performance.getEntriesByType("navigation")[0] : null;
+    if(nav && nav.type === "back_forward") return;
+
+    // Where the visitor lands: the top of the page, or the section named in
+    // the address (recording.html#packages). Everything above the bottom of
+    // that first screen is shown as it is, without an entrance animation.
+    let landing = window.scrollY;
+    const anchor = window.location.hash ? document.getElementById(decodeURIComponent(window.location.hash.slice(1))) : null;
+    if(anchor) landing = Math.max(landing, anchor.getBoundingClientRect().top + window.scrollY - 120);
+    const firstScreenBottom = landing + window.innerHeight;
+
     const targets = [];
     document.querySelectorAll("[data-reveal]").forEach(el => targets.push(el));
     document.querySelectorAll("[data-reveal-group]").forEach(group => {
@@ -201,13 +209,33 @@ document.querySelectorAll(".mobile-submenu-toggle").forEach(button => {
     }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
 
     targets.forEach(el => {
-        // Already on screen at load: no animation, no flash.
-        if(el.getBoundingClientRect().top < window.innerHeight) return;
+        // On (or above) the first screen: no animation, no flash.
+        if(el.getBoundingClientRect().top + window.scrollY < firstScreenBottom) return;
         el.classList.add("reveal-on");
         observer.observe(el);
     });
 
 })();
+
+/* =========================
+   SAME-PAGE LINKS
+   Smooth scrolling only when a link points to a section of the page that is
+   already open. Opening another page at a section (recording.html#packages)
+   jumps straight there, without scrolling through the page first.
+========================= */
+
+document.addEventListener("click", event => {
+    const link = event.target.closest && event.target.closest("a[href*='#']");
+    if(!link || link.classList.contains("skip-link")) return; // native jump + focus
+    if(link.pathname !== window.location.pathname || !link.hash || link.hash === "#") return;
+    if(event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+    if(!target) return;
+    event.preventDefault();
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    history.pushState(null, "", link.hash);
+});
 
 const navbar = document.querySelector(".navbar");
 

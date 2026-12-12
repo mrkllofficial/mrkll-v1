@@ -6,19 +6,21 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MRKLL — Record. Create. Connect.</title>
-<meta name="description" content="MRKLL is a creative house for artists in Barcelona: recording studios, records, live performance and clothing. Where Sound Becomes Frequencies.">
+<meta name="description" content="MRKLL is a creative house for artists in Barcelona: recording studios, records, live performance and clothing. Where the frequencies becomes reality.">
 <link rel="canonical" href="https://mrkll.com/">
 <meta name="theme-color" content="#050505">
+<meta name="color-scheme" content="dark">
+<style>html{background:#050505;color-scheme:dark}</style>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MRKLL">
 <meta property="og:title" content="MRKLL — Record. Create. Connect.">
-<meta property="og:description" content="MRKLL is a creative house for artists in Barcelona: recording studios, records, live performance and clothing. Where Sound Becomes Frequencies.">
+<meta property="og:description" content="MRKLL is a creative house for artists in Barcelona: recording studios, records, live performance and clothing. Where the frequencies becomes reality.">
 <meta property="og:url" content="https://mrkll.com/">
 <meta property="og:image" content="https://mrkll.com/images/opt/og-mrkll.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"MRKLL","slogan":"Where Sound Becomes Frequencies","url":"https://mrkll.com/","logo":"https://mrkll.com/images/icon-512.png","email":"contact@mrkll.com","address":{"@type":"PostalAddress","addressLocality":"Barcelona","addressCountry":"ES"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"MRKLL","slogan":"Where the frequencies becomes reality","url":"https://mrkll.com/","logo":"https://mrkll.com/images/icon-512.png","email":"contact@mrkll.com","address":{"@type":"PostalAddress","addressLocality":"Barcelona","addressCountry":"ES"}}</script>
 <link rel="preload" href="fonts/bebas-neue-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/fonts.css">
@@ -34,14 +36,14 @@
   <div class="container nav-inner">
     <a href="index.html" class="logo" aria-label="MRKLL home">MRKLL</a>
     <nav class="nav-links" aria-label="Main">
-      <a href="index.html" class="nav-link">HOME</a>
+      <a href="index.html" class="nav-link active" aria-current="page">HOME</a>
       <a href="records.html" class="nav-link">RECORDS</a>
       <div class="nav-dropdown" data-nav-dropdown>
         <a href="studios.html" class="nav-link">STUDIOS</a>
-        <button type="button" class="nav-dropdown-toggle" aria-expanded="false" aria-controls="studiosMenu" aria-label="Studios services"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+        <button type="button" class="nav-dropdown-toggle" aria-expanded="false" aria-controls="studiosMenu" aria-label="Show Studios services"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
         <div class="nav-dropdown-menu" id="studiosMenu">
-          <a href="mixing.html">MIXING</a>
           <a href="recording.html">RECORDING</a>
+          <a href="mixing.html">MIXING</a>
           <a href="mastering.html">MASTERING</a>
         </div>
       </div>
@@ -59,7 +61,7 @@
   <div class="container">
     <p class="eyebrow" data-reveal>Barcelona</p>
     <h1 class="display" data-reveal>MRKLL</h1>
-    <p class="brand-line" data-reveal>Where Sound Becomes Frequencies</p>
+    <p class="brand-line" data-reveal>Where the frequencies becomes reality</p>
     <div class="hero-meta" data-reveal>
       <p class="lead">A creative house for artists: recording studios, a record label, live performance and clothing — connected by one standard.</p>
       <div class="actions">
@@ -131,7 +133,7 @@
     <div class="section-head section-head--split">
       <div class="stack-s">
         <p class="eyebrow">MRKLL Studios</p>
-        <h2 id="start-title">Two ways to start.</h2>
+        <h2 id="start-title">Two ways to <span class="accent">start.</span></h2>
       </div>
       <p class="lead">Book recording time online in minutes, or tell us about a project and we'll shape it with you.</p>
     </div>
@@ -169,7 +171,7 @@
   <div class="container footer-inner">
     <div class="footer-brand">
       <a href="index.html" class="footer-logo">MRKLL</a>
-      <p class="footer-line">Where Sound Becomes Frequencies</p>
+      <p class="footer-line">Where the frequencies becomes reality</p>
     </div>
     <nav class="footer-nav" aria-label="Footer">
       <div class="footer-col">
@@ -178,6 +180,7 @@
         <a href="recording.html">Recording</a>
         <a href="mixing.html">Mixing</a>
         <a href="mastering.html">Mastering</a>
+        <a href="studio-rental.html">Studio rental</a>
       </div>
       <div class="footer-col">
         <p class="footer-title">MRKLL</p>
@@ -207,16 +210,16 @@
     <button type="button" class="mobile-menu-close" id="mobileMenuClose" aria-label="Close menu"><span></span><span></span></button>
   </div>
   <div class="mobile-menu-links">
-    <a href="index.html">HOME</a>
+    <a href="index.html" class="active" aria-current="page">HOME</a>
     <a href="records.html">RECORDS</a>
     <div class="mobile-submenu">
       <div class="mobile-submenu-head">
         <a href="studios.html">STUDIOS</a>
-        <button type="button" class="mobile-submenu-toggle" aria-expanded="false" aria-controls="mobileStudiosMenu" aria-label="Show Studios services"><span aria-hidden="true"></span></button>
+        <button type="button" class="mobile-submenu-toggle" aria-expanded="false" aria-controls="mobileStudiosMenu" aria-label="Show Studios services"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
       </div>
       <div class="mobile-submenu-list" id="mobileStudiosMenu" hidden>
-        <a href="mixing.html">MIXING</a>
         <a href="recording.html">RECORDING</a>
+        <a href="mixing.html">MIXING</a>
         <a href="mastering.html">MASTERING</a>
       </div>
     </div>

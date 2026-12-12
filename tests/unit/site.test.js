@@ -125,18 +125,23 @@ test("STUDIOS menu: dropdown and mobile sub-menu on every page, to the three ser
     const s = read(p);
     if (!s.includes('class="nav-links"')) continue;
     const pre = p === "404.html" ? "/" : "";
-    const dd = /<div class="nav-dropdown" data-nav-dropdown>([\s\S]*?)<\/div>\s*<\/div>/.exec(s);
+    const dd = /<div class="nav-dropdown(?: is-active)?" data-nav-dropdown>([\s\S]*?)<\/div>\s*<\/div>/.exec(s);
     assert.ok(dd, `${p}: STUDIOS dropdown`);
-    assert.ok(dd[1].includes(`<a href="${pre}studios.html" class="nav-link">STUDIOS</a>`), `${p}: STUDIOS still links to studios.html`);
+    const studioPage = ["studios", "recording", "mixing", "mastering", "studio-rental", "booking", "checkout"].includes(p.replace(/\.html$/, ""));
+    const own = p === "studios.html" ? ' class="nav-link active" aria-current="page"' : studioPage ? ' class="nav-link active"' : ' class="nav-link"';
+    assert.ok(dd[1].includes(`<a href="${pre}studios.html"${own}>STUDIOS</a>`), `${p}: STUDIOS text links to studios.html (active on studio pages)`);
     assert.match(dd[1], /<button type="button" class="nav-dropdown-toggle" aria-expanded="false" aria-controls="studiosMenu" aria-label="[^"]+">/, `${p}: toggle`);
-    const items = [...dd[1].matchAll(/<a href="([^"]+)">([A-Z]+)<\/a>/g)].map((m) => `${m[2]}=${m[1]}`);
-    assert.deepEqual(items, [`MIXING=${pre}mixing.html`, `RECORDING=${pre}recording.html`, `MASTERING=${pre}mastering.html`], p);
+    const items = [...dd[1].matchAll(/<a href="([^"]+)"(?: class="active" aria-current="page")?>([A-Z]+)<\/a>/g)].map((m) => `${m[2]}=${m[1]}`);
+    assert.deepEqual(items, [`RECORDING=${pre}recording.html`, `MIXING=${pre}mixing.html`, `MASTERING=${pre}mastering.html`], p);
+    for (const svc of ["recording", "mixing", "mastering"]) {
+      assert.equal(dd[1].includes(`href="${pre}${svc}.html" class="active" aria-current="page"`), p === `${svc}.html`, `${p}: ${svc} marked current only on its own page`);
+    }
 
     const mobile = /<nav class="mobile-menu"[\s\S]*?<\/nav>/.exec(s)[0];
     assert.match(mobile, /class="mobile-submenu-toggle" aria-expanded="false" aria-controls="mobileStudiosMenu"/, `${p}: mobile toggle`);
     const sub = /<div class="mobile-submenu-list" id="mobileStudiosMenu" hidden>([\s\S]*?)<\/div>/.exec(mobile);
     assert.ok(sub, `${p}: mobile sub-menu`);
-    assert.deepEqual([...sub[1].matchAll(/href="([^"]+)"/g)].map((m) => m[1]), [`${pre}mixing.html`, `${pre}recording.html`, `${pre}mastering.html`], p);
+    assert.deepEqual([...sub[1].matchAll(/href="([^"]+)"/g)].map((m) => m[1]), [`${pre}recording.html`, `${pre}mixing.html`, `${pre}mastering.html`], p);
   }
 });
 
@@ -149,13 +154,20 @@ test("Studios service cards are whole-card links; service CTAs lead to checkout 
   for (const pkg of ["starter", "pro", "legend"]) {
     assert.ok(recording.includes(`href="checkout.html?package=${pkg}"`), `recording: ${pkg} → checkout`);
   }
-  assert.ok(read("mastering.html").includes('href="booking.html?service=mastering#bookingRequestForm"'), "mastering CTA");
+  const mastering = read("mastering.html");
+  assert.ok(mastering.includes('href="booking.html?service=mastering&amp;offer=standard#bookingRequestForm"'), "mastering order CTA");
+  assert.match(mastering, /<strong>€49<\/strong>/, "standard mastering price (€49, authorised)");
   const mixing = read("mixing.html");
   assert.match(mixing, /href="mailto:[^"]+@mrkll\.com" class="btn btn--secondary"/, "mixing e-mail CTA");
-  assert.ok(mixing.includes('href="booking.html?service=mixing#bookingRequestForm"'), "mixing request CTA");
+  for (const offer of ["mixmaster&amp;offer=beat-vocals", "mixmaster&amp;offer=stems", "mastering&amp;offer=standard"]) {
+    assert.ok(mixing.includes(`href="booking.html?service=${offer}#bookingRequestForm"`), `mixing order CTA ${offer}`);
+  }
+  const studiosRoutes = [...studios.matchAll(/href="(studio-rental\.html|mixing\.html#order|recording\.html#packages)"/g)].map((m) => m[1]);
+  for (const href of ["studio-rental.html", "mixing.html#order", "recording.html#packages"]) assert.ok(studiosRoutes.includes(href), `studios links ${href}`);
+  assert.ok(read("recording.html").includes('href="mixing.html#order"'), "recording → Mix & Master");
   assert.equal(read("index.html").includes("recording.html#packages"), true, "header CTA → recording packages");
   const booking = read("booking.html");
-  for (const v of ["recording", "content", "mixing", "mastering"]) assert.ok(booking.includes(`<option value="${v}">`), `booking form offers ${v}`);
+  for (const v of ["recording", "content", "mixmaster", "mixing", "mastering"]) assert.ok(booking.includes(`<option value="${v}">`), `booking form offers ${v}`);
 });
 
 test("generated pages match their sources (npm run site:check) and image slots are documented", () => {
@@ -170,4 +182,30 @@ test("generated pages match their sources (npm run site:check) and image slots a
     assert.ok(["placeholder", "interim", "final"].includes(img.status), `${id}: status ${img.status}`);
   }
   for (const p of PAGES) assert.doesNotMatch(read(p), /JOIN NOW|Producer Contest/i, `${p}: contest block removed`);
+});
+
+test("the MRKLL motto appears exactly as approved, and the old line is gone", () => {
+  const MOTTO = "Where the frequencies becomes reality";
+  for (const p of PAGES) {
+    const s = read(p);
+    assert.ok(s.includes(MOTTO), `${p}: motto`);
+    assert.doesNotMatch(s, /Where Sound Becomes Frequencies|Where the frequencies become reality/i, `${p}: no other wording`);
+  }
+  assert.ok(read("index.html").includes(`"slogan": "${MOTTO}"`) || read("index.html").includes(`"slogan":"${MOTTO}"`), "structured data slogan");
+});
+
+test("studio rental: a request form, separate from recording sessions, with no public ID upload and no unapproved prices", () => {
+  const s = read("studio-rental.html");
+  assert.match(s, /<form class="summary-card rental-form" id="rentalForm" action="\/api\/contact"/);
+  assert.doesNotMatch(s, /type="file"/, "no document upload");
+  assert.doesNotMatch(s, /checkout\.html/, "rental never starts the session checkout");
+  assert.doesNotMatch(s, /€\s?\d/, "no rental price published before approval");
+  assert.ok(s.includes('<script src="js/rental.js" defer></script>') || /<script src="js\/rental\.js"/.test(s), "rental script");
+  const config = read("js/site-config.js");
+  assert.match(config, /rentalRates: null/, "rental rates stay unpublished until approved");
+  const rental = read("js/rental.js");
+  assert.match(rental, /service: "rental"/);
+  assert.match(rental, /\/api\/availability\?package=/, "availability is read-only");
+  assert.doesNotMatch(rental, /method: "POST"[\s\S]*\/api\/checkout|\/api\/checkout/, "no checkout call");
+  assert.ok(read("sitemap.xml").includes("https://mrkll.com/studio-rental.html"));
 });

@@ -281,6 +281,21 @@
       "status": "interim",
       "interim": { "desktop": "images/opt/og-mrkll" },
       "note": "Used in meta tags only (no placeholder possible). Existing og-mrkll.jpg stays until replaced."
+    },
+    "IMG-22": {
+      "page": "Studio rental",
+      "section": "Hero",
+      "subject": "The MRKLL room empty and ready for a self-operated session: desk, monitors and recording area, no people.",
+      "direction": "Natural room light, clean and tidy, wide enough to show the whole working space. No staged props.",
+      "ratio": { "desktop": "16:9", "mobile": "4:5" },
+      "size": { "desktop": "2560 × 1440", "mobile": "1080 × 1350" },
+      "crop": { "desktop": "Left 45% kept calm for the headline.", "mobile": "Centre on the desk; headline sits on the lower third." },
+      "file": "IMG-22-rental-hero",
+      "alt": "The MRKLL Studios room, ready for a rental session",
+      "status": "interim",
+      "interim": { "desktop": "images/opt/studios-desktop", "mobile": "images/opt/studios-desktop" },
+      "position": { "desktop": "70% 50%", "mobile": "45% 50%" },
+      "note": "Interim: same room photo as the Studios hero until a dedicated photo of the real room, ready for rental, is supplied."
     }
   }
 }

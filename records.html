@@ -9,6 +9,8 @@
 <meta name="description" content="MRKLL Records: artist development, release strategy, distribution and creative direction for independent artists.">
 <link rel="canonical" href="https://mrkll.com/records.html">
 <meta name="theme-color" content="#050505">
+<meta name="color-scheme" content="dark">
+<style>html{background:#050505;color-scheme:dark}</style>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MRKLL">
 <meta property="og:title" content="MRKLL Records — Label &amp; Artist Development">
@@ -34,13 +36,13 @@
     <a href="index.html" class="logo" aria-label="MRKLL home">MRKLL</a>
     <nav class="nav-links" aria-label="Main">
       <a href="index.html" class="nav-link">HOME</a>
-      <a href="records.html" class="nav-link">RECORDS</a>
+      <a href="records.html" class="nav-link active" aria-current="page">RECORDS</a>
       <div class="nav-dropdown" data-nav-dropdown>
         <a href="studios.html" class="nav-link">STUDIOS</a>
-        <button type="button" class="nav-dropdown-toggle" aria-expanded="false" aria-controls="studiosMenu" aria-label="Studios services"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+        <button type="button" class="nav-dropdown-toggle" aria-expanded="false" aria-controls="studiosMenu" aria-label="Show Studios services"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
         <div class="nav-dropdown-menu" id="studiosMenu">
-          <a href="mixing.html">MIXING</a>
           <a href="recording.html">RECORDING</a>
+          <a href="mixing.html">MIXING</a>
           <a href="mastering.html">MASTERING</a>
         </div>
       </div>
@@ -55,7 +57,7 @@
 
 <main id="main">
 <section class="hero">
-  <div class="hero-media"><figure class="media ratio-16x9 m-ratio-4x5" data-img="IMG-15" style="--pos:50% 30%;--pos-m:50% 30%"><picture><source type="image/webp" srcset="images/opt/records-desktop.webp"><img src="images/opt/records-desktop.jpg" alt="Portrait of an MRKLL Records artist" width="1333" height="2000" fetchpriority="high" decoding="async"></picture></figure></div>
+  <div class="hero-media"><figure class="media ratio-16x9 m-ratio-4x5" data-img="IMG-15" style="--pos:50% 30%;--pos-m:50% 30%"><picture><source type="image/webp" srcset="images/opt/records-desktop.webp"><img src="images/opt/records-desktop.jpg" alt="Portrait of an MRKLL Records artist" width="1333" height="2000" fetchpriority="high" decoding="sync"></picture></figure></div>
   <div class="container hero-content">
     <p class="eyebrow">MRKLL Records</p>
     <h1>Artist. Develop.<br><span class="accent">Release.</span></h1>
@@ -72,7 +74,7 @@
     <div class="section-head section-head--split">
       <div class="stack-s">
         <p class="eyebrow">What we do</p>
-        <h2 id="services-title">We build artists.</h2>
+        <h2 id="services-title">We build <span class="accent">artists.</span></h2>
       </div>
       <p class="lead">Development is a process, not a single release. We work alongside you at every step.</p>
     </div>
@@ -100,7 +102,7 @@
 <section class="cta-band">
   <div class="container" data-reveal>
     <p class="eyebrow">Work with us</p>
-    <h2>Ready to release?</h2>
+    <h2>Ready to <span class="accent">release?</span></h2>
     <p class="lead">Tell us about your music and where you want to take it.</p>
     <div class="actions">
       <a href="booking.html?service=other#bookingRequestForm" class="btn btn--primary">Submit your project</a>
@@ -114,7 +116,7 @@
   <div class="container footer-inner">
     <div class="footer-brand">
       <a href="index.html" class="footer-logo">MRKLL</a>
-      <p class="footer-line">Where Sound Becomes Frequencies</p>
+      <p class="footer-line">Where the frequencies becomes reality</p>
     </div>
     <nav class="footer-nav" aria-label="Footer">
       <div class="footer-col">
@@ -123,6 +125,7 @@
         <a href="recording.html">Recording</a>
         <a href="mixing.html">Mixing</a>
         <a href="mastering.html">Mastering</a>
+        <a href="studio-rental.html">Studio rental</a>
       </div>
       <div class="footer-col">
         <p class="footer-title">MRKLL</p>
@@ -153,15 +156,15 @@
   </div>
   <div class="mobile-menu-links">
     <a href="index.html">HOME</a>
-    <a href="records.html">RECORDS</a>
+    <a href="records.html" class="active" aria-current="page">RECORDS</a>
     <div class="mobile-submenu">
       <div class="mobile-submenu-head">
         <a href="studios.html">STUDIOS</a>
-        <button type="button" class="mobile-submenu-toggle" aria-expanded="false" aria-controls="mobileStudiosMenu" aria-label="Show Studios services"><span aria-hidden="true"></span></button>
+        <button type="button" class="mobile-submenu-toggle" aria-expanded="false" aria-controls="mobileStudiosMenu" aria-label="Show Studios services"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
       </div>
       <div class="mobile-submenu-list" id="mobileStudiosMenu" hidden>
-        <a href="mixing.html">MIXING</a>
         <a href="recording.html">RECORDING</a>
+        <a href="mixing.html">MIXING</a>
         <a href="mastering.html">MASTERING</a>
       </div>
     </div>
