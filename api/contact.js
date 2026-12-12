@@ -31,8 +31,9 @@ const SERVICES = {
   content: "Content Creation",
   mixing: "Mixing",
   mastering: "Mastering",
-  mixmaster: "Mix & Master",
+  mixmaster: "Mixing + Mastering",
   rental: "Studio Rental", // studio-rental.html: self-operated, no engineer
+  records: "Records — Artist Submission", // records.html: project submission
   other: "Other",
 };
 const PROJECT_TYPES = ["Single", "EP", "Album", "Podcast", "Video Content", "Other"];

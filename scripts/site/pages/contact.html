@@ -1,65 +1,97 @@
 <!--{
   "title": "Contact | MRKLL",
-  "description": "Contact MRKLL in Barcelona about recording, mixing, mastering, records, live performance and clothing."
+  "description": "Contact MRKLL in Barcelona about recording sessions, studio rental, mixing and mastering, MRKLL Records, live performance, clothing and press.",
+  "scripts": ["js/request-form.js"]
 }-->
-<section class="hero hero--compact">
+<section class="hero hero--compact hero--contact">
   <div class="container hero-content">
     <p class="eyebrow">Contact</p>
     <h1>Let's <span class="accent">talk.</span></h1>
-    <p class="lead">Questions, collaborations or a project in mind — reach us directly or choose the route that fits.</p>
+    <p class="lead">Sessions, projects, collaborations or press — write to us and the right person at MRKLL will reply.</p>
   </div>
 </section>
 
-<section class="section section--tight" aria-labelledby="channels-title">
-  <div class="container">
-    <h2 id="channels-title" class="visually-hidden">Contact details</h2>
-    <div class="channels" data-reveal-group>
-      <div class="channel">
-        <span class="channel-label">Email</span>
-        <a class="channel-value" href="mailto:{{email}}">{{email}}</a>
-        <span class="channel-note">Sessions, projects, collaborations and press.</span>
-      </div>
-      <a class="channel" href="https://wa.me/" data-whatsapp hidden target="_blank">
-        <span class="channel-label">WhatsApp</span>
-        <span class="channel-value">Chat with us</span>
-        <span class="channel-note">Quick questions about sessions and projects.</span>
-      </a>
-      <div class="channel">
-        <span class="channel-label">Instagram</span>
-        <span class="channel-value">@mrkllofficial</span>
-        <span class="channel-note">News, releases and behind the scenes.</span>
-      </div>
-      <div class="channel">
-        <span class="channel-label">Location</span>
-        <span class="channel-value">Barcelona, Spain</span>
-        <span class="channel-note">All session times are Barcelona time.</span>
-      </div>
-    </div>
-  </div>
-</section>
+<section class="section section--tight section--line" aria-labelledby="contact-title">
+  <div class="container contact-layout">
+    <div class="contact-info">
+      <h2 id="contact-title" class="title-s">How can we help?</h2>
+      <ul class="contact-topics">
+        <li>
+          <h3>Studios</h3>
+          <p>Recording sessions, studio rental, mixing and mastering.</p>
+          <p class="contact-links"><a class="text-link" href="recording.html#packages">Book a session</a> <a class="text-link" href="studio-rental.html">Rent the studio</a> <a class="text-link" href="mixing.html#order">Order a mix</a></p>
+        </li>
+        <li>
+          <h3>Records</h3>
+          <p>Artists who want to develop and release their music with MRKLL.</p>
+          <p class="contact-links"><a class="text-link" href="records.html#submit">Submit your project</a></p>
+        </li>
+        <li>
+          <h3>Live</h3>
+          <p>Performances, events and live collaborations.</p>
+        </li>
+        <li>
+          <h3>Clothing and partnerships</h3>
+          <p>Drop 01, brand collaborations and partnerships.</p>
+        </li>
+        <li>
+          <h3>Press</h3>
+          <p>Interviews, features and media requests.</p>
+        </li>
+      </ul>
 
-<section class="section section--line" aria-labelledby="routes-title">
-  <div class="container">
-    <div class="section-head section-head--split">
-      <div class="stack-s">
-        <p class="eyebrow">Working with MRKLL Studios</p>
-        <h2 id="routes-title">The fastest way <span class="accent">to start.</span></h2>
+      <dl class="contact-channels">
+        <div><dt>Email</dt><dd><a href="mailto:{{email}}">{{email}}</a></dd></div>
+        <div data-whatsapp-row hidden><dt>WhatsApp</dt><dd><a href="https://wa.me/" data-whatsapp hidden target="_blank">Chat with us</a></dd></div>
+        <div><dt>Instagram</dt><dd>@mrkllofficial</dd></div>
+        <div><dt>Location</dt><dd>Barcelona, Spain</dd></div>
+      </dl>
+    </div>
+
+    <form class="panel request-form contact-form" id="contactForm" action="/api/contact" method="post" data-request-form novalidate>
+      <h2 class="title-s">Send a message</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="cf-name">Name</label>
+          <input type="text" id="cf-name" name="name" autocomplete="name" required minlength="2" maxlength="100">
+        </div>
+        <div class="field">
+          <label for="cf-email">Email</label>
+          <input type="email" id="cf-email" name="email" autocomplete="email" required maxlength="254">
+        </div>
+        <div class="field">
+          <label for="cf-phone">Phone <span class="optional">(optional)</span></label>
+          <input type="tel" id="cf-phone" name="phone" autocomplete="tel" pattern="[+()0-9 .\-]{6,30}" maxlength="30">
+        </div>
+        <div class="field">
+          <label for="cf-topic">Topic</label>
+          <select id="cf-topic" name="topic" required>
+            <option value="">Choose a topic</option>
+            <option value="recording" data-service="recording">Recording session</option>
+            <option value="rental" data-service="rental">Studio rental</option>
+            <option value="mixing" data-service="mixing">Mixing</option>
+            <option value="mastering" data-service="mastering">Mastering</option>
+            <option value="records" data-service="records">MRKLL Records</option>
+            <option value="live" data-service="other">Live performance</option>
+            <option value="clothing" data-service="other">Clothing and partnerships</option>
+            <option value="press" data-service="other">Press</option>
+            <option value="other" data-service="other">Something else</option>
+          </select>
+        </div>
+        <div class="field span-2">
+          <label for="cf-message">Message</label>
+          <textarea id="cf-message" name="message" required minlength="10" maxlength="2500" placeholder="How can we help?"></textarea>
+        </div>
+        <div class="form-trap" aria-hidden="true">
+          <label for="cf-website">Website</label>
+          <input type="text" id="cf-website" name="website" tabindex="-1" autocomplete="off">
+        </div>
       </div>
-      <p class="lead">Recording sessions are booked and paid online. For everything else, send a request.</p>
-    </div>
-    <div class="routes" data-reveal-group>
-      <a class="route" href="recording.html#packages">
-        <p class="eyebrow">Book online</p>
-        <h3>Book a recording session</h3>
-        <p>Choose a package, pick an available date and time, and pay securely online.</p>
-        <span class="text-link">See packages</span>
-      </a>
-      <a class="route" href="booking.html">
-        <p class="eyebrow">On request</p>
-        <h3>Request a project</h3>
-        <p>Mixing, mastering, content, records or live — tell us what you're working on.</p>
-        <span class="text-link">Send a request</span>
-      </a>
-    </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn--primary">Send message</button>
+        <p class="form-status" role="status" aria-live="polite" data-form-status></p>
+      </div>
+      <p class="summary-trust">We use your details only to reply to your message.</p>
+    </form>
   </div>
 </section>

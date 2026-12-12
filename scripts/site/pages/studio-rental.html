@@ -1,7 +1,7 @@
 <!--{
   "title": "Studio Rental | MRKLL Studios Barcelona",
   "ogTitle": "Studio Rental | MRKLL Studios Barcelona",
-  "description": "Rent MRKLL Studios in Barcelona without an engineer. Check availability, choose date, start time and duration, and send your rental request.",
+  "description": "Rent MRKLL Studios in Barcelona without an engineer: 2 hours {{price rental-2}}, 4 hours {{price rental-4}}, 6 hours {{price rental-6}}, full day {{price rental-day}}. Check availability and send your request.",
   "scripts": ["js/rental.js"]
 }-->
 <section class="hero">
@@ -10,6 +10,7 @@
     <p class="eyebrow">Studios · Studio rental</p>
     <h1>The room<br><span class="accent">is yours.</span></h1>
     <p class="lead">Rent MRKLL Studios without an engineer — for artists, producers and engineers who run their own sessions.</p>
+    <p class="hero-price"><span>From</span> <strong>{{price rental-2}}</strong> <span>· 2 hours</span></p>
     <div class="actions">
       <a href="#availability" class="btn btn--primary">Check availability</a>
       <a href="recording.html#packages" class="btn btn--secondary">Need an engineer?</a>
@@ -34,6 +35,24 @@
   </div>
 </section>
 
+<section class="section section--line" id="rates" aria-labelledby="rates-title">
+  <div class="container">
+    <div class="section-head section-head--split">
+      <div class="stack-s">
+        <p class="eyebrow">Rates</p>
+        <h2 id="rates-title">Clear prices, <span class="accent">no surprises.</span></h2>
+      </div>
+      <p class="lead">One fixed price per rental, for the room without an engineer. Open Monday to Saturday, 10:00 – 23:00.</p>
+    </div>
+    <ul class="rates" data-reveal-group>
+      <li class="rate"><span class="rate-time">2 hours</span><span class="rate-price">{{price rental-2}}</span></li>
+      <li class="rate"><span class="rate-time">4 hours</span><span class="rate-price">{{price rental-4}}</span></li>
+      <li class="rate"><span class="rate-time">6 hours</span><span class="rate-price">{{price rental-6}}</span></li>
+      <li class="rate"><span class="rate-time">Full day</span><span class="rate-price">{{price rental-day}}</span><span class="rate-note">10:00 – 23:00</span></li>
+    </ul>
+  </div>
+</section>
+
 <section class="section section--line" id="availability" aria-labelledby="availability-title">
   <div class="container">
     <div class="section-head section-head--split">
@@ -41,7 +60,7 @@
         <p class="eyebrow">Availability</p>
         <h2 id="availability-title">Choose your <span class="accent">time.</span></h2>
       </div>
-      <p class="lead">Pick a duration, a date and a start time, then send your request. Nothing is charged now: we confirm availability, price and terms with you first.</p>
+      <p class="lead">Pick a duration, a date and a start time, then send your request. Nothing is charged now and nothing is reserved until we confirm it with you.</p>
     </div>
 
     <div class="checkout-grid rental-grid">
@@ -72,9 +91,14 @@
 
         <div class="calendar-legend" aria-hidden="true">
           <span><i class="legend-swatch available"></i>Available</span>
-          <span><i class="legend-swatch booked"></i>Fully booked</span>
-          <span><i class="legend-swatch closed"></i>Closed / not bookable</span>
+          <span><i class="legend-swatch requested"></i>Requested by you</span>
+          <span><i class="legend-swatch booked"></i>Unavailable</span>
+          <span><i class="legend-swatch closed"></i>Closed</span>
         </div>
+        <ol class="request-states">
+          <li><strong>Requested</strong> Your request has reached us. The time is not reserved yet.</li>
+          <li><strong>Confirmed</strong> We confirm availability and terms by e-mail. Only then is the time yours.</li>
+        </ol>
 
         <div class="fallback-fields" id="rtFallback" hidden>
           <div class="field">
@@ -83,27 +107,32 @@
           </div>
           <div class="field">
             <label for="rt-time">Preferred start time</label>
-            <input type="time" id="rt-time" min="10:00" max="21:00" step="1800">
+            <input type="time" id="rt-time" min="10:00" max="21:00" step="900">
           </div>
         </div>
 
         <div class="time-slots" id="rtTimes">
           <h4>2 · Start time</h4>
           <div id="rtTimeSlots" class="slots"></div>
-          <p class="slots-note" id="rtSlotsNote">All times are Barcelona time (CET/CEST). Crossed-out times are already booked.</p>
+          <button type="button" class="text-link other-time-toggle" id="rtOtherTime" aria-expanded="false" aria-controls="rtOther" hidden>Ask for another start time</button>
+          <div class="field other-time" id="rtOther" hidden>
+            <label for="rt-other-time">Preferred start time <span class="optional">(we confirm it with you)</span></label>
+            <input type="time" id="rt-other-time" min="10:00" max="21:00" step="900">
+          </div>
+          <p class="slots-note" id="rtSlotsNote">All times are Barcelona time (CET/CEST). Crossed-out times are not available. The studio closes at 23:00.</p>
         </div>
       </section>
 
       <aside class="summary-panel panel" aria-labelledby="rental-summary-title">
-        <form class="summary-card rental-form" id="rentalForm" action="/api/contact" method="post" novalidate>
+        <form class="summary-card rental-form" id="rentalForm" action="/api/contact" method="post" data-rates="{{rental-rates}}" novalidate>
           <span class="section-tag" id="rental-summary-title">3 · Your request</span>
           <h3 class="summary-title">Studio rental</h3>
           <div class="summary-row"><span>Engineer</span><strong>Not included</strong></div>
           <div class="summary-row"><span>Duration</span><strong id="rtSumDuration">4 hours</strong></div>
           <div class="summary-row"><span>Date</span><strong id="rtSumDate">Not selected</strong></div>
           <div class="summary-row"><span>Time</span><strong id="rtSumTime">Not selected</strong></div>
-          <div class="summary-row total"><span>Price</span><strong id="rtSumPrice" class="is-pending">On confirmation</strong></div>
-          <p class="summary-note" id="rtPriceNote">Price confirmed with you before you book.</p>
+          <div class="summary-row total"><span>Price</span><strong id="rtSumPrice">{{price rental-4}}</strong></div>
+          <p class="summary-note" id="rtPriceNote">Fixed price for 4 hours. Nothing is charged until we confirm.</p>
 
           <div class="form-grid form-grid--compact">
             <div class="field">
@@ -149,7 +178,7 @@
             </div>
             <label class="check" for="rt-ack">
               <input type="checkbox" id="rt-ack" name="ack" required>
-              <span>I understand that this is a request: MRKLL confirms availability, price and rental terms before the booking is final.</span>
+              <span>I understand that this is a request, not a booking: MRKLL confirms availability and the rental terms before the time is reserved.</span>
             </label>
           </div>
 
@@ -169,11 +198,11 @@
         <p class="eyebrow">How it works</p>
         <h2 id="steps-title">Clear from the first <span class="accent">message.</span></h2>
       </div>
-      <p class="lead">A rental is confirmed personally, so you know the price, the terms and who you are dealing with before your session.</p>
+      <p class="lead">A rental is confirmed personally, so you know the terms and who you are dealing with before your session.</p>
     </div>
     <ol class="steps steps--4" data-reveal-group>
       <li class="step"><h3>Send your request</h3><p>Choose duration, date and start time and tell us about your session.</p></li>
-      <li class="step"><h3>We confirm</h3><p>We reply personally to confirm availability, price and the rental terms.</p></li>
+      <li class="step"><h3>We confirm</h3><p>We reply personally by e-mail to confirm availability and the rental terms. From then on the time is reserved for you.</p></li>
       <li class="step"><h3>Verify and sign</h3><p>We verify your identity privately and share the rental agreement for you to accept.</p></li>
       <li class="step"><h3>Your session</h3><p>Arrive, get set up and work at your own pace in the room.</p></li>
     </ol>
@@ -189,7 +218,7 @@
     </div>
     <ul class="checklist checklist--large" data-reveal>
       <li>Written rental agreement before every booking</li>
-      <li>Price confirmed before you commit</li>
+      <li>Fixed, published prices for every duration</li>
       <li>Identity verified privately, never through this website</li>
       <li>Only the details needed to reply to your request</li>
     </ul>
@@ -209,11 +238,15 @@
       </details>
       <details>
         <summary>When is my rental confirmed?</summary>
-        <div class="answer"><p>After we reply to your request and you accept the rental agreement. Until then, the time you chose is not reserved.</p></div>
+        <div class="answer"><p>After we reply to your request and you accept the rental agreement. Until then, the time you chose is not reserved: the calendar shows it as “Requested by you” on this device only.</p></div>
       </details>
       <details>
         <summary>Why do you verify identity?</summary>
         <div class="answer"><p>You'll be working in the room on your own. We verify identity privately, after confirming your request, and never ask you to upload documents through this website.</p></div>
+      </details>
+      <details>
+        <summary>What does a rental cost?</summary>
+        <div class="answer"><p>2 hours {{price rental-2}}, 4 hours {{price rental-4}}, 6 hours {{price rental-6}} and a full day (10:00 – 23:00) {{price rental-day}}. The price is shown before you send your request.</p></div>
       </details>
       <details>
         <summary>Which time zone are the times in?</summary>
@@ -227,7 +260,7 @@
   <div class="container" data-reveal>
     <p class="eyebrow">Studio rental</p>
     <h2>Make the room <span class="accent">yours.</span></h2>
-    <p class="lead">Check availability and send your request in a few minutes.</p>
+    <p class="lead">From {{price rental-2}} for 2 hours. Check availability and send your request in a few minutes.</p>
     <div class="actions">
       <a href="#availability" class="btn btn--primary">Check availability</a>
       <a href="mailto:{{email}}" class="btn btn--secondary">Email us</a>

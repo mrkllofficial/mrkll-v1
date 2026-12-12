@@ -144,7 +144,7 @@ test("contact: a valid request is e-mailed to the studio only, reply-to the send
 
 test("contact: studio rental and Mix & Master requests are accepted as their own services", async () => {
   const { handler, sent } = contactSetup();
-  for (const [service, label] of [["rental", "Studio Rental"], ["mixmaster", "Mix & Master"]]) {
+  for (const [service, label] of [["rental", "Studio Rental"], ["mixmaster", "Mixing + Mastering"], ["records", "Records — Artist Submission"]]) {
     const r = await postJson(handler, valid({ service, projectType: "", page: "/studio-rental.html" }));
     assert.equal(r.status, 200, service);
     const msg = sent[sent.length - 1];

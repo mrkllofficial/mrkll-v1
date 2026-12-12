@@ -7,10 +7,14 @@
       6-hour recording package is free for a rental of the same length.
       Duration → package used for the lookup: 2 h starter, 4 h pro, 6 h and
       full day legend;
-   2. shows the price only once MRKLL has approved rental rates
-      (window.MRKLL_CONFIG.rentalRates in js/site-config.js);
+   2. shows the approved fixed price of each duration (data-rates on the
+      form, written by the site generator from one price list);
    3. sends the request to POST /api/contact (service "rental"), e-mailed to
-      the studio. MRKLL confirms availability, price and terms personally.
+      the studio. MRKLL confirms availability and terms personally.
+   Calendar states: Available (free when the page loaded), Unavailable
+   (not free), Requested (a request sent from this device, remembered in
+   this browser only, until MRKLL confirms it by e-mail). Nothing here
+   reserves a time: a request becomes a booking only once it is confirmed.
    If availability cannot be loaded, a plain date and time field is shown
    instead, so a request can always be sent. */
 (function () {
@@ -44,6 +48,9 @@
     sumPrice: document.getElementById("rtSumPrice"),
     priceNote: document.getElementById("rtPriceNote"),
     formStatus: document.getElementById("rtFormStatus"),
+    otherToggle: document.getElementById("rtOtherTime"),
+    other: document.getElementById("rtOther"),
+    otherTime: document.getElementById("rt-other-time"),
     button: form.querySelector('button[type="submit"]'),
   };
 
@@ -55,6 +62,7 @@
     days: {},
     date: null,
     slot: null, // { start, end }
+    other: "", // a start time typed by the customer, outside the free times shown
     live: true, // false: availability could not be loaded (fallback fields)
     loading: false,
     request: 0,
@@ -65,9 +73,44 @@
   /* ---------- helpers ---------- */
 
   function rates() {
-    var config = window.MRKLL_CONFIG || {};
-    var r = config.rentalRates;
-    return r && typeof r === "object" ? r : null;
+    try {
+      var r = JSON.parse(form.getAttribute("data-rates") || "null");
+      return r && typeof r === "object" ? r : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  var OPEN = "10:00";
+  var CLOSE = "23:00";
+
+  // Latest start for the chosen duration (the studio closes at 23:00).
+  function latestStart() {
+    return state.duration === "day" ? OPEN : addHours(CLOSE, -Number(state.duration));
+  }
+
+  /* Requests sent from this device (this browser only, never shared). */
+  var REQ_KEY = "mrkll.rentalRequests";
+
+  function sentRequests() {
+    try {
+      var list = JSON.parse(window.localStorage.getItem(REQ_KEY) || "[]");
+      var today = new Date().toISOString().slice(0, 10);
+      return Array.isArray(list) ? list.filter(function (r) { return r && typeof r.date === "string" && r.date >= today; }) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function rememberRequest(entry) {
+    try {
+      var list = sentRequests().concat([entry]).slice(-12);
+      window.localStorage.setItem(REQ_KEY, JSON.stringify(list));
+    } catch (e) { /* private mode: nothing remembered */ }
+  }
+
+  function requestedOn(date) {
+    return sentRequests().filter(function (r) { return r.date === date; });
   }
 
   function parseDate(iso) {
@@ -81,7 +124,7 @@
 
   function addHours(time, hours) {
     var p = time.split(":");
-    var total = (+p[0] * 60 + +p[1] + hours * 60) % (24 * 60);
+    var total = ((+p[0] * 60 + +p[1] + hours * 60) % (24 * 60) + 24 * 60) % (24 * 60);
     return String(Math.floor(total / 60)).padStart(2, "0") + ":" + String(total % 60).padStart(2, "0");
   }
 
@@ -98,8 +141,12 @@
     el.sumDate.textContent = date ? longDate(date) : "Not selected";
     if (state.duration === "day") {
       el.sumTime.textContent = "Full day";
+    } else if (state.live && state.slot) {
+      el.sumTime.textContent = state.slot.start + " – " + state.slot.end;
+    } else if (state.live && state.other) {
+      el.sumTime.textContent = state.other + " – " + addHours(state.other, +state.duration) + " (to confirm)";
     } else if (state.live) {
-      el.sumTime.textContent = state.slot ? state.slot.start + " – " + state.slot.end : "Not selected";
+      el.sumTime.textContent = "Not selected";
     } else {
       var t = (el.fallbackTime.value || "").slice(0, 5);
       el.sumTime.textContent = t ? t + " – " + addHours(t, +state.duration) : "Not selected";
@@ -109,7 +156,7 @@
     if (amount > 0) {
       el.sumPrice.textContent = "€" + amount.toLocaleString("en-GB");
       el.sumPrice.classList.remove("is-pending");
-      el.priceNote.textContent = r.note || "Confirmed with your booking.";
+      el.priceNote.textContent = "Fixed price for " + LABEL_FOR[state.duration].toLowerCase() + ". Nothing is charged until we confirm.";
     } else {
       el.sumPrice.textContent = "On confirmation";
       el.sumPrice.classList.add("is-pending");
@@ -150,6 +197,8 @@
       button.textContent = String(d);
       button.dataset.date = iso;
       var label = d + " " + MONTHS[+p[1] - 1];
+      var mine = requestedOn(iso).length > 0;
+      if (mine) { button.classList.add("requested-day"); label += ", your request sent"; }
       if (status === "available") {
         button.setAttribute("aria-label", label + ", available");
         if (iso === state.date) { button.classList.add("active"); button.setAttribute("aria-pressed", "true"); }
@@ -157,7 +206,7 @@
       } else {
         button.disabled = true;
         button.classList.add(status === "unavailable" ? "booked-day" : status === "past" ? "past-day" : status === "closed" ? "closed-day" : "future-day");
-        button.setAttribute("aria-label", label + (status === "unavailable" ? ", fully booked" : ", not bookable"));
+        button.setAttribute("aria-label", label + (status === "unavailable" ? ", unavailable" : ", not bookable"));
       }
       daysEl.appendChild(button);
     }
@@ -168,15 +217,21 @@
     var dayMode = state.duration === "day";
     el.times.hidden = !state.live;
     if (!state.live) return;
+    if (el.otherToggle) el.otherToggle.hidden = dayMode || !state.date;
+    if (el.other) el.other.hidden = dayMode || !state.date || !el.other.classList.contains("is-open");
+    if (el.otherTime) { el.otherTime.min = OPEN; el.otherTime.max = latestStart(); }
+    if (el.fallbackTime) { el.fallbackTime.min = OPEN; el.fallbackTime.max = latestStart(); }
     if (dayMode) {
-      el.slotsNote.textContent = "A full day starts at opening time. Full-day availability is confirmed by MRKLL.";
+      el.slotsNote.textContent = "A full day runs from " + OPEN + " to " + CLOSE + ". Full-day availability is confirmed by MRKLL.";
       var note = document.createElement("p");
       note.className = "slots-empty";
-      note.textContent = state.date ? "Full day on " + longDate(state.date) + "." : "Choose a date to request a full day.";
+      var dayMine = state.date && requestedOn(state.date).some(function (r) { return r.duration === "day"; });
+      note.textContent = !state.date ? "Choose a date to request a full day." :
+        "Full day on " + longDate(state.date) + "." + (dayMine ? " Requested — waiting for our confirmation." : "");
       el.slots.appendChild(note);
       return;
     }
-    el.slotsNote.textContent = "All times are Barcelona time (CET/CEST). Crossed-out times are already booked.";
+    el.slotsNote.textContent = "All times are Barcelona time (CET/CEST). Crossed-out times are not available. The studio closes at " + CLOSE + ".";
     var day = state.date && state.days[state.date];
     if (!day) {
       var hint = document.createElement("p");
@@ -185,21 +240,30 @@
       el.slots.appendChild(hint);
       return;
     }
+    var mine = requestedOn(state.date);
     day.slots.forEach(function (slot) {
       var b = document.createElement("button");
       b.type = "button";
       b.className = "slot";
       b.textContent = slot.start + " – " + slot.end;
+      var requested = slot.available && mine.some(function (r) { return r.start === slot.start && r.duration === state.duration; });
       if (!slot.available) {
         b.disabled = true;
         b.classList.add("unavailable");
-        b.setAttribute("aria-label", slot.start + " to " + slot.end + ", booked");
+        b.setAttribute("aria-label", slot.start + " to " + slot.end + ", unavailable");
+      } else if (requested) {
+        b.disabled = true;
+        b.classList.add("requested");
+        b.textContent += " · Requested";
+        b.setAttribute("aria-label", slot.start + " to " + slot.end + ", requested by you, waiting for confirmation");
       } else {
         var on = state.slot && state.slot.start === slot.start;
         b.classList.toggle("active", !!on);
         b.setAttribute("aria-pressed", String(!!on));
         b.addEventListener("click", function () {
           state.slot = { start: slot.start, end: slot.end };
+          state.other = "";
+          if (el.otherTime) el.otherTime.value = "";
           renderSlots();
           updateSummary();
         });
@@ -266,6 +330,8 @@
         b.setAttribute("aria-pressed", String(on));
       });
       state.slot = null;
+      state.other = "";
+      if (el.otherTime) el.otherTime.value = "";
       updateSummary();
       if (state.live) load(state.month);
       else renderSlots();
@@ -277,6 +343,8 @@
     if (!button || button.disabled) return;
     state.date = button.dataset.date;
     state.slot = null;
+    state.other = "";
+    if (el.otherTime) el.otherTime.value = "";
     renderDays();
     renderSlots();
     updateSummary();
@@ -294,6 +362,22 @@
   }
 
   [el.fallbackDate, el.fallbackTime].forEach(function (input) { input.addEventListener("input", updateSummary); });
+
+  if (el.otherToggle && el.other && el.otherTime) {
+    el.otherToggle.addEventListener("click", function () {
+      var open = !el.other.classList.contains("is-open");
+      el.other.classList.toggle("is-open", open);
+      el.otherToggle.setAttribute("aria-expanded", String(open));
+      renderSlots();
+      if (open) el.otherTime.focus();
+    });
+    el.otherTime.addEventListener("input", function () {
+      state.other = (el.otherTime.value || "").slice(0, 5);
+      if (state.other) state.slot = null;
+      renderSlots();
+      updateSummary();
+    });
+  }
 
   /* ---------- request ---------- */
 
@@ -318,7 +402,8 @@
   function chosenDateTime() {
     if (state.live) {
       if (state.duration === "day") return { date: state.date, time: "", end: "" };
-      return { date: state.date, time: state.slot ? state.slot.start : "", end: state.slot ? state.slot.end : "" };
+      if (state.slot) return { date: state.date, time: state.slot.start, end: state.slot.end };
+      return { date: state.date, time: state.other, end: state.other ? addHours(state.other, +state.duration) : "", other: Boolean(state.other) };
     }
     var t = (el.fallbackTime.value || "").slice(0, 5);
     return { date: el.fallbackDate.value || null, time: t, end: t && state.duration !== "day" ? addHours(t, +state.duration) : "" };
@@ -334,10 +419,12 @@
     if (!form.elements.phone.checkValidity()) bad.push("phone");
     if (!form.elements.ack.checked) bad.push("ack");
     if (!when.date) bad.push("preferredDate");
-    if (state.duration !== "day" && !when.time) bad.push("preferredTime");
+    if (state.duration !== "day" && (!when.time || when.time < OPEN || when.time > latestStart())) bad.push("preferredTime");
     if (bad.length) {
       mark(bad);
-      var missing = bad.filter(function (f) { return f !== "ack"; }).map(function (f) { return LABELS[f] || f; });
+      var missing = bad.filter(function (f) { return f !== "ack"; }).map(function (f) {
+        return f === "preferredTime" ? "a start time between " + OPEN + " and " + latestStart() : LABELS[f] || f;
+      });
       formSay((missing.length ? "Please add " + missing.join(", ") + "." : "") +
         (bad.indexOf("ack") >= 0 ? (missing.length ? " " : "") + "Please tick the box to confirm this is a request." : ""), "error");
       var first = form.elements[bad[0]];
@@ -356,8 +443,10 @@
       "Time: " + (state.duration === "day" ? "Full day" : when.time + " – " + when.end) + " (Barcelona time)",
       "People: " + form.elements.people.value,
       "Use: " + form.elements.use.value,
-      "Price shown on the website: " + (amount > 0 ? "€" + amount : "none (rates not published)"),
-      "Availability: " + (state.live ? "shown as free on the website when the request was sent" : "not checked (calendar unavailable)"),
+      "Price shown on the website: " + (amount > 0 ? "€" + amount : "not shown"),
+      "Availability: " + (!state.live ? "not checked (calendar unavailable)" :
+        when.other ? "start time typed by the customer, not one of the free times shown: please check" :
+        "shown as free on the website when the request was sent"),
       "",
       "Message:",
       form.elements.message.value.trim(),
@@ -395,7 +484,10 @@
           form.elements.message.value = "";
           form.elements.ack.checked = false;
           startedAt = Date.now();
-          formSay("Thank you — your rental request has been sent. We'll reply by e-mail to confirm availability, price and terms.", "ok");
+          rememberRequest({ date: when.date, start: when.time || "", duration: state.duration });
+          renderDays();
+          renderSlots();
+          formSay("Thank you — your request has been sent. It is not a booking yet: we'll reply by e-mail to confirm availability and terms.", "ok");
           return;
         }
         var err = res.json && res.json.error;

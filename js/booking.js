@@ -14,6 +14,8 @@
   var calendar = document.getElementById("calendarDays");
   if (!core || !calendar) return;
 
+  // Sessions with the engineer start only from this time (site setting).
+  var assistedFrom = (window.MRKLL_CONFIG && window.MRKLL_CONFIG.assistedSessionsFrom) || "";
   var HOLD_KEY = "mrkll.bookingHold";
   var REQUEST_TIMEOUT_MS = 15000;
 
@@ -249,7 +251,8 @@
     if (state.problem) return state.problem.kind === "config" ? "config" : "error";
     if (state.loading) return "loading";
     if (!state.days.length) return "loading";
-    return core.hasAvailableDay(state.days) ? "ready" : "empty";
+    if (core.hasAvailableDay(state.days)) return "ready";
+    return assistedFrom && core.noStaffedTimes(state.days) ? "staffing" : "empty";
   }
 
   function renderStatus() {
@@ -259,6 +262,8 @@
       text = state.problem.message;
     } else if (name === "loading") {
       text = "Loading availability…";
+    } else if (name === "staffing") {
+      text = "Sessions with the engineer start from " + assistedFrom + ". This package has no online start time in the evening yet: send us a request and we'll schedule it with you.";
     } else if (name === "empty") {
       text = "No available dates in " + core.monthLabel(state.month) + "." +
         (state.month < state.maxMonth ? " Please try the next month." : "");
@@ -277,7 +282,11 @@
       el.statusDetail.hidden = !diagnostic;
     }
     if (el.retry) el.retry.hidden = !(state.problem && state.problem.retry);
-    if (el.contact) el.contact.hidden = !(state.problem && !state.problem.retry);
+    if (el.contact) {
+      el.contact.hidden = !((state.problem && !state.problem.retry) || name === "staffing");
+      el.contact.href = name === "staffing" ? "booking.html?service=recording#bookingRequestForm" : "contact.html";
+      el.contact.textContent = name === "staffing" ? "REQUEST A SESSION" : "CONTACT US";
+    }
   }
 
   function render() {
@@ -307,7 +316,7 @@
         state.month = r.json.month;
         state.minMonth = r.json.minMonth;
         state.maxMonth = r.json.maxMonth;
-        state.days = r.json.days;
+        state.days = core.applyStaffing(r.json.days, assistedFrom);
         // Keep the customer's choice only if it is still bookable.
         var day = keepSelection ? selectedDay() : null;
         if (!day || day.status !== "available") {

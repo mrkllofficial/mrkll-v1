@@ -73,7 +73,8 @@
 
   var DAY_VIEWS = {
     available: { classes: [], selectable: true, label: "available" },
-    unavailable: { classes: ["disabled", "booked-day"], selectable: false, label: "fully booked" },
+    unavailable: { classes: ["disabled", "booked-day"], selectable: false, label: "unavailable" },
+    no_sessions: { classes: ["disabled", "closed-day"], selectable: false, label: "no session times with the engineer" },
     closed: { classes: ["disabled", "closed-day"], selectable: false, label: "studio closed" },
     past: { classes: ["past-day"], selectable: false, label: "not available" },
     out_of_range: { classes: ["future-day"], selectable: false, label: "not yet bookable" },
@@ -172,6 +173,34 @@
     return parts.length ? "Diagnostic (not shown in production): " + parts.join(" ").replace(/\.\./g, ".") : "";
   }
 
+  // Assisted sessions start only when the engineer is in the studio
+  // ("from", e.g. "19:00", js/site-config.js). Earlier start times are not
+  // shown at all; a day keeps its real status for the times that remain:
+  //   some remaining time free  -> available
+  //   remaining times all taken -> unavailable
+  //   no remaining time at all  -> no_sessions (never shown as booked)
+  function applyStaffing(days, from) {
+    if (!from || !Array.isArray(days)) return days;
+    return days.map(function (day) {
+      if (day.status !== "available" && day.status !== "unavailable") return day;
+      var slots = (day.slots || []).filter(function (s) { return s.start >= from; });
+      var status = !slots.length ? "no_sessions" : slots.some(function (s) { return s.available; }) ? "available" : "unavailable";
+      var copy = {};
+      for (var k in day) copy[k] = day[k];
+      copy.slots = slots;
+      copy.status = status;
+      return copy;
+    });
+  }
+
+  // True when no day of the month has a single start time inside the
+  // engineer's hours: the package cannot be booked online at these hours.
+  function noStaffedTimes(days) {
+    return Array.isArray(days) && days.length > 0 && days.every(function (d) {
+      return d.status !== "available" && d.status !== "unavailable";
+    }) && days.some(function (d) { return d.status === "no_sessions"; });
+  }
+
   function hasAvailableDay(days) {
     return Array.isArray(days) && days.some(function (d) { return d.status === "available"; });
   }
@@ -192,6 +221,8 @@
     errorFor: errorFor,
     availabilityError: availabilityError,
     hasAvailableDay: hasAvailableDay,
+    applyStaffing: applyStaffing,
+    noStaffedTimes: noStaffedTimes,
     diagnosticText: diagnosticText,
   };
 });

@@ -35,7 +35,48 @@ const EMAIL = "contact@mrkll.com";
 // The official MRKLL motto: keep it exactly as written (approved wording).
 const BRAND_LINE = "Where the frequencies becomes reality";
 
+// Approved public prices in euros (one source for every page and button).
+// Recording packages are also stored in the booking database (seed): the
+// checkout always charges the database price; tests keep both in step.
+const PRICES = {
+  "rec-starter": 120, "rec-pro": 200, "rec-legend": 280,
+  "mix-bv": 89, "mix-stems": 119, "master": 49,
+  "mixmaster-bv": 89 + 49, "mixmaster-stems": 119 + 49,
+  "rental-2": 85, "rental-4": 160, "rental-6": 230, "rental-day": 290,
+};
+const RENTAL_RATES = { "2": PRICES["rental-2"], "4": PRICES["rental-4"], "6": PRICES["rental-6"], day: PRICES["rental-day"] };
+
 const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8")).images;
+
+/* ---------- critical CSS ----------------------------------------------- */
+
+// The first frame of every page must already be the MRKLL page: fonts,
+// colours, header, mobile menu and buttons are inlined in <head>, copied at
+// build time from the stylesheets (single source: css/fonts.css and
+// css/mrkll.css). Without this, a frame painted before css/mrkll.css applied
+// showed the raw navigation with the browser's own colours (blue/purple
+// links and grey buttons on the dark canvas).
+function criticalCss(r) {
+  const css = fs.readFileSync(path.join(ROOT, "css", "mrkll.css"), "utf8");
+  const cut = (from, to) => {
+    const a = css.indexOf(from);
+    const b = css.indexOf(to, a);
+    if (a < 0 || b < 0) throw new Error(`critical CSS: markers "${from}" / "${to}" not found in css/mrkll.css`);
+    return css.slice(a, b);
+  };
+  const fonts = fs.readFileSync(path.join(ROOT, "css", "fonts.css"), "utf8").replace(/url\(\.\.\/fonts\//g, `url(${r}fonts/`);
+  return [
+    fonts,
+    cut("/* 1 — Tokens", "/* Typography */"),
+    cut(".container {", ".container--wide"),
+    cut("/* 4 — Header & menus", "/* 6 — Heroes"),
+  ].join("\n")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\s+/g, " ")
+    .replace(/\s*([{};,>])\s*/g, "$1")
+    .replace(/;}/g, "}")
+    .trim();
+}
 
 /* ---------- images ---------------------------------------------------- */
 
@@ -241,10 +282,7 @@ function head(page, r) {
     page.robots ? `<meta name="robots" content="${page.robots}">` : `<link rel="canonical" href="${url}">`,
     page.referrer ? `<meta name="referrer" content="${page.referrer}">` : null,
     `<meta name="theme-color" content="#050505">`,
-    // Dark from the very first frame, before the stylesheets arrive: no
-    // white browser canvas between two pages (iOS Safari, slow networks).
     `<meta name="color-scheme" content="dark">`,
-    `<style>html{background:#050505;color-scheme:dark}</style>`,
     `<meta property="og:type" content="website">`,
     `<meta property="og:site_name" content="MRKLL">`,
     `<meta property="og:title" content="${esc(page.ogTitle || page.title)}">`,
@@ -257,7 +295,7 @@ function head(page, r) {
     page.jsonld ? `<script type="application/ld+json">${JSON.stringify(page.jsonld)}</script>` : null,
     `<link rel="preload" href="${r}fonts/bebas-neue-latin.woff2" as="font" type="font/woff2" crossorigin>`,
     `<link rel="preload" href="${r}fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>`,
-    `<link rel="stylesheet" href="${r}css/fonts.css">`,
+    `<style>${criticalCss(r)}</style>`,
     `<link rel="stylesheet" href="${r}css/mrkll.css">`,
     `<link rel="icon" href="${r}images/favicon-32.png" sizes="32x32" type="image/png">`,
     `<link rel="apple-touch-icon" href="${r}images/apple-touch-icon.png">`,
@@ -268,7 +306,11 @@ function head(page, r) {
 /* ---------- pages ------------------------------------------------------ */
 
 function render(name) {
-  const raw = fs.readFileSync(path.join(PAGES_DIR, `${name}.html`), "utf8");
+  // Prices are replaced first, so titles and descriptions can use them too.
+  const raw = fs.readFileSync(path.join(PAGES_DIR, `${name}.html`), "utf8").replace(/\{\{price ([a-z0-9-]+)\}\}/g, (_, key) => {
+    if (!(key in PRICES)) throw new Error(`${name}: unknown price "${key}"`);
+    return `€${PRICES[key]}`;
+  });
   const m = raw.match(/^<!--(\{[\s\S]*?\})-->\n/);
   if (!m) throw new Error(`${name}: missing settings comment`);
   const page = { name, ...JSON.parse(m[1]) };
@@ -283,6 +325,7 @@ function render(name) {
     if (alt) opts.alt = alt[1];
     return imageTag(id, opts, r);
   });
+  body = body.replace(/\{\{rental-rates\}\}/g, esc(JSON.stringify(RENTAL_RATES)));
   body = body.replace(/\{\{root\}\}/g, r).replace(/\{\{email\}\}/g, EMAIL);
   if (/\{\{/.test(body)) throw new Error(`${name}: unknown token ${body.match(/\{\{[^}]*\}\}/)[0]}`);
 

@@ -44,9 +44,18 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
   // Each context is a different customer (own IP), as the server limits
   // active holds per client IP (anti-abuse, verified separately below).
   let customer = 0;
-  const newCustomer = (options = {}) => {
+  // The seeded test grid still has daytime start times, while the live site
+  // shows engineer sessions only from 19:00 (js/site-config.js). The booking
+  // flow tests below run with that filter switched off so they can exercise
+  // every slot of the real schema; the engineer-hours test uses the real file.
+  const newCustomer = async ({ realHours = false, ...options } = {}) => {
     customer += 1;
-    return browser.newContext({ ...options, extraHTTPHeaders: { "x-real-ip": `198.18.0.${customer}` } });
+    const context = await browser.newContext({ ...options, extraHTTPHeaders: { "x-real-ip": `198.18.0.${customer}` } });
+    if (!realHours) {
+      await context.route("**/js/site-config.js", (r) => r.fulfill({ contentType: "application/javascript",
+        body: 'window.MRKLL_CONFIG = { whatsappNumber: "", assistedSessionsFrom: "" };' }));
+    }
+    return context;
   };
 
   // The site opts in to cross-document view transitions; the fake Stripe
@@ -58,8 +67,8 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     page.errors.push(e.message);
   };
 
-  async function openPage({ width = 1280, height = 900, pkg = "pro" } = {}) {
-    const context = await newCustomer({ viewport: { width, height } });
+  async function openPage({ width = 1280, height = 900, pkg = "pro", realHours = false } = {}) {
+    const context = await newCustomer({ realHours, viewport: { width, height } });
     const page = await context.newPage();
     // Fonts come from Google; not needed for these checks (and keeps tests offline).
     await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
@@ -515,6 +524,29 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await page.waitForURL(/\/checkout\.html/);
     assert.deepEqual(page.errors, []);
     await context.close();
+  });
+
+  await t.test("engineer hours (from 19:00): Starter offers only evening starts; Pro and Legend ask for a request", async () => {
+    const starter = await openPage({ pkg: "starter", realHours: true });
+    const date = await starter.$eval("#calendarDays [data-date]:not([disabled])", (e) => e.dataset.date);
+    await starter.click(`[data-date="${date}"]`);
+    const starts = await starter.$$eval("#timeSlots .slot", (els) => els.map((e) => e.dataset.start));
+    assert.ok(starts.length > 0 && starts.every((s) => s >= "19:00"), `starter starts ${starts}`);
+    assert.deepEqual(starts, GRID.starter.filter((s) => s >= "19:00"));
+    assert.match(await starter.textContent("body"), /Sessions with the engineer start from 19:00 and end by closing time \(23:00\)/);
+    assert.deepEqual(starter.errors, []);
+    await starter.context().close();
+    for (const pkg of ["pro", "legend"]) {
+      const page = await openPage({ pkg, realHours: true });
+      assert.equal(await page.$$eval("#calendarDays [data-date]:not([disabled])", (els) => els.length), 0, `${pkg}: no day bookable online`);
+      assert.match(await page.textContent("#calendarStatusText"), /start from 19:00/);
+      assert.equal(await page.isVisible("#calendarContact"), true);
+      assert.equal(await page.getAttribute("#calendarContact", "href"), "booking.html?service=recording#bookingRequestForm");
+      const labels = await page.$$eval("#calendarDays [data-date][disabled]", (els) => els.map((e) => e.getAttribute("aria-label")));
+      assert.ok(labels.some((l) => /no session times with the engineer/.test(l)), `${pkg}: days explain why`);
+      assert.deepEqual(page.errors, []);
+      await page.context().close();
+    }
   });
 
   await t.test("unknown package in the URL falls back to Pro", async () => {

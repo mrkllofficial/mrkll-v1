@@ -1,17 +1,18 @@
 <!--{
-  "title": "Mix &amp; Master | MRKLL Studios",
-  "ogTitle": "Mix & Master | MRKLL Studios",
-  "description": "Order Mix & Master at MRKLL Studios, Barcelona: beat and vocals, full stems or standard mastering from €49 — also for music recorded elsewhere.",
+  "title": "Mixing &amp; Mastering | MRKLL Studios",
+  "ogTitle": "Mixing & Mastering | MRKLL Studios",
+  "description": "Online mixing and mastering at MRKLL Studios, Barcelona: mix from {{price mix-bv}}, full stems {{price mix-stems}}, mastering {{price master}} per track — also for music recorded elsewhere.",
   "scripts": ["js/audio-lab.js"]
 }-->
 <section class="hero">
   <div class="hero-media">{{img IMG-13 eager}}</div>
   <div class="container hero-content">
-    <p class="eyebrow">Studios · Mix &amp; Master</p>
+    <p class="eyebrow">Studios · Mixing &amp; Mastering</p>
     <h1>Low end. Clarity.<br><span class="accent">Impact.</span></h1>
     <p class="lead">Mixing and mastering that keep the artist's vision intact and translate on every system — headphones, car, club and phone. Recorded with us or anywhere else.</p>
+    <p class="hero-price"><span>Mixing from</span> <strong>{{price mix-bv}}</strong> <span>· Mastering {{price master}} per track</span></p>
     <div class="actions">
-      <a href="#order" class="btn btn--primary">Order Mix &amp; Master</a>
+      <a href="#order" class="btn btn--primary">Order online</a>
       <a href="#listen" class="btn btn--secondary">Hear the difference</a>
     </div>
   </div>
@@ -24,64 +25,98 @@
         <p class="eyebrow">Order online</p>
         <h2 id="order-title">Choose your <span class="accent">service.</span></h2>
       </div>
-      <p class="lead">Three ways in, depending on what you have. Send your order and we confirm scope, price and delivery before any work begins.</p>
+      <p class="lead">Order exactly what your track needs: a mix on its own, a mix with mastering, or mastering only. Fixed prices per track, recorded with us or anywhere else.</p>
     </div>
-    <div class="plans" data-reveal-group>
-      <article class="plan">
+    <div class="plans plans--services" data-reveal-group>
+      <article class="plan" id="mixing-only">
         <div class="plan-head">
-          <p class="plan-name">Mix &amp; Master · Beat + vocals</p>
-          <p class="plan-desc">For artists with a finished beat and recorded vocals.</p>
+          <h3 class="plan-name">Mixing only</h3>
+          <p class="plan-desc">Your track mixed and ready for the mastering engineer of your choice.</p>
         </div>
-        <div class="plan-price plan-price--quote">
-          <span class="amount">Quote</span>
-          <span class="meta"><strong>Per track</strong>Confirmed before work starts</span>
-        </div>
+        <dl class="price-list">
+          <div><dt>Beat + vocals</dt><dd>{{price mix-bv}}</dd></div>
+          <div><dt>Full stems</dt><dd>{{price mix-stems}}</dd></div>
+        </dl>
         <ul class="checklist">
-          <li>Vocals mixed on your stereo beat</li>
-          <li>Final master included</li>
-          <li>Revision rounds stated in your quote</li>
-          <li>You send: stereo beat + dry vocal tracks</li>
+          <li>Complete mix of one track</li>
+          <li>Editing, balance, EQ, dynamics and effects</li>
+          <li>Revisions on your consolidated notes</li>
+          <li>Final mix delivered as a high-resolution WAV</li>
         </ul>
-        <a href="booking.html?service=mixmaster&amp;offer=beat-vocals#bookingRequestForm" class="btn btn--secondary">Order beat + vocals</a>
+        <div class="plan-actions">
+          <a href="booking.html?service=mixing&amp;offer=beat-vocals#bookingRequestForm" class="btn btn--primary">Mix beat + vocals · {{price mix-bv}}</a>
+          <a href="booking.html?service=mixing&amp;offer=stems#bookingRequestForm" class="btn btn--secondary">Mix full stems · {{price mix-stems}}</a>
+        </div>
       </article>
-      <article class="plan">
+      <article class="plan plan--upgrade" id="mix-master">
         <div class="plan-head">
-          <p class="plan-name">Mix &amp; Master · Full stems</p>
-          <p class="plan-desc">For complete productions delivered as individual stems.</p>
+          <p class="plan-tag">Recommended upgrade</p>
+          <h3 class="plan-name">Mixing + Mastering</h3>
+          <p class="plan-desc">Add mastering to your mix: one team, one sound, from first balance to the release master.</p>
         </div>
-        <div class="plan-price plan-price--quote">
-          <span class="amount">Quote</span>
-          <span class="meta"><strong>Per track</strong>Confirmed before work starts</span>
-        </div>
+        <dl class="price-list">
+          <div><dt>Beat + vocals <span>{{price mix-bv}} + {{price master}}</span></dt><dd>{{price mixmaster-bv}}</dd></div>
+          <div><dt>Full stems <span>{{price mix-stems}} + {{price master}}</span></dt><dd>{{price mixmaster-stems}}</dd></div>
+        </dl>
         <ul class="checklist">
-          <li>Full mix built from every stem</li>
-          <li>Final master included</li>
-          <li>Revision rounds stated in your quote</li>
-          <li>You send: all stems, exported from bar 1</li>
+          <li>Everything in Mixing only</li>
+          <li>Mastering of the approved mix</li>
+          <li>Release-ready master WAV</li>
+          <li>Mix and master checked against each other</li>
         </ul>
-        <a href="booking.html?service=mixmaster&amp;offer=stems#bookingRequestForm" class="btn btn--primary">Order full stems</a>
+        <div class="plan-actions">
+          <a href="booking.html?service=mixmaster&amp;offer=beat-vocals#bookingRequestForm" class="btn btn--secondary">Beat + vocals + master · {{price mixmaster-bv}}</a>
+          <a href="booking.html?service=mixmaster&amp;offer=stems#bookingRequestForm" class="btn btn--secondary">Stems + master · {{price mixmaster-stems}}</a>
+        </div>
       </article>
-      <article class="plan">
+      <article class="plan" id="mastering-only">
         <div class="plan-head">
-          <p class="plan-name">Mastering · Standard</p>
+          <h3 class="plan-name">Mastering only</h3>
           <p class="plan-desc">Your finished stereo mix, mastered for release.</p>
         </div>
-        <div class="plan-price">
-          <span class="amount">€49</span>
-          <span class="meta"><strong>Per track</strong>Stereo mastering</span>
-        </div>
+        <dl class="price-list">
+          <div><dt>Stereo mastering</dt><dd>{{price master}}</dd></div>
+        </dl>
         <ul class="checklist">
-          <li>Loudness and tonal balance for release</li>
+          <li>Tonal balance and loudness for release</li>
           <li>Ready for streaming and download</li>
           <li>EPs and albums mastered as one body of work</li>
-          <li>You send: the final stereo mix</li>
+          <li>Master delivered as a WAV file</li>
         </ul>
-        <a href="booking.html?service=mastering&amp;offer=standard#bookingRequestForm" class="btn btn--secondary">Order mastering</a>
+        <div class="plan-actions">
+          <a href="booking.html?service=mastering&amp;offer=standard#bookingRequestForm" class="btn btn--secondary">Order mastering · {{price master}}</a>
+        </div>
       </article>
     </div>
     <div class="plans-note" data-reveal>
-      <p><strong>Recorded somewhere else?</strong> Every service works with music recorded in any studio or at home. Only need a mix, without mastering? Tell us in your order.</p>
+      <p><strong>Prices are per track.</strong> Mixing is ordered on its own — mastering is optional. For an EP or album, order each track; we plan the delivery of the whole project with you.</p>
       <a href="#files" class="text-link">File requirements</a>
+    </div>
+  </div>
+</section>
+
+<section class="section section--line" aria-labelledby="difference-title">
+  <div class="container">
+    <div class="section-head section-head--split">
+      <div class="stack-s">
+        <p class="eyebrow">Mixing or mastering?</p>
+        <h2 id="difference-title">Two steps, two jobs.</h2>
+      </div>
+      <p class="lead">They are often said in one breath, but they work on different material and answer different questions.</p>
+    </div>
+    <div class="compare" data-reveal-group>
+      <div class="compare-col">
+        <p class="eyebrow">Mixing</p>
+        <h3>Inside the song</h3>
+        <p>Mixing works on the separate tracks — vocals, beat, drums, bass, instruments. Each one is edited, balanced, shaped with EQ and dynamics and placed in space, until the song speaks the way you hear it in your head.</p>
+        <p class="compare-input"><strong>You send</strong> the separate tracks or stems.</p>
+      </div>
+      <div class="compare-col">
+        <p class="eyebrow">Mastering</p>
+        <h3>The finished record</h3>
+        <p>Mastering works on the finished stereo mix. It sets the final tonal balance and loudness, keeps the dynamics you want and makes the track translate on every system — and, on an EP or album, makes the tracks feel like one body of work.</p>
+        <p class="compare-input"><strong>You send</strong> one stereo mix per track.</p>
+      </div>
     </div>
   </div>
 </section>
@@ -97,38 +132,25 @@
   </div>
 </section>
 
-<section class="section section--line" aria-labelledby="included-title">
+<section class="section section--line" id="workflow" aria-labelledby="workflow-title">
   <div class="container">
     <div class="section-head section-head--split">
       <div class="stack-s">
-        <p class="eyebrow">What you get</p>
-        <h2 id="included-title">A mix that holds up <span class="accent">everywhere.</span></h2>
+        <p class="eyebrow">The workflow</p>
+        <h2 id="workflow-title">From your files to the <span class="accent">final master.</span></h2>
       </div>
-      <p class="lead">Every mix is shaped for clarity, emotion and translation across all playback systems.</p>
+      <p class="lead">Every track goes through the same careful process. You always know where your song is and what happens next.</p>
     </div>
-    <div class="features features--4" data-reveal-group>
-      <div class="feature"><span class="feature-index">01</span><h3>Low end control</h3><p>Tight, powerful bass designed to translate on any system.</p></div>
-      <div class="feature"><span class="feature-index">02</span><h3>Clear vocals</h3><p>Vocals that sit forward and stay natural, respecting the performance.</p></div>
-      <div class="feature"><span class="feature-index">03</span><h3>Depth and space</h3><p>Ambience, width and dynamics used with intent, for mixes that feel immersive.</p></div>
-      <div class="feature"><span class="feature-index">04</span><h3>Ready for release</h3><p>Mixed and mastered, ready for distribution.</p></div>
-    </div>
-  </div>
-</section>
-
-<section class="section section--line" aria-labelledby="process-title">
-  <div class="container">
-    <div class="section-head section-head--split">
-      <div class="stack-s">
-        <p class="eyebrow">How ordering works</p>
-        <h2 id="process-title">From order to final master.</h2>
-      </div>
-      <p class="lead">A clear, personal process: you always know the price, the revisions and the delivery date before we start.</p>
-    </div>
-    <ol class="steps steps--4" data-reveal-group>
-      <li class="step"><h3>Send your order</h3><p>Choose a service and tell us about the track and how you want it to feel.</p></li>
-      <li class="step"><h3>Confirm the quote</h3><p>We reply personally with price, revision rounds and delivery date.</p></li>
-      <li class="step"><h3>Share your files</h3><p>Once you confirm, we tell you how to send your files securely.</p></li>
-      <li class="step"><h3>Review and receive</h3><p>Listen, send your notes within the agreed revisions and receive the final files.</p></li>
+    <ol class="workflow" data-reveal-group>
+      <li><span class="feature-index">01</span><h3>File submission</h3><p>Once we confirm your order, we tell you how to send your files securely. We check every file — format, sample rate, length and headroom — and tell you straight away if anything needs to be exported again.</p></li>
+      <li><span class="feature-index">02</span><h3>Session organization</h3><p>Tracks are named, colour-coded, grouped and aligned in one session, with your reference track loaded next to the mix.</p></li>
+      <li><span class="feature-index">03</span><h3>Editing and preparation</h3><p>Clicks, noise and breaths are cleaned, timing is tightened where it helps the groove, and tuning is respected exactly as you recorded it unless you ask otherwise.</p></li>
+      <li><span class="feature-index">04</span><h3>Volume balancing</h3><p>The static balance comes first: every element at the right level, so the song already works before any processing.</p></li>
+      <li><span class="feature-index">05</span><h3>Equalization</h3><p>EQ gives each part its own space — clear vocals, a defined low end, no masking between instruments.</p></li>
+      <li><span class="feature-index">06</span><h3>Compression and dynamics</h3><p>Compression and automation control the movement of each part, keeping energy and punch without flattening the performance.</p></li>
+      <li><span class="feature-index">07</span><h3>Effects and space</h3><p>Reverb, delay and stereo width build depth and atmosphere with intent, in the direction of your reference.</p></li>
+      <li><span class="feature-index">08</span><h3>Revisions</h3><p>You receive a first version to listen to on your own systems and send one list of notes. We apply them and send the updated mix until it is approved within the revisions agreed with your order.</p></li>
+      <li><span class="feature-index">09</span><h3>Final delivery</h3><p>The approved mix — and the master, if ordered — is delivered as high-resolution WAV files, ready for release.</p></li>
     </ol>
   </div>
 </section>
@@ -156,9 +178,9 @@
   <div class="container" data-reveal>
     <p class="eyebrow">Start a mix</p>
     <h2>Ready to elevate your <span class="accent">track?</span></h2>
-    <p class="lead">Order online in a few minutes. Scope, price and timing are agreed with you before any work begins.</p>
+    <p class="lead">Mixing from {{price mix-bv}}, mastering {{price master}} per track. Send your order in a few minutes; we confirm it personally with your delivery date.</p>
     <div class="actions">
-      <a href="#order" class="btn btn--primary">Order Mix &amp; Master</a>
+      <a href="#order" class="btn btn--primary">Order online</a>
       <a href="mailto:{{email}}" class="btn btn--secondary">Email us</a>
     </div>
   </div>

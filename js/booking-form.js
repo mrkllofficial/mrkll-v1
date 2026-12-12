@@ -12,15 +12,27 @@
   var sending = false;
 
   // booking.html?service=mastering&offer=standard (order buttons on the
-  // Mix & Master and Mastering pages) preselects the service and its option.
+  // Mixing and Mastering pages) preselects the service and its option.
   var select = form.elements.service;
   var offer = form.elements.offer;
   var offerField = document.getElementById("bf-offer-field");
 
   // The option list only offers what fits the chosen service.
+  // The same option (e.g. "stems") exists for several services, so options
+  // are selected as elements, never through offer.value.
+  function pickOffer(value) {
+    var match = null;
+    Array.prototype.forEach.call(offer.options, function (o) {
+      if (!match && !o.disabled && o.value === value) match = o;
+    });
+    if (match) match.selected = true;
+    return Boolean(match);
+  }
+
   function syncOffer() {
     if (!offer || !offerField) return;
     var service = select.value;
+    var previous = offer.selectedOptions[0] ? offer.selectedOptions[0].value : "";
     var first = null;
     Array.prototype.forEach.call(offer.options, function (o) {
       var fits = o.getAttribute("data-for") === service;
@@ -30,7 +42,7 @@
     });
     offerField.hidden = !first;
     offer.disabled = !first;
-    if (first && offer.selectedOptions[0] && offer.selectedOptions[0].disabled) offer.value = first.value;
+    if (first && !pickOffer(previous)) first.selected = true;
   }
 
   try {
@@ -41,9 +53,7 @@
     }
     syncOffer();
     var wantedOffer = params.get("offer");
-    if (wantedOffer && offer && Array.prototype.some.call(offer.options, function (o) { return o.value === wantedOffer && !o.disabled; })) {
-      offer.value = wantedOffer;
-    }
+    if (wantedOffer && offer) pickOffer(wantedOffer);
   } catch (e) { /* old browsers: no preselection */ }
   if (select) select.addEventListener("change", syncOffer);
 

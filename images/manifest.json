@@ -296,6 +296,114 @@
       "interim": { "desktop": "images/opt/studios-desktop", "mobile": "images/opt/studios-desktop" },
       "position": { "desktop": "70% 50%", "mobile": "45% 50%" },
       "note": "Interim: same room photo as the Studios hero until a dedicated photo of the real room, ready for rental, is supplied."
+    },
+    "IMG-23": {
+      "page": "Clothing",
+      "section": "Philosophy",
+      "subject": "A garment worn in the MRKLL studio or at a live set — clothing in its real context.",
+      "direction": "Documentary, not staged; the person's face can stay out of frame.",
+      "ratio": { "desktop": "3:2", "mobile": "4:5" },
+      "size": { "desktop": "2400 × 1600", "mobile": "1080 × 1350" },
+      "crop": { "desktop": "Garment in the left third.", "mobile": "Garment centred." },
+      "file": "IMG-23-clothing-philosophy",
+      "alt": "An MRKLL piece worn in the studio",
+      "status": "placeholder"
+    },
+    "IMG-24": {
+      "page": "Clothing",
+      "section": "Design approach",
+      "subject": "Sketches, fabric swatches and print tests on a work table.",
+      "direction": "Top-down, hard light, black surface.",
+      "ratio": { "desktop": "4:5", "mobile": "4:5" },
+      "size": { "desktop": "1200 × 1500", "mobile": "1080 × 1350" },
+      "crop": { "desktop": "Centred composition.", "mobile": "Same crop." },
+      "file": "IMG-24-clothing-design",
+      "alt": "Design sketches and fabric tests for an MRKLL collection",
+      "status": "placeholder"
+    },
+    "IMG-25": {
+      "page": "Clothing",
+      "section": "Collection · Piece 01",
+      "subject": "Product photo of piece 01 of the collection.",
+      "direction": "Plain black background, garment flat or on a hanger, full piece visible.",
+      "ratio": { "desktop": "4:5", "mobile": "4:5" },
+      "size": { "desktop": "1200 × 1500", "mobile": "1080 × 1350" },
+      "crop": { "desktop": "Garment centred with 10% margin.", "mobile": "Same crop." },
+      "file": "IMG-25-clothing-piece01",
+      "alt": "MRKLL collection, piece 01",
+      "status": "placeholder"
+    },
+    "IMG-26": {
+      "page": "Clothing",
+      "section": "Collection · Piece 02",
+      "subject": "Product photo of piece 02 of the collection.",
+      "direction": "Same set-up as piece 01.",
+      "ratio": { "desktop": "4:5", "mobile": "4:5" },
+      "size": { "desktop": "1200 × 1500", "mobile": "1080 × 1350" },
+      "crop": { "desktop": "Garment centred with 10% margin.", "mobile": "Same crop." },
+      "file": "IMG-26-clothing-piece02",
+      "alt": "MRKLL collection, piece 02",
+      "status": "placeholder"
+    },
+    "IMG-27": {
+      "page": "Clothing",
+      "section": "Collection · Piece 03",
+      "subject": "Product photo of piece 03 of the collection.",
+      "direction": "Same set-up as piece 01.",
+      "ratio": { "desktop": "4:5", "mobile": "4:5" },
+      "size": { "desktop": "1200 × 1500", "mobile": "1080 × 1350" },
+      "crop": { "desktop": "Garment centred with 10% margin.", "mobile": "Same crop." },
+      "file": "IMG-27-clothing-piece03",
+      "alt": "MRKLL collection, piece 03",
+      "status": "placeholder"
+    },
+    "IMG-28": {
+      "page": "Clothing",
+      "section": "Campaign · Frame 01",
+      "subject": "Wide campaign image: the collection worn by people from the MRKLL community.",
+      "direction": "Night, city or studio, hard light; black and red tones.",
+      "ratio": { "desktop": "21:9", "mobile": "4:5" },
+      "size": { "desktop": "2560 × 1100", "mobile": "1080 × 1350" },
+      "crop": { "desktop": "People in the centre third.", "mobile": "One person centred." },
+      "file": "IMG-28-clothing-campaign01",
+      "alt": "MRKLL Clothing campaign",
+      "status": "placeholder"
+    },
+    "IMG-29": {
+      "page": "Clothing",
+      "section": "Campaign · Frame 02",
+      "subject": "Campaign portrait.",
+      "direction": "Close, hard light, garment detail readable.",
+      "ratio": { "desktop": "4:5", "mobile": "4:5" },
+      "size": { "desktop": "1200 × 1500", "mobile": "1080 × 1350" },
+      "crop": { "desktop": "Face and collar in the upper half.", "mobile": "Same crop." },
+      "file": "IMG-29-clothing-campaign02",
+      "alt": "Portrait from the MRKLL Clothing campaign",
+      "status": "placeholder"
+    },
+    "IMG-30": {
+      "page": "Clothing",
+      "section": "Campaign · Frame 03",
+      "subject": "Campaign detail: hands, label or print in movement.",
+      "direction": "Motion allowed, grain welcome.",
+      "ratio": { "desktop": "4:5", "mobile": "4:5" },
+      "size": { "desktop": "1200 × 1500", "mobile": "1080 × 1350" },
+      "crop": { "desktop": "Detail centred.", "mobile": "Same crop." },
+      "file": "IMG-30-clothing-campaign03",
+      "alt": "Detail from the MRKLL Clothing campaign",
+      "status": "placeholder"
+    },
+    "IMG-31": {
+      "page": "Records",
+      "section": "Artist journey",
+      "subject": "An MRKLL artist at work: writing, rehearsing or recording with the team.",
+      "direction": "Natural studio light, documentary; real session, no staged poses.",
+      "ratio": { "desktop": "3:2", "mobile": "4:5" },
+      "size": { "desktop": "2400 × 1600", "mobile": "1080 × 1350" },
+      "crop": { "desktop": "Artist in the right half.", "mobile": "Artist centred." },
+      "file": "IMG-31-records-journey",
+      "alt": "An artist working with the MRKLL team",
+      "status": "placeholder"
     }
   }
 }

@@ -39,16 +39,23 @@ if(hamburger && mobileMenu){
     // directly. Closing it first would uncover the current page for a moment
     // before the new one appears (the page-change flash). Only links to a
     // section of this same page close the menu.
+    // While the next page loads, the chosen entry turns red: the tap is
+    // acknowledged and the menu does not look stuck.
     mobileMenu.querySelectorAll("a").forEach(link => {
-        link.addEventListener("click", () => {
-            if(link.hash && link.pathname === window.location.pathname) setMenu(false);
+        link.addEventListener("click", event => {
+            if(link.hash && link.pathname === window.location.pathname){ setMenu(false); return; }
+            if(event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            mobileMenu.querySelectorAll(".is-going").forEach(a => a.classList.remove("is-going"));
+            link.classList.add("is-going");
         });
     });
 
     // Coming back with the Back button (page restored from the cache): the
     // menu is closed at once, without the closing animation.
     window.addEventListener("pageshow", event => {
-        if(!event.persisted || !mobileMenu.classList.contains("active")) return;
+        if(!event.persisted) return;
+        mobileMenu.querySelectorAll(".is-going").forEach(a => a.classList.remove("is-going"));
+        if(!mobileMenu.classList.contains("active")) return;
         mobileMenu.classList.add("no-transition");
         setMenu(false);
         requestAnimationFrame(() => requestAnimationFrame(() => mobileMenu.classList.remove("no-transition")));
@@ -163,6 +170,7 @@ document.querySelectorAll(".mobile-submenu-toggle").forEach(button => {
         link.rel = "noopener";
         link.hidden = false;
     });
+    document.querySelectorAll("[data-whatsapp-row]").forEach(row => { row.hidden = false; });
 
 })();
 

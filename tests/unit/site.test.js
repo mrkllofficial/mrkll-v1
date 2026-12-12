@@ -194,18 +194,87 @@ test("the MRKLL motto appears exactly as approved, and the old line is gone", ()
   assert.ok(read("index.html").includes(`"slogan": "${MOTTO}"`) || read("index.html").includes(`"slogan":"${MOTTO}"`), "structured data slogan");
 });
 
-test("studio rental: a request form, separate from recording sessions, with no public ID upload and no unapproved prices", () => {
+test("studio rental: a request form, separate from recording sessions, with no public ID upload and only the approved prices", () => {
   const s = read("studio-rental.html");
   assert.match(s, /<form class="summary-card rental-form" id="rentalForm" action="\/api\/contact"/);
   assert.doesNotMatch(s, /type="file"/, "no document upload");
   assert.doesNotMatch(s, /checkout\.html/, "rental never starts the session checkout");
-  assert.doesNotMatch(s, /€\s?\d/, "no rental price published before approval");
+  const prices = [...s.matchAll(/€(\d+)/g)].map((m) => Number(m[1]));
+  assert.ok(prices.length >= 4, "rental prices are published");
+  for (const p of prices) assert.ok([85, 160, 230, 290].includes(p), `studio-rental: unexpected price €${p}`);
+  assert.ok(s.includes('data-rates="{&quot;2&quot;:85,&quot;4&quot;:160,&quot;6&quot;:230,&quot;day&quot;:290}"'), "rates reach the request form");
+  assert.match(s, /10:00 – 23:00/, "opening hours to 23:00");
+  assert.match(s, /Requested[\s\S]*Confirmed/, "the request → confirmation states are explained");
   assert.ok(s.includes('<script src="js/rental.js" defer></script>') || /<script src="js\/rental\.js"/.test(s), "rental script");
   const config = read("js/site-config.js");
-  assert.match(config, /rentalRates: null/, "rental rates stay unpublished until approved");
+  assert.match(config, /assistedSessionsFrom: "19:00"/, "engineer sessions only from 19:00");
   const rental = read("js/rental.js");
   assert.match(rental, /service: "rental"/);
   assert.match(rental, /\/api\/availability\?package=/, "availability is read-only");
   assert.doesNotMatch(rental, /method: "POST"[\s\S]*\/api\/checkout|\/api\/checkout/, "no checkout call");
   assert.ok(read("sitemap.xml").includes("https://mrkll.com/studio-rental.html"));
+});
+
+test("phase 3 prices: only the approved prices, the same everywhere, and no 'Quote' placeholders", () => {
+  const APPROVED = new Set([120, 200, 280, 89, 119, 49, 138, 168, 85, 160, 230, 290]);
+  for (const p of PAGES) {
+    const s = read(p).replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "");
+    assert.doesNotMatch(s, /\bQuote\b|Price on request|On confirmation/, `${p}: no price placeholder`);
+    for (const m of s.matchAll(/€\s?(\d+)/g)) assert.ok(APPROVED.has(Number(m[1])), `${p}: unexpected price €${m[1]}`);
+  }
+  const mixing = read("mixing.html");
+  for (const [id, prices] of [["mixing-only", ["€89", "€119"]], ["mix-master", ["€138", "€168"]], ["mastering-only", ["€49"]]]) {
+    const block = (mixing.match(new RegExp(`id="${id}"[\\s\\S]*?</article>`)) || [""])[0];
+    assert.ok(block, `mixing: ${id} plan`);
+    for (const pr of prices) assert.ok(block.includes(pr), `mixing ${id}: ${pr}`);
+  }
+  assert.match(mixing, /Recommended upgrade/, "mixing + mastering is an upgrade, not the only offer");
+  for (const offer of ["mixing&amp;offer=beat-vocals", "mixing&amp;offer=stems"]) {
+    assert.ok(mixing.includes(`href="booking.html?service=${offer}#bookingRequestForm"`), `mixing only can be ordered: ${offer}`);
+  }
+  assert.match(mixing, /id="workflow"/, "the workflow is explained");
+  const recording = read("recording.html");
+  for (const pr of ["€120", "€200", "€280"]) assert.ok(recording.includes(pr), `recording package ${pr}`);
+  const studios = read("studios.html");
+  for (const pr of ["€85", "€160", "€230", "€290", "€89", "€119", "€49"]) assert.ok(studios.includes(pr), `studios: ${pr}`);
+  const booking = read("booking.html");
+  assert.match(booking, /<option value="beat-vocals" data-for="mixing">[^<]*€89/);
+  assert.match(booking, /<option value="stems" data-for="mixmaster">[^<]*€168/);
+});
+
+test("first paint never depends on the external stylesheet: critical CSS is inlined", () => {
+  for (const p of PAGES) {
+    const s = read(p);
+    const head = s.slice(0, s.indexOf("</head>"));
+    const inline = (head.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || "";
+    assert.ok(inline.includes("--red") && inline.includes(".mobile-menu") && inline.includes(".navbar"), `${p}: critical CSS`);
+    assert.ok(inline.includes("@font-face"), `${p}: fonts declared inline`);
+    assert.ok(head.indexOf("<style>") < head.indexOf("css/mrkll.css"), `${p}: inline CSS before the stylesheet`);
+    assert.doesNotMatch(head, /css\/fonts\.css/, `${p}: fonts.css merged into the critical CSS`);
+    assert.match(head, /<meta name="color-scheme" content="dark">/, p);
+  }
+});
+
+test("records, contact and clothing: honest content, working request forms", () => {
+  const records = read("records.html");
+  assert.match(records, /<form[^>]*id="recordsForm"[^>]*data-request-form[^>]*data-service="records"|<form[^>]*data-service="records"[^>]*id="recordsForm"/);
+  assert.match(records, /<script src="js\/request-form\.js"/);
+  assert.match(records, /type="url"[^>]*required|required[^>]*type="url"/, "a demo link is required");
+  assert.doesNotMatch(records, /type="file"/);
+  for (const topic of ["Songwriting", "Ghostwriting", "Recording", "Mixing", "Mastering", "Artwork", "Distribution", "Release"]) {
+    assert.match(records, new RegExp(topic, "i"), `records: ${topic}`);
+  }
+  assert.doesNotMatch(records, /guarantee(d)? (success|a deal|distribution|streams)|record deal for every/i);
+  const contact = read("contact.html");
+  assert.match(contact, /<form[^>]*id="contactForm"[^>]*data-request-form/);
+  for (const svc of ["recording", "rental", "mixing", "mastering", "records", "other"]) assert.ok(contact.includes(`data-service="${svc}"`), `contact topic → ${svc}`);
+  const clothing = read("clothing.html");
+  assert.doesNotMatch(clothing, /€|add to cart|buy now|in stock|shipping/i, "clothing: nothing for sale yet");
+  assert.match(clothing, /not on sale yet/i);
+  const manifest = JSON.parse(read("images/manifest.json"));
+  for (let n = 23; n <= 31; n++) assert.ok(manifest.images[`IMG-${n}`], `manifest IMG-${n}`);
+  for (const n of [23, 24, 25, 26, 27, 28, 29, 30]) assert.ok(clothing.includes(`IMG-${n}`), `clothing shows numbered slot IMG-${n}`);
+  const api = read("api/contact.js");
+  assert.match(api, /records: "Records — Artist Submission"/);
+  assert.match(api, /mixmaster: "Mixing \+ Mastering"/);
 });

@@ -442,7 +442,8 @@ body.menu-open { overflow: hidden; }
   color: var(--text);
   transition: color var(--fast) var(--ease);
 }
-.mobile-menu-links > a:hover, .mobile-submenu-head > a:hover { color: var(--red); }
+.mobile-menu-links > a:hover, .mobile-submenu-head > a:hover,
+.mobile-menu-links a.is-going { color: var(--red); }
 .mobile-submenu-head { display: flex; align-items: center; justify-content: space-between; }
 .mobile-submenu-toggle {
   width: 44px; height: 44px;
@@ -1337,6 +1338,97 @@ a.route:hover, a.route:focus-visible { border-color: var(--line-strong); backgro
 .check input[aria-invalid="true"] { outline: 2px solid var(--red); outline-offset: 2px; }
 .rental-form .form-status { margin-top: 12px; }
 .checklist--large { font-size: 17px; gap: 16px; }
+
+/* Price lists inside a plan (Mixing & Mastering, Studio rental). */
+.price-list { display: grid; border-top: 1px solid var(--line); }
+.price-list > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.price-list dt { display: grid; gap: 2px; font-size: 15px; font-weight: 500; color: var(--text); }
+.price-list dt span { font-size: 12px; font-weight: 500; letter-spacing: .06em; color: var(--text-3); }
+.price-list dd { font-family: var(--font-display); font-size: clamp(40px, 3.6vw, 52px); line-height: .9; color: var(--text); white-space: nowrap; }
+.plan-tag { justify-self: start; padding: 6px 12px; border: 1px solid var(--red-line); border-radius: var(--r-pill); background: var(--red-tint); color: var(--text); font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
+.plan--upgrade { border-color: var(--red-line); }
+.plan--upgrade:hover { border-color: var(--red); }
+.plan-actions { display: grid; gap: 10px; }
+.plan-actions .btn { padding-inline: 16px; }
+
+/* Mixing vs mastering. */
+.compare { display: grid; gap: 16px; }
+@media (min-width: 860px) { .compare { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } }
+.compare-col { display: grid; gap: 16px; align-content: start; padding: clamp(28px, 3.4vw, 48px); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface-1); }
+.compare-col h3 { font-family: var(--font-display); font-weight: 400; font-size: clamp(36px, 3.4vw, 52px); line-height: .95; color: var(--text); }
+.compare-input { padding-top: 16px; border-top: 1px solid var(--line); font-size: 15px; }
+
+/* Numbered workflow (Mixing). */
+.workflow { display: grid; gap: 0 40px; counter-reset: none; }
+@media (min-width: 720px) { .workflow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1080px) { .workflow { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.workflow li { display: grid; gap: 10px; align-content: start; padding: 28px 0 32px; border-top: 1px solid var(--line); }
+.workflow h3 { font-size: 18px; font-weight: 600; color: var(--text); }
+.workflow p { font-size: 15px; }
+
+/* Studio rental: rates, request states and "another start time". */
+.rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (min-width: 900px) { .rates { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; } }
+.rate { display: grid; gap: 10px; align-content: start; padding: clamp(20px, 2.4vw, 32px); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface-1); }
+.rate-time { font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--text); }
+.rate-price { font-family: var(--font-display); font-size: clamp(48px, 5vw, 72px); line-height: .9; color: var(--text); }
+.rate-note { font-size: 13px; color: var(--text-3); }
+.legend-swatch.requested { background: transparent; border: 1.5px dashed var(--red); }
+.calendar-day.requested-day { box-shadow: inset 0 0 0 1.5px var(--red); }
+.slot.requested, .slot.requested:disabled { color: var(--text); text-decoration: none; border: 1.5px dashed var(--red); cursor: default; }
+.request-states { display: grid; gap: 8px; margin-top: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-s); font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.request-states strong { display: inline-block; min-width: 88px; margin-right: 6px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text); }
+.other-time-toggle { margin-top: 14px; font-size: 13px; }
+.other-time { margin-top: 12px; max-width: 260px; }
+
+/* Clothing: design approach, collection and campaign. */
+.approach { display: grid; gap: 32px; }
+@media (min-width: 960px) { .approach { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 64px; align-items: start; } }
+@media (min-width: 720px) { .workflow--stack { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1080px) { .workflow--stack { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.collection { display: grid; gap: 16px; }
+@media (min-width: 720px) { .collection { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; } }
+.piece { display: grid; gap: 14px; }
+.piece-meta { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
+.piece-meta span:first-child { color: var(--text); font-weight: 600; }
+.campaign { display: grid; gap: 16px; }
+.campaign-pair { display: grid; gap: 16px; }
+@media (min-width: 720px) { .campaign-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } .campaign { gap: 20px; } }
+
+/* Smaller display titles for working sections (forms, contact). */
+h2.title-m, .title-m { font-size: clamp(40px, 4.4vw, 64px); line-height: .95; }
+h2.title-s, .title-s { font-size: clamp(30px, 2.8vw, 40px); line-height: 1; -webkit-text-stroke: 0; }
+
+/* Contact: a restrained header and a two-column working layout. */
+.hero--contact { padding-bottom: clamp(32px, 4vw, 48px); }
+.hero--contact h1 { font-size: clamp(52px, 6vw, 88px); line-height: .9; }
+.hero--contact .lead { max-width: 52ch; }
+.contact-layout { display: grid; gap: 48px; }
+@media (min-width: 1000px) { .contact-layout { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 72px; align-items: start; } }
+.contact-info { display: grid; gap: 40px; align-content: start; }
+.contact-topics { display: grid; border-top: 1px solid var(--line); }
+.contact-topics li { display: grid; gap: 6px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+.contact-topics h3 { font-size: 16px; font-weight: 600; letter-spacing: 0; }
+.contact-topics p { font-size: 15px; line-height: 1.55; }
+.contact-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 4px; }
+.contact-links .text-link { font-size: 12px; }
+.contact-channels { display: grid; gap: 14px; }
+.contact-channels > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 16px; align-items: baseline; }
+.contact-channels > div[hidden] { display: none; }
+.contact-channels dt { font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--text-3); }
+.contact-channels dd { font-size: 16px; color: var(--text); overflow-wrap: anywhere; }
+.contact-channels a { transition: color var(--fast) var(--ease); }
+.contact-channels a:hover { color: var(--red); }
+.request-form { display: grid; gap: 24px; }
+.request-form .form-grid { gap: 18px; }
+.request-form textarea { min-height: 160px; }
+.form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.form-actions .form-status { flex: 1 1 220px; }
+.request-form .summary-trust { margin-top: -8px; }
+
+/* Records: submission. */
+.submit-layout { display: grid; gap: 40px; }
+@media (min-width: 1000px) { .submit-layout { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 72px; align-items: start; } }
 
 /* 12 — Motion ------------------------------------------------------------ */
 

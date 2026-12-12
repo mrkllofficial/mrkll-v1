@@ -95,6 +95,14 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.focus("#hamburger");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.getElementById("mobileMenu").classList.contains("active"));
+    // A tapped entry is marked in the brand red while the next page loads
+    // (navigation held back here so the state can be read).
+    await page.evaluate(() => document.querySelector("#mobileMenu a[href='records.html']").addEventListener("click", (e) => e.preventDefault()));
+    await page.click("#mobileMenu a[href='records.html']");
+    await page.waitForFunction(() => {
+      const a = document.querySelector("#mobileMenu a[href='records.html']");
+      return a.classList.contains("is-going") && getComputedStyle(a).color === "rgb(255, 26, 26)";
+    }, null, { timeout: 2000 });
     await context.close();
   });
 
@@ -159,8 +167,66 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.waitForFunction(() => document.getElementById("bookingFormStatus").getAttribute("data-tone") === "ok");
     assert.equal(server.log.contact.length, before + 1);
     const mail = server.log.contact[server.log.contact.length - 1];
-    assert.equal(mail.subject, "Website request — Mix & Master — Ana García");
+    assert.equal(mail.subject, "Website request — Mixing + Mastering — Ana García");
     assert.match(mail.text, /Option: .*stems/i);
+    await context.close();
+  });
+
+  await t.test("contact form: the topic chooses the service, validation, success", async () => {
+    for (const width of [390, 1440]) {
+      // Own client IP: the contact API allows 5 messages per client (anti-abuse).
+      const context = await browser.newContext({ viewport: { width, height: 900 }, extraHTTPHeaders: { "x-real-ip": `198.19.0.${width === 390 ? 1 : 2}` } });
+      const page = await context.newPage();
+      await page.goto(`${server.base}/contact.html`);
+      const before = server.log.contact.length;
+      await page.click("#contactForm button[type=submit]");
+      assert.match(await page.textContent("#contactForm [data-form-status]"), /^Please add /);
+      assert.equal(await page.getAttribute("#cf-name", "aria-invalid"), "true");
+      assert.equal(server.log.contact.length, before, "nothing sent");
+      await page.fill("#cf-name", "Ana García");
+      await page.fill("#cf-email", "ana@example.com");
+      await page.selectOption("#cf-topic", "press");
+      await page.fill("#cf-message", "Interview request for a music magazine.");
+      await page.waitForTimeout(2600);
+      await page.click("#contactForm button[type=submit]");
+      await page.waitForFunction(() => document.querySelector("#contactForm [data-form-status]").getAttribute("data-tone") === "ok");
+      assert.equal(server.log.contact.length, before + 1);
+      const mail = server.log.contact[server.log.contact.length - 1];
+      assert.equal(mail.subject, "Website request — Other — Ana García");
+      assert.match(mail.text, /Topic: Press/);
+      assert.match(mail.text, /\/contact\.html/);
+      const trap = await page.locator("#cf-website").boundingBox();
+      assert.ok(!trap || trap.x + trap.width < 0, "honeypot is off-screen");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${width}: no horizontal scroll`);
+      await context.close();
+    }
+  });
+
+  await t.test("records: submit your project sends the demo links and details, no file upload", async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "x-real-ip": "198.19.0.3" } });
+    const page = await context.newPage();
+    await page.goto(`${server.base}/records.html`);
+    await page.click(".hero a.btn[href='#submit']");
+    await page.waitForFunction(() => location.hash === "#submit");
+    const before = server.log.contact.length;
+    await page.fill("#rf-name", "Ana García");
+    await page.fill("#rf-email", "ana@example.com");
+    await page.fill("#rf-genre", "Alt R&B");
+    await page.fill("#rf-link1", "not a link");
+    await page.fill("#rf-message", "Five songs written, two demos recorded at home.");
+    await page.waitForTimeout(2600);
+    await page.click("#recordsForm button[type=submit]");
+    assert.equal(await page.getAttribute("#rf-link1", "aria-invalid"), "true", "a real link is required");
+    assert.equal(server.log.contact.length, before);
+    await page.fill("#rf-link1", "https://soundcloud.com/example/demo");
+    await page.selectOption("#rf-type", "EP");
+    await page.selectOption("#rf-stage", "Recorded, not released");
+    await page.click("#recordsForm button[type=submit]");
+    await page.waitForFunction(() => document.querySelector("#recordsForm [data-form-status]").getAttribute("data-tone") === "ok");
+    const mail = server.log.contact[server.log.contact.length - 1];
+    assert.equal(mail.subject, "Website request — Records — Artist Submission — Ana García");
+    for (const line of [/Genre: Alt R&B/, /Stage: Recorded, not released/, /Link: https:\/\/soundcloud\.com\/example\/demo/, /EP/]) assert.match(mail.text, line);
+    assert.equal(await page.locator("#recordsForm input[type=file]").count(), 0);
     await context.close();
   });
 
@@ -191,7 +257,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.equal(await page.locator("#rtTimeSlots .slot.unavailable").count(), 1, "taken slots are shown as unavailable");
       await page.click("#rtTimeSlots .slot:not(.unavailable)");
       assert.equal(await page.textContent("#rtSumTime"), "10:00 – 12:00");
-      assert.equal(await page.textContent("#rtSumPrice"), "On confirmation", "no unapproved price");
+      assert.equal(await page.textContent("#rtSumPrice"), "€85", "approved 2-hour rate");
       const before = server.log.contact.length;
       await page.fill("#rt-name", "Ana García");
       await page.fill("#rt-email", "ana@example.com");
@@ -207,6 +273,13 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.equal(mail.subject, "Website request — Studio Rental — Ana García");
       assert.match(mail.text, /STUDIO RENTAL REQUEST \(self-operated, no engineer\)/);
       assert.match(mail.text, /Time: 10:00 – 12:00/);
+      assert.match(mail.text, /Price shown on the website: €85/);
+      assert.match(await page.textContent("#rtFormStatus"), /It is not a booking yet/);
+      // The request is marked on this device as Requested — never as a confirmed booking.
+      await page.click("#rtCalendarDays .calendar-day:not([disabled]) >> nth=0");
+      assert.match(await page.textContent("#rtTimeSlots .slot.requested"), /10:00 – 12:00 · Requested/);
+      assert.equal(await page.isDisabled("#rtTimeSlots .slot.requested"), true);
+      assert.equal(await page.locator("#rtCalendarDays .requested-day").count(), 1);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${width}: no horizontal scroll`);
       await context.close();
     }
@@ -545,15 +618,24 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     assert.equal(await page.inputValue("#bf-service"), "mastering", "service preselected");
     assert.equal(await page.inputValue("#bf-offer"), "standard", "standard mastering preselected");
     assert.equal(await page.isVisible("#bf-offer-field"), true);
-    for (const [text, offer] of [["Order beat + vocals", "beat-vocals"], ["Order full stems", "stems"]]) {
+    const MIX_CTAS = [
+      ["Mix beat + vocals · €89", "mixing", "beat-vocals", ["beat-vocals", "stems"]],
+      ["Mix full stems · €119", "mixing", "stems", ["beat-vocals", "stems"]],
+      ["Beat + vocals + master · €138", "mixmaster", "beat-vocals", ["beat-vocals", "stems"]],
+      ["Stems + master · €168", "mixmaster", "stems", ["beat-vocals", "stems"]],
+      ["Order mastering · €49", "mastering", "standard", ["standard"]],
+    ];
+    for (const [text, service, offer, offers] of MIX_CTAS) {
       await page.goto(`${server.base}/mixing.html`);
       assert.match(await page.getAttribute("a.btn:has-text('Email us')", "href"), /^mailto:/);
       await page.click(`#order a.btn:has-text('${text}')`);
-      await page.waitForURL(new RegExp(`/booking\\.html\\?service=mixmaster&offer=${offer}#bookingRequestForm$`));
-      assert.equal(await page.inputValue("#bf-service"), "mixmaster", "Mix & Master preselected");
-      assert.equal(await page.inputValue("#bf-offer"), offer);
+      await page.waitForURL(new RegExp(`/booking\\.html\\?service=${service}&offer=${offer}#bookingRequestForm$`));
+      assert.equal(await page.inputValue("#bf-service"), service, `${text}: service preselected`);
+      assert.equal(await page.inputValue("#bf-offer"), offer, `${text}: option preselected`);
+      const selected = await page.$eval("#bf-offer", (el) => el.options[el.selectedIndex].textContent);
+      assert.ok(selected.includes(text.split("· ")[1]), `${text}: same price in the form (${selected})`);
       // Only the options of the chosen service are offered.
-      assert.deepEqual(await page.$$eval("#bf-offer option", (os) => os.filter((o) => !o.hidden && !o.disabled && o.value).map((o) => o.value)), ["beat-vocals", "stems"]);
+      assert.deepEqual(await page.$$eval("#bf-offer option", (os) => os.filter((o) => !o.hidden && !o.disabled && o.value).map((o) => o.value)), offers);
     }
     await page.selectOption("#bf-service", "recording");
     assert.equal(await page.isVisible("#bf-offer-field"), false, "no option list for other services");
