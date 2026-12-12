@@ -13,6 +13,8 @@ const { createCheckoutHandler } = require("../../api/create-checkout-session");
 const { createReleaseHoldHandler } = require("../../api/release-hold");
 const { createBookingStatusHandler } = require("../../api/booking-status");
 const { createContactHandler } = require("../../api/contact");
+const { createSessionHandler } = require("../../api/admin/session");
+const { createAgendaHandler } = require("../../api/admin/agenda");
 
 const ROOT = path.resolve(__dirname, "../..");
 const TYPES = {
@@ -33,7 +35,8 @@ function applyVercelHeaders(res, pathname) {
   }
 }
 
-function startTestServer({ repository, contactMailer = null }) {
+// admin: { passwordHash, secret } enables the staff area (otherwise it answers 503 like an unconfigured deployment).
+function startTestServer({ repository, contactMailer = null, admin = null }) {
   const sessions = new Map();
   const log = { create: [], release: [], availability: 0 };
   let base = "";
@@ -61,7 +64,8 @@ function startTestServer({ repository, contactMailer = null }) {
     },
   };
 
-  const site = () => ({ siteUrl: base, allowedOrigins: new Set([base]) });
+  // The same server reached as localhost (Chromium keeps Secure cookies there, like on HTTPS).
+  const site = () => ({ siteUrl: base, allowedOrigins: new Set([base, base.replace("127.0.0.1", "localhost")]) });
   const availability = createAvailabilityHandler({ getRepository: () => repository });
   const checkout = createCheckoutHandler({
     getRepository: () => repository, getStripe: () => fakeStripe, getSite: site, getSalt: () => "e2e-salt-".repeat(5),
@@ -75,9 +79,12 @@ function startTestServer({ repository, contactMailer = null }) {
     sendEmail: contactMailer || (async (m) => { contactSent.push(m); return { messageId: "test" }; }),
   });
   log.contact = contactSent;
+  const adminEnv = admin ? { ADMIN_PASSWORD_HASH: admin.passwordHash, ADMIN_SESSION_SECRET: admin.secret } : {};
   const routes = {
     "/api/availability": availability, "/api/create-checkout-session": checkout, "/api/release-hold": release,
     "/api/booking-status": bookingStatus, "/api/contact": contact,
+    "/api/admin/session": createSessionHandler({ env: adminEnv, getSite: site }),
+    "/api/admin/agenda": createAgendaHandler({ env: adminEnv, getSite: site, getRepository: () => repository }),
   };
 
   const server = http.createServer(async (req, res) => {

@@ -20,6 +20,8 @@ function toDbError(error, status) {
   }
   const e = new DbError(error && error.message ? error.message : "Database error", code);
   if (status) e.status = status;
+  // RAISE … USING DETAIL (agenda conflicts: what is in the way, staff only)
+  if (code === "P0001" && error && typeof error.details === "string") e.detail = error.details;
   return e;
 }
 
@@ -66,6 +68,36 @@ function createSupabaseRepository(client) {
       });
       if (error) throw toDbError(error, status);
       return data || [];
+    },
+
+    // ---- technician agenda (staff session checked by the API) ----
+    async adminListAgenda(fromDate, toDate) {
+      const { data, error, status } = await client.rpc("admin_list_agenda", { p_from: fromDate, p_to: toDate });
+      if (error) throw toDbError(error, status);
+      return data || [];
+    },
+
+    async adminRecentAudit(limit) {
+      const { data, error, status } = await client.rpc("admin_recent_audit", { p_limit: limit });
+      if (error) throw toDbError(error, status);
+      return data || [];
+    },
+
+    async adminSaveEntry(e) {
+      const { data, error, status } = await client.rpc("admin_save_entry", {
+        p_id: e.id, p_kind: e.kind,
+        p_start_date: e.startDate, p_start_time: e.startTime, p_end_date: e.endDate, p_end_time: e.endTime,
+        p_title: e.title, p_note: e.note, p_customer_email: e.email, p_customer_phone: e.phone,
+        p_price_cents: e.priceCents, p_actor: e.actor,
+      });
+      if (error) throw toDbError(error, status);
+      return (data || [])[0];
+    },
+
+    async adminCancelEntry(entryType, id, actor) {
+      const { data, error, status } = await client.rpc("admin_cancel_entry", { p_entry_type: entryType, p_id: id, p_actor: actor });
+      if (error) throw toDbError(error, status);
+      return (data || [])[0];
     },
 
     // Temporarily holds a slot. Returns the new booking row (see SQL

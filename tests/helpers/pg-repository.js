@@ -41,6 +41,25 @@ function createPgRepository(pool) {
       );
       return rows;
     },
+    async adminListAgenda(fromDate, toDate) {
+      const { rows } = await pool.query("select * from public.admin_list_agenda($1::date, $2::date)", [fromDate, toDate]);
+      return rows;
+    },
+    async adminRecentAudit(limit) {
+      const { rows } = await pool.query("select * from public.admin_recent_audit($1)", [limit]);
+      return rows;
+    },
+    async adminSaveEntry(e) {
+      const { rows } = await pool.query(
+        "select * from public.admin_save_entry($1, $2, $3::date, $4::time, $5::date, $6::time, $7, $8, $9, $10, $11, $12)",
+        [e.id, e.kind, e.startDate, e.startTime, e.endDate, e.endTime, e.title, e.note, e.email, e.phone, e.priceCents, e.actor]
+      );
+      return rows[0];
+    },
+    async adminCancelEntry(entryType, id, actor) {
+      const { rows } = await pool.query("select * from public.admin_cancel_entry($1, $2, $3)", [entryType, id, actor]);
+      return rows[0];
+    },
     async createHold({ packageId, date, startTime, ipHash, releaseTokenHash }) {
       const { rows } = await pool.query(
         "select * from public.create_booking_hold($1, $2::date, $3::time, $4, $5)",
