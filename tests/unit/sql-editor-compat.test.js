@@ -18,6 +18,7 @@ const PASTE_FILES = [
   "migrations/20261111000000_closed_days.sql",
   "migrations/20261112000000_webhook.sql",
   "migrations/20261213000000_occupancy.sql",
+  "migrations/20261214000000_agenda.sql",
   "seed.sql",
   "holidays.sql",
   "cron.sql",

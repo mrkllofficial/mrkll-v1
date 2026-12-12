@@ -70,7 +70,8 @@ rows(n, step, status, detail) as (
               then 'APPLIED' else 'NOT APPLIED' end, null
   union all
   select 10, 'seed: settings / packages / start times',
-         case when (select count(*) from public.studio_settings) = 1 and (select count(*) from public.packages) = 3
+         case when (select count(*) from public.studio_settings) = 1
+               and (select count(*) from public.packages where id in ('starter', 'pro', 'legend')) = 3
                and (select count(*) from public.package_start_times) = 12 then 'APPLIED' else 'NOT APPLIED' end,
          null
   union all
@@ -88,6 +89,10 @@ rows(n, step, status, detail) as (
   union all
   select 14, 'migration 4: occupancy (get_occupancy)',
          case when to_regprocedure('public.get_occupancy(text, date, date)') is not null then 'APPLIED' else 'NOT APPLIED' end,
+         null
+  union all
+  select 15, 'migration 5: technician agenda',
+         case when to_regclass('public.admin_audit_log') is not null then 'APPLIED' else 'NOT APPLIED' end,
          null
 )
 select n as "#", step, status, detail from rows order by n;

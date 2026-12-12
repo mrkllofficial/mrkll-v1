@@ -108,5 +108,44 @@ ROWS=$("${PSQL[@]}" -At -c "select count(*) from bookings where status='pending_
 [ "$ROWS" = "1" ] || { echo "FAIL: overlapping parallel holds ($ROWS rows)"; exit 1; }
 echo "ok - only one overlapping hold survived"
 
+echo "== Agenda: 10 technicians save overlapping rentals at the same time"
+DAY2="$("${PSQL[@]}" -At -c "select '$DAY'::date + 1")"
+for i in $(seq 1 10); do
+  ( "${PSQL[@]}" -At -c "select reference from admin_save_entry(null, 'rental', '$DAY2', '1$((i % 4)):00', '$DAY2', '15:00', 'Race $i', null, null, null, null, 'Tech $i')" \
+      >"$WORK/a$i.out" 2>"$WORK/a$i.err" || true ) &
+done
+wait
+OK=$(cat "$WORK"/a*.out | grep -c '^MRK-' || true)
+CONFLICT=$(cat "$WORK"/a*.err | grep -c 'AGENDA_CONFLICT' || true)
+ROWS=$("${PSQL[@]}" -At -c "select count(*) from bookings where admin_kind = 'rental' and status = 'confirmed' and customer_name like 'Race %'")
+AUDIT=$("${PSQL[@]}" -At -c "select count(*) from admin_audit_log where actor like 'Tech %'")
+echo "  successes=$OK  refused(AGENDA_CONFLICT)=$CONFLICT  rows=$ROWS  audit=$AUDIT"
+if [ "$OK" != "1" ] || [ "$CONFLICT" != "9" ] || [ "$ROWS" != "1" ] || [ "$AUDIT" != "1" ]; then
+  echo "FAIL: agenda concurrency"; exit 1
+fi
+echo "ok - exactly one entry saved, the others got a clear conflict, one audit row"
+
+echo "== Agenda: maintenance racing with website holds on the same slot"
+DAY3="$("${PSQL[@]}" -At -c "select '$DAY'::date + 2")"
+for r in 1 2 3; do
+  "${PSQL[@]}" -c "delete from blackout_periods where reason = 'Race maintenance'; delete from bookings where client_ip_hash like 'race-%'" >/dev/null
+  ( "${PSQL[@]}" -At -c "select id from admin_save_entry(null, 'maintenance', '$DAY3', '09:00', '$DAY3', '23:00', 'Race maintenance', null, null, null, null, 'Tech M')" \
+      >"$WORK/m.out" 2>"$WORK/m.err" || true ) &
+  for i in $(seq 1 6); do
+    ( "${PSQL[@]}" -At -c "select reference from create_booking_hold('starter', '$DAY3', '$(echo 10:00 12:30 15:00 17:30 20:00 10:00 | cut -d' ' -f$i)', 'race-$r-$i', repeat(md5('race$r$i'), 2))" \
+        >/dev/null 2>&1 || true ) &
+  done
+  wait
+  BAD=$("${PSQL[@]}" -At -c "select count(*) from bookings b join blackout_periods bp on bp.period && tstzrange(b.starts_at, b.ends_at, '[)')
+                              where b.status in ('pending_payment','confirmed','needs_review')")
+  MAINT=$("${PSQL[@]}" -At -c "select count(*) from blackout_periods where reason = 'Race maintenance'")
+  HOLDS=$("${PSQL[@]}" -At -c "select count(*) from bookings where client_ip_hash like 'race-$r-%' and status = 'pending_payment'")
+  echo "  round $r: maintenance=$MAINT holds=$HOLDS overlapping=$BAD"
+  [ "$BAD" = "0" ] || { echo "FAIL: a hold and a closure overlap"; exit 1; }
+  if [ "$MAINT" = "1" ] && [ "$HOLDS" != "0" ]; then echo "FAIL: hold inside maintenance"; exit 1; fi
+  if [ "$MAINT" = "0" ]; then grep -q AGENDA_CONFLICT "$WORK/m.err" || { cat "$WORK/m.err"; echo "FAIL: maintenance refused without a conflict"; exit 1; }; fi
+done
+echo "ok - never a hold inside a closure: either the closure wins or it is refused with a conflict"
+
 echo
 echo "ALL CHECKS PASSED"
