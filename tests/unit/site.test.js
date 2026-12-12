@@ -11,7 +11,7 @@ const path = require("path");
 const ROOT = path.resolve(__dirname, "../..");
 const PAGES = fs.readdirSync(ROOT).filter((f) => f.endsWith(".html"));
 const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
-const NOINDEX = new Set(["checkout.html", "booking-success.html", "404.html", "studio-admin.html"]);
+const NOINDEX = new Set(["checkout.html", "booking-success.html", "404.html", "studio-admin.html", "studio-upload-test.html"]);
 
 test("every page has lang, a unique title and a description", () => {
   const titles = new Map();

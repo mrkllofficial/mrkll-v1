@@ -1,0 +1,46 @@
+<!--{
+  "title": "Upload test — MRKLL staff",
+  "description": "Private staff page of MRKLL Studios: proof of concept for large resumable uploads to the studio Google Drive.",
+  "robots": "noindex, nofollow",
+  "referrer": "no-referrer",
+  "chrome": false,
+  "bodyClass": "admin-page",
+  "scripts": ["js/drive-upload-core.js", "js/drive-poc.js"]
+}-->
+<!-- Phase 5.2 proof of concept, staff only, off unless DRIVE_POC_ENABLED=1.
+     The browser gets only the session URL of one file (created by the
+     server); never an OAuth token, the client secret or the refresh token. -->
+<div class="container admin-shell">
+  <header class="admin-top">
+    <a class="admin-brand" href="index.html">MRKLL</a>
+    <span class="admin-area">Upload test · staff only</span>
+    <span class="admin-area admin-motto">Where frequencies becomes reality</span>
+  </header>
+
+  <p class="form-status" id="pocStatus" role="status" aria-live="polite"></p>
+
+  <p id="pocSignIn" class="admin-card" hidden>Sign in on the <a class="inline-link" href="studio-admin.html">staff agenda</a> first, then come back to this page.</p>
+
+  <section id="pocApp" class="admin-card" aria-labelledby="poc-title" hidden>
+    <h1 id="poc-title" class="h3">Google Drive upload test</h1>
+    <p class="admin-hint">Use a test file (e.g. 2 GB of random data), never a client file. The file goes to the folder “MRKLL Client Uploads — TEST” of the studio Google Drive. The page checks: resumable session from the server, direct upload from this browser, deliberate interruption, resume from the offset confirmed by Google, size and MD5, owner.</p>
+    <div class="field">
+      <label for="pocFile">Test file</label>
+      <input type="file" id="pocFile">
+    </div>
+    <label class="check" for="pocInterrupt">
+      <input type="checkbox" id="pocInterrupt" checked>
+      <span>Interrupt once at about 40 % and resume automatically after 5 seconds</span>
+    </label>
+    <div class="form-actions">
+      <button type="button" class="btn btn--primary" id="pocStart" disabled>Start test</button>
+      <button type="button" class="btn btn--secondary" id="pocPause" disabled>Interrupt now</button>
+      <button type="button" class="btn btn--secondary" id="pocResume" disabled>Resume</button>
+    </div>
+    <progress id="pocProgress" max="100" value="0" class="poc-progress" aria-label="Upload progress"></progress>
+    <p class="admin-hint" id="pocProgressText">—</p>
+    <dl class="ag-summary" id="pocChecks"></dl>
+    <h2 class="h3">Log</h2>
+    <ol class="ag-audit poc-log" id="pocLog"></ol>
+  </section>
+</div>
