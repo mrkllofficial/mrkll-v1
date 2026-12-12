@@ -85,5 +85,9 @@ rows(n, step, status, detail) as (
   select 13, 'bookings stored',
          (select count(*) from public.bookings)::text,
          null
+  union all
+  select 14, 'migration 4: occupancy (get_occupancy)',
+         case when to_regprocedure('public.get_occupancy(text, date, date)') is not null then 'APPLIED' else 'NOT APPLIED' end,
+         null
 )
 select n as "#", step, status, detail from rows order by n;
