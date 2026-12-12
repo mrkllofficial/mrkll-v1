@@ -10,7 +10,7 @@ Data delle verifiche: **12 dicembre 2026**.
 
 ## 1. Motto
 
-Testo ufficiale, invariato: **"Where the frequencies becomes reality"**.
+Testo ufficiale, invariato: **"Where frequencies becomes reality"**.
 
 - È definito in un solo punto (`BRAND_LINE` in `scripts/site/build.js`) e generato in tutte le
   pagine: footer, brand line della home, meta description della home e `slogan` nei dati

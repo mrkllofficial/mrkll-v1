@@ -33,7 +33,7 @@ const INVENTORY_PATH = path.join(ROOT, "docs", "image-inventory.md");
 const SITE = "https://mrkll.com";
 const EMAIL = "contact@mrkll.com";
 // The official MRKLL motto: keep it exactly as written (approved wording).
-const BRAND_LINE = "Where the frequencies becomes reality";
+const BRAND_LINE = "Where frequencies becomes reality";
 
 // Approved public prices in euros (one source for every page and button).
 // Recording packages are also stored in the booking database (seed): the

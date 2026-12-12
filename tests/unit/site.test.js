@@ -185,11 +185,11 @@ test("generated pages match their sources (npm run site:check) and image slots a
 });
 
 test("the MRKLL motto appears exactly as approved, and the old line is gone", () => {
-  const MOTTO = "Where the frequencies becomes reality";
+  const MOTTO = "Where frequencies becomes reality";
   for (const p of PAGES) {
     const s = read(p);
     assert.ok(s.includes(MOTTO), `${p}: motto`);
-    assert.doesNotMatch(s, /Where Sound Becomes Frequencies|Where the frequencies become reality/i, `${p}: no other wording`);
+    assert.doesNotMatch(s, /Where Sound Becomes Frequencies|Where the frequencies become|frequencies become reality/i, `${p}: no other wording`);
   }
   assert.ok(read("index.html").includes(`"slogan": "${MOTTO}"`) || read("index.html").includes(`"slogan":"${MOTTO}"`), "structured data slogan");
 });
