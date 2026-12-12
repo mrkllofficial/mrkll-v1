@@ -34,6 +34,13 @@ function createPgRepository(pool) {
       );
       return rows;
     },
+    async getOccupancy(packageId, fromDate, toDate) {
+      const { rows } = await pool.query(
+        "select day, open_minutes, occupied_minutes, free_slots from public.get_occupancy($1, $2::date, $3::date)",
+        [packageId, fromDate, toDate]
+      );
+      return rows;
+    },
     async createHold({ packageId, date, startTime, ipHash, releaseTokenHash }) {
       const { rows } = await pool.query(
         "select * from public.create_booking_hold($1, $2::date, $3::time, $4, $5)",

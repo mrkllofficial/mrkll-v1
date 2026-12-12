@@ -79,12 +79,38 @@
     out_of_range: { classes: ["future-day"], selectable: false, label: "not yet bookable" },
   };
 
+  // Coarse occupancy level sent by the API (0–4, "full"). Holds are never
+  // counted; the level says how busy the room is, never by whom or why.
+  var OCCUPANCY = {
+    0: { cls: "occ-0", label: "free" },
+    1: { cls: "occ-1", label: "low occupancy" },
+    2: { cls: "occ-2", label: "moderate occupancy" },
+    3: { cls: "occ-3", label: "high occupancy" },
+    4: { cls: "occ-4", label: "nearly full" },
+    full: { cls: "occ-full", label: "no times left" },
+  };
+
+  // Only for days that are open and inside the booking window.
+  function occupancyView(day) {
+    if (!day || (day.status !== "available" && day.status !== "unavailable")) return null;
+    var v = Object.prototype.hasOwnProperty.call(OCCUPANCY, day.occupancy) ? OCCUPANCY[day.occupancy] : null;
+    if (!v) return null;
+    // An unavailable day that is not full (e.g. inside the 24-hour notice)
+    // keeps its plain "unavailable" wording.
+    var spoken = day.status === "available" || day.occupancy === "full";
+    return { cls: v.cls, label: spoken ? v.label : null };
+  }
+
   function dayView(day) {
     var view = DAY_VIEWS[day.status] || DAY_VIEWS.unavailable;
+    var occ = occupancyView(day);
+    var classes = view.classes.slice();
+    if (occ) classes.push("has-occ", occ.cls);
     return {
-      classes: view.classes.slice(),
+      classes: classes,
       selectable: view.selectable,
-      ariaLabel: dateLabel(day.date) + ", " + view.label,
+      occupancy: occ ? occ.cls : null,
+      ariaLabel: dateLabel(day.date) + ", " + view.label + (occ && occ.label ? ", " + occ.label : ""),
     };
   }
 
@@ -188,6 +214,7 @@
     addMonths: addMonths,
     leadingBlanks: leadingBlanks,
     dayView: dayView,
+    occupancyView: occupancyView,
     slotView: slotView,
     errorFor: errorFor,
     availabilityError: availabilityError,

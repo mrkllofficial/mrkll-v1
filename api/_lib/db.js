@@ -57,6 +57,17 @@ function createSupabaseRepository(client) {
       return data || [];
     },
 
+    // Aggregated daily occupancy (minutes + free start times), no personal data.
+    async getOccupancy(packageId, fromDate, toDate) {
+      const { data, error, status } = await client.rpc("get_occupancy", {
+        p_package_id: packageId,
+        p_from: fromDate,
+        p_to: toDate,
+      });
+      if (error) throw toDbError(error, status);
+      return data || [];
+    },
+
     // Temporarily holds a slot. Returns the new booking row (see SQL
     // create_booking_hold) or throws a DbError with a business code.
     async createHold({ packageId, date, startTime, ipHash, releaseTokenHash }) {

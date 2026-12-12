@@ -159,5 +159,36 @@ test("availability API against the real database", { skip: !DB_URL && "TEST_DATA
     assert.deepEqual(await flags("legend"), { "10:00": false, "12:30": false, "15:00": false });
     assert.equal((await day("legend")).status, "unavailable");
     assert.equal((await day("starter")).status, "available");
+    // the hold blocks, but a temporary payment hold is not occupancy
+    assert.equal((await day("starter")).occupancy, 0, "holds are not counted in the public occupancy");
+    assert.equal((await day("legend")).occupancy, "full", "no Legend start time left: full");
+  });
+
+  await t.test("occupancy levels: confirmed entries counted once, closures included, no private data", async () => {
+    const target = allDays.pro.filter((d) => d.status === "available" && d.date > time.addDays(today, 3)
+      && d.slots.every((s) => s.available))[3];
+    assert.ok(target, "a fully free day exists");
+    const month = target.date.slice(0, 7);
+    const day = async (id) => (await get({ package: id, month })).json.days.find((d) => d.date === target.date);
+    assert.equal((await day("pro")).occupancy, 0);
+    const at = (hhmm) => `(($1::date + time '${hhmm}') at time zone 'Europe/Madrid')`;
+    // staff entry 10:00–12:00 + 30 min buffer = 150 / 720 min → level 1
+    await pool.query(`insert into bookings (package_id, starts_at, status, source, customer_name, admin_notes, client_ip_hash)
+                      values ('starter', ${at("10:00")}, 'confirmed', 'admin', 'Private Name', 'private note', 'it-occ')`, [target.date]);
+    assert.equal((await day("pro")).occupancy, 1);
+    // maintenance overlapping the booking: union, 10:00–15:00 = 300 / 720 → level 2
+    await pool.query(`insert into blackout_periods (period, reason) values (tstzrange(${at("11:00")}, ${at("15:00")}, '[)'), 'Secret reason')`,
+      [target.date]);
+    try {
+      const pro = await day("pro");
+      assert.equal(pro.occupancy, 2);
+      assert.deepEqual(Object.keys(pro).sort(), ["date", "occupancy", "slots", "status"]);
+      const raw = JSON.stringify((await get({ package: "pro", month })).json);
+      assert.doesNotMatch(raw, /Private Name|private note|Secret reason|MRK-|_minutes|free_slots/i,
+        "no names, notes, reasons or references are exposed");
+    } finally {
+      await pool.query("delete from blackout_periods where reason = 'Secret reason'");
+      await pool.query("delete from bookings where client_ip_hash = 'it-occ'");
+    }
   });
 });

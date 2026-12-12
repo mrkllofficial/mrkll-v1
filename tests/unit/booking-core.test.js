@@ -47,13 +47,35 @@ test("calendar starts on Monday", () => {
 
 test("day states map to the existing calendar classes", () => {
   const v = (status) => core.dayView({ date: "2026-12-03", status, slots: [] });
-  assert.deepEqual(v("available"), { classes: [], selectable: true, ariaLabel: "3 December 2026, available" });
+  assert.deepEqual(v("available"), { classes: [], selectable: true, occupancy: null, ariaLabel: "3 December 2026, available" });
   assert.deepEqual(v("unavailable").classes, ["disabled", "booked-day"]);
   assert.deepEqual(v("closed").classes, ["disabled", "closed-day"]);
   assert.deepEqual(v("past").classes, ["past-day"]);
   assert.deepEqual(v("out_of_range").classes, ["future-day"]);
   for (const s of ["unavailable", "closed", "past", "out_of_range", "unknown"]) {
     assert.equal(v(s).selectable, false, s);
+  }
+});
+
+test("occupancy levels: class and accessible wording, never for closed or past days", () => {
+  const v = (status, occupancy) => core.dayView({ date: "2026-12-03", status, slots: [], occupancy });
+  const words = { 0: "free", 1: "low occupancy", 2: "moderate occupancy", 3: "high occupancy", 4: "nearly full" };
+  for (const [level, word] of Object.entries(words)) {
+    const view = v("available", Number(level));
+    assert.deepEqual(view.classes, ["has-occ", `occ-${level}`]);
+    assert.equal(view.occupancy, `occ-${level}`);
+    assert.equal(view.ariaLabel, `3 December 2026, available, ${word}`);
+  }
+  const full = v("unavailable", "full");
+  assert.deepEqual(full.classes, ["disabled", "booked-day", "has-occ", "occ-full"]);
+  assert.equal(full.ariaLabel, "3 December 2026, unavailable, no times left");
+  // unavailable for another reason (24-hour notice): bar shown, wording unchanged
+  assert.equal(v("unavailable", 2).ariaLabel, "3 December 2026, unavailable");
+  assert.equal(v("unavailable", 2).occupancy, "occ-2");
+  for (const [status, occ] of [["closed", "closed"], ["past", null], ["out_of_range", null], ["available", null],
+    ["available", undefined], ["available", 7], ["available", "busy"], ["available", "__proto__"]]) {
+    assert.equal(v(status, occ).occupancy, null, `${status}/${occ}`);
+    assert.ok(!v(status, occ).classes.includes("has-occ"));
   }
 });
 

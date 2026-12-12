@@ -584,6 +584,50 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await context.close();
   });
 
+  await t.test("occupancy: confirmed entries tint the day and fill its bar; payment holds are not counted", async () => {
+    // Two free open days far enough ahead not to collide with the other tests.
+    const { rows } = await pool.query(
+      `select d::text as day from (select current_date + i as d from generate_series(45, 80) i) x
+        where extract(isodow from d) between 1 and 6
+          and not exists (select 1 from blackout_periods bp
+                          where bp.period && tstzrange(d::timestamp at time zone 'Europe/Madrid', (d + 1)::timestamp at time zone 'Europe/Madrid'))
+          and not exists (select 1 from bookings b where b.status in ('pending_payment','confirmed','needs_review')
+                          and b.during && tstzrange(d::timestamp at time zone 'Europe/Madrid', (d + 1)::timestamp at time zone 'Europe/Madrid'))
+        order by d limit 2`);
+    assert.equal(rows.length, 2, "two free days found");
+    const [busyDay, heldDay] = rows.map((r) => r.day);
+    // staff entry Pro 10:00 (4 h + 30 min buffer = 270 / 720 min → 37.5 % → level 2)
+    await pool.query(`insert into bookings (package_id, starts_at, status, source, customer_name)
+                      values ('pro', (($1::date + time '10:00') at time zone 'Europe/Madrid'), 'confirmed', 'admin', 'E2E occupancy')`, [busyDay]);
+    await pool.query("select * from create_booking_hold('starter', $1::date, '10:00', 'e2e-occ', repeat(md5('e2e-occ'), 2))", [heldDay]);
+    try {
+      const page = await openPage({ pkg: "pro" });
+      while (!(await page.$(`[data-date="${busyDay}"]`))) {
+        await page.click("#nextMonth");
+        await idle(page);
+      }
+      const busy = await page.$(`[data-date="${busyDay}"]`);
+      assert.match(await busy.getAttribute("class"), /\bhas-occ\b.*\bocc-2\b/);
+      assert.match(await busy.getAttribute("aria-label"), /, available, moderate occupancy$/);
+      assert.equal(await busy.$$eval(".occ-bar", (e) => e.length), 1, "one bar under the date");
+      assert.equal(await busy.innerText(), String(Number(busyDay.slice(8))), "the visible text is still just the date");
+      const fill = await busy.$eval(".occ-bar", (el) => getComputedStyle(el, "::after").width);
+      const track = await busy.$eval(".occ-bar", (el) => el.getBoundingClientRect().width);
+      assert.ok(Math.abs(parseFloat(fill) - track * 0.5) < 1.5, `bar half filled (${fill} of ${track}px)`);
+      if (await page.$(`[data-date="${heldDay}"]`)) {
+        const held = await page.$(`[data-date="${heldDay}"]`);
+        assert.match(await held.getAttribute("class"), /\bocc-0\b/, "a payment hold is not counted as occupancy");
+      }
+      const legend = await page.textContent(".occupancy-legend");
+      assert.match(legend, /Studio occupancy\s*Free\s*Full/);
+      assert.doesNotMatch(await page.content(), /E2E occupancy/, "no names in the page");
+      assert.deepEqual(page.errors, []);
+      await page.context().close();
+    } finally {
+      await pool.query("delete from bookings where customer_name = 'E2E occupancy' or client_ip_hash = 'e2e-occ'");
+    }
+  });
+
   await t.test("mobile (390×844): single column, no horizontal overflow, usable tap targets", async () => {
     const page = await openPage({ width: 390, height: 844 });
     const m = await page.evaluate(() => {

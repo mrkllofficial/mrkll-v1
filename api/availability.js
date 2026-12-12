@@ -10,8 +10,17 @@
 //   package: { id, name, durationMinutes, priceCents, currency },
 //   days: [{ date: "2026-12-03",
 //            status: "available" | "unavailable" | "closed" | "past" | "out_of_range",
-//            slots: [{ start: "10:00", end: "12:00", available: true }] }]
+//            slots: [{ start: "10:00", end: "12:00", available: true }],
+//            occupancy: 0 | 1 | 2 | 3 | 4 | "full" | "closed" | null }]
 // }
+//
+// `occupancy` is a coarse level of how busy the (single) studio room is that
+// day: the union of confirmed bookings, staff entries and closures inside
+// the opening hours (temporary payment holds are not counted). 0 = free,
+// 1 ≤ 25 %, 2 ≤ 50 %, 3 ≤ 75 %, 4 > 75 %, "full" = no start time of this
+// package left (can happen below 100 %), "closed" = studio closed, null =
+// past, beyond the booking horizon, or occupancy not available. Only the
+// level leaves the server: no minutes, names, reasons or notes.
 // 400 INVALID_INPUT | MONTH_OUT_OF_RANGE   404 PACKAGE_NOT_FOUND
 // 405 METHOD_NOT_ALLOWED                   500 CONFIG_ERROR   503 SERVICE_UNAVAILABLE
 //
@@ -35,18 +44,53 @@ function toIsoDate(value) {
   return String(value).slice(0, 10);
 }
 
-function mapDay(row) {
+// Coarse occupancy level of one day (see the header). `occ` is a row of
+// get_occupancy or undefined when occupancy could not be read.
+function occupancyLevel(status, occ) {
+  if (status === "past" || status === "out_of_range") return null;
+  if (status === "closed") return "closed";
+  if (!occ) return null;
+  const open = Number(occ.open_minutes);
+  const used = Number(occ.occupied_minutes);
+  const free = Number(occ.free_slots);
+  if (!Number.isFinite(open) || !Number.isFinite(used) || !Number.isFinite(free)) return null;
+  if (open <= 0) return "closed";
+  if (free <= 0) return "full";
+  if (used <= 0) return 0;
+  const pct = (used / open) * 100;
+  if (pct <= 25) return 1;
+  if (pct <= 50) return 2;
+  if (pct <= 75) return 3;
+  return 4;
+}
+
+function mapDay(row, occByDate) {
   const status = DAY_STATUSES.has(row.status) ? row.status : "unavailable";
   const slots = Array.isArray(row.slots) ? row.slots : [];
+  const date = toIsoDate(row.day);
   return {
-    date: toIsoDate(row.day),
+    date,
     status,
     slots: slots.map((slot) => ({
       start: String(slot.start),
       end: String(slot.end),
       available: slot.available === true,
     })),
+    occupancy: occupancyLevel(status, occByDate && occByDate.get(date)),
   };
+}
+
+// Occupancy is an enhancement: if it cannot be read (e.g. migration 4 not
+// applied yet) the calendar still works, without the levels.
+async function readOccupancy(repository, packageId, first, last) {
+  if (typeof repository.getOccupancy !== "function") return null;
+  try {
+    const rows = await repository.getOccupancy(packageId, first, last);
+    return new Map((rows || []).map((r) => [toIsoDate(r.day), r]));
+  } catch (error) {
+    log("warn", "occupancy_unavailable", { message: error && error.message, code: error && error.code });
+    return null;
+  }
 }
 
 // What went wrong while creating the Supabase client, without any value.
@@ -111,7 +155,10 @@ function createAvailabilityHandler({
       }
 
       const { first, last } = monthBounds(month);
-      const rows = await repository.getAvailability(packageId, first, last);
+      const [rows, occByDate] = await Promise.all([
+        repository.getAvailability(packageId, first, last),
+        readOccupancy(repository, packageId, first, last),
+      ]);
 
       return sendJson(res, 200, {
         timezone,
@@ -126,7 +173,7 @@ function createAvailabilityHandler({
           priceCents: Number(pkg.price_cents),
           currency: String(pkg.currency).toUpperCase(),
         },
-        days: rows.map(mapDay),
+        days: rows.map((row) => mapDay(row, occByDate)),
       });
     } catch (error) {
       const known = mapDbError(error);
@@ -149,3 +196,4 @@ function createAvailabilityHandler({
 module.exports = createAvailabilityHandler();
 module.exports.createAvailabilityHandler = createAvailabilityHandler;
 module.exports.initErrorDetail = initErrorDetail;
+module.exports.occupancyLevel = occupancyLevel;

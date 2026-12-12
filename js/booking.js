@@ -185,6 +185,12 @@
       cell.textContent = String(Number(day.date.slice(8)));
       cell.setAttribute("data-date", day.date);
       cell.setAttribute("aria-label", view.ariaLabel);
+      if (view.occupancy) {
+        var bar = document.createElement("span");
+        bar.className = "occ-bar";
+        bar.setAttribute("aria-hidden", "true");
+        cell.appendChild(bar);
+      }
       cell.disabled = !view.selectable || state.submitting;
       if (day.date === state.selectedDate) {
         cell.classList.add("active");

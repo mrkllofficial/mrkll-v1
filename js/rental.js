@@ -199,17 +199,40 @@
       var label = d + " " + MONTHS[+p[1] - 1];
       var mine = requestedOn(iso).length > 0;
       if (mine) { button.classList.add("requested-day"); label += ", your request sent"; }
+      var occ = occupancyOf(day);
+      if (occ) {
+        button.classList.add("has-occ", occ.cls);
+        var bar = document.createElement("span");
+        bar.className = "occ-bar";
+        bar.setAttribute("aria-hidden", "true");
+        button.appendChild(bar);
+      }
+      var occLabel = occ && occ.label ? ", " + occ.label : "";
       if (status === "available") {
-        button.setAttribute("aria-label", label + ", available");
+        button.setAttribute("aria-label", label + ", available" + occLabel);
         if (iso === state.date) { button.classList.add("active"); button.setAttribute("aria-pressed", "true"); }
         else button.setAttribute("aria-pressed", "false");
       } else {
         button.disabled = true;
         button.classList.add(status === "unavailable" ? "booked-day" : status === "past" ? "past-day" : status === "closed" ? "closed-day" : "future-day");
-        button.setAttribute("aria-label", label + (status === "unavailable" ? ", unavailable" : ", not bookable"));
+        button.setAttribute("aria-label", label + (status === "unavailable" ? ", unavailable" : ", not bookable") + occLabel);
       }
       daysEl.appendChild(button);
     }
+  }
+
+  // Coarse occupancy level from the API (0–4, "full"); temporary payment
+  // holds are never counted. Same wording as js/booking-core.js.
+  var OCCUPANCY = {
+    0: ["occ-0", "free"], 1: ["occ-1", "low occupancy"], 2: ["occ-2", "moderate occupancy"],
+    3: ["occ-3", "high occupancy"], 4: ["occ-4", "nearly full"], full: ["occ-full", "no times left"],
+  };
+  function occupancyOf(day) {
+    if (!day || (day.status !== "available" && day.status !== "unavailable")) return null;
+    var v = Object.prototype.hasOwnProperty.call(OCCUPANCY, day.occupancy) ? OCCUPANCY[day.occupancy] : null;
+    if (!v) return null;
+    var spoken = day.status === "available" || day.occupancy === "full";
+    return { cls: v[0], label: spoken ? v[1] : null };
   }
 
   function renderSlots() {

@@ -103,8 +103,48 @@ test("response shape: package info, days and slots", async () => {
     date: "2026-12-07",
     status: "available",
     slots: [{ start: "10:00", end: "14:00", available: true }, { start: "12:30", end: "16:30", available: false }],
+    occupancy: null,
   });
-  assert.deepEqual(r.json.days[1], { date: "2026-12-08", status: "closed", slots: [] });
+  assert.deepEqual(r.json.days[1], { date: "2026-12-08", status: "closed", slots: [], occupancy: "closed" });
+});
+
+test("occupancy level per day: union minutes / open minutes, full when no start time is left", async () => {
+  const occ = (day, open, used, free) => ({ day, open_minutes: open, occupied_minutes: used, free_slots: free });
+  const repo = fakeRepository({
+    async getAvailability() {
+      return ["01", "02", "03", "04", "05", "06", "07", "08", "09"].map((d) => ({ day: `2026-12-${d}`, status: "available", slots: [] }))
+        .concat([{ day: "2026-12-10", status: "closed", slots: [] }, { day: "2026-12-11", status: "past", slots: [] },
+          { day: "2026-12-12", status: "out_of_range", slots: [] }, { day: "2026-12-13", status: "unavailable", slots: [] }]);
+    },
+    async getOccupancy(id, from, to) {
+      repo.occCall = { id, from, to };
+      return [occ("2026-12-01", 720, 0, 4), occ("2026-12-02", 720, 180, 3), occ("2026-12-03", 720, 181, 3),
+        occ("2026-12-04", 720, 360, 2), occ("2026-12-05", 720, 540, 1), occ("2026-12-06", 720, 541, 1),
+        occ("2026-12-07", 720, 540, 0), occ("2026-12-08", 720, 720, 0), occ("2026-12-09", 0, 0, 0),
+        occ("2026-12-10", 0, 0, 0), occ("2026-12-11", 720, 720, 0), occ("2026-12-12", 720, 0, 4), occ("2026-12-13", 720, 0, 4)];
+    },
+  });
+  const r = await invoke(handlerWith(repo), { query: { package: "legend", month: "2026-12" } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(repo.occCall, { id: "legend", from: "2026-12-01", to: "2026-12-31" });
+  assert.deepEqual(r.json.days.map((d) => d.occupancy), [0, 1, 2, 2, 3, 4, "full", "full", "closed", "closed", null, null, 0]);
+  const json = JSON.stringify(r.json);
+  assert.doesNotMatch(json, /minutes|free_slots|occupied/, "only the level leaves the server");
+});
+
+test("occupancy failure never breaks the calendar", async () => {
+  const lines = [];
+  const original = console.log;
+  console.log = (line) => lines.push(line);
+  try {
+    const repo = fakeRepository({ async getOccupancy() { const e = new Error("function get_occupancy does not exist"); e.code = "42883"; throw e; } });
+    const r = await invoke(handlerWith(repo), { query: { package: "pro", month: "2026-12" } });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json.days.map((d) => d.occupancy), [null, "closed"]);
+    assert.ok(lines.some((l) => /occupancy_unavailable/.test(l)));
+  } finally {
+    console.log = original;
+  }
 });
 
 test("the three packages report the approved durations and prices", async () => {
@@ -224,5 +264,7 @@ test("supabase repository calls the right RPC and tables", async () => {
   assert.equal(await repo.getPackage("pro"), null);
   await assert.rejects(repo.getAvailability("pro", "2026-12-01", "2026-12-31"), (e) => e.code === "P0001" && e.message === "SLOT_UNAVAILABLE");
   assert.deepEqual(log.find((l) => l[0] === "rpc"), ["rpc", "get_availability", { p_package_id: "pro", p_from: "2026-12-01", p_to: "2026-12-31" }]);
+  await assert.rejects(repo.getOccupancy("pro", "2026-12-01", "2026-12-31"), (e) => e.code === "P0001");
+  assert.deepEqual(log.filter((l) => l[0] === "rpc")[1], ["rpc", "get_occupancy", { p_package_id: "pro", p_from: "2026-12-01", p_to: "2026-12-31" }]);
   assert.ok(log.some((l) => l[0] === "eq" && l[1] === "packages" && l[2] === "active" && l[3] === true), "only active packages");
 });

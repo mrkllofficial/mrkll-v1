@@ -250,7 +250,8 @@ test("checkout and release against the real database", { skip: !DB_URL && "TEST_
           const text = JSON.stringify(r.json);
           assert.doesNotMatch(text, /Rental test|Maintenance test|internal|customer|admin|reason/i);
           const day = r.json.days.find((d) => d.date === date);
-          assert.deepEqual(Object.keys(day).sort(), ["date", "slots", "status"]);
+          assert.deepEqual(Object.keys(day).sort(), ["date", "occupancy", "slots", "status"]);
+          assert.ok([0, 1, 2, 3, 4, "full", "closed", null].includes(day.occupancy), "occupancy is only a coarse level");
           for (const slot of day.slots) assert.deepEqual(Object.keys(slot).sort(), ["available", "end", "start"]);
         }
       }
