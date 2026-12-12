@@ -15,6 +15,7 @@ const { createBookingStatusHandler } = require("../../api/booking-status");
 const { createContactHandler } = require("../../api/contact");
 const { createSessionHandler } = require("../../api/admin/session");
 const { createAgendaHandler } = require("../../api/admin/agenda");
+const { createDrivePocHandler } = require("../../api/admin/drive-poc");
 
 const ROOT = path.resolve(__dirname, "../..");
 const TYPES = {
@@ -36,7 +37,8 @@ function applyVercelHeaders(res, pathname) {
 }
 
 // admin: { passwordHash, secret } enables the staff area (otherwise it answers 503 like an unconfigured deployment).
-function startTestServer({ repository, contactMailer = null, admin = null }) {
+// drive: a fake Google Drive client enables the upload proof of concept (DRIVE_POC_ENABLED=1).
+function startTestServer({ repository, contactMailer = null, admin = null, drive = null }) {
   const sessions = new Map();
   const log = { create: [], release: [], availability: 0 };
   let base = "";
@@ -85,6 +87,10 @@ function startTestServer({ repository, contactMailer = null, admin = null }) {
     "/api/booking-status": bookingStatus, "/api/contact": contact,
     "/api/admin/session": createSessionHandler({ env: adminEnv, getSite: site }),
     "/api/admin/agenda": createAgendaHandler({ env: adminEnv, getSite: site, getRepository: () => repository }),
+    "/api/admin/drive-poc": createDrivePocHandler({
+      env: { ...adminEnv, DRIVE_POC_ENABLED: drive ? "1" : "" },
+      getSite: site, getDrive: () => drive,
+    }),
   };
 
   const server = http.createServer(async (req, res) => {
