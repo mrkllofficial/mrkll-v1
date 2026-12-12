@@ -9,6 +9,11 @@ Studio Rental e Recording Sessions usano **la stessa sala**. Leggono quindi la s
 
 Il pubblico vede solo **Available / Unavailable / Closed**. Non vede mai nomi, motivi o il tipo di impegno.
 
+> **Novità Phase 5.1 — Agenda tecnici.** Dopo l'approvazione e l'esecuzione della migrazione 5
+> (`20261214000000_agenda.sql`), rental confermati, uso interno, manutenzioni e chiusure si gestiscono
+> dalla pagina privata `studio-admin.html` (vedi «Agenda tecnici» in fondo), senza SQL. Le query qui
+> sotto restano valide come procedura di emergenza.
+
 > Queste istruzioni sono modelli da usare voi, nel SQL Editor di Supabase. Nessuna query di questo documento è stata eseguita.
 > Provatele prima sullo staging.
 > Gli orari si scrivono in ora di Barcellona, con la conversione `at time zone 'Europe/Madrid'` come negli esempi.
@@ -63,3 +68,34 @@ Il test `tests/integration/checkout.test.js`, caso "one room…", controlla su u
 - un rental confermato e un blocco di manutenzione rendano non disponibili gli orari sovrapposti di **tutti** i pacchetti;
 - il checkout non possa sovrapporsi a loro;
 - la risposta pubblica non contenga nomi, motivi o tipo di impegno.
+
+## Agenda tecnici (`studio-admin.html`, Phase 5.1)
+
+Pagina privata (noindex, non collegata dal sito). Ogni richiesta è verificata sul server
+(`/api/admin/session`, `/api/admin/agenda`); la pagina non contiene dati propri.
+
+**Attivazione (solo Preview, a cura di Carlo):**
+
+1. In locale: `node scripts/admin-password.js` → chiede la password dello studio due volte (senza mostrarla)
+   e stampa `ADMIN_PASSWORD_HASH` (hash scrypt, non la password) e `ADMIN_SESSION_SECRET` (casuale).
+2. Vercel → Settings → Environment Variables → ambiente **Preview**, tipo **Sensitive**: incollare i due valori.
+   Non incollarli mai in chat, commit o ticket.
+3. Redeploy della Preview. Senza le due variabili l'area staff risponde «not enabled» (503).
+4. La migrazione 5 deve essere stata approvata ed eseguita sullo staging con il workflow protetto
+   (dopo la migrazione 4).
+
+**Uso:**
+
+- Accesso con nome (finisce nel registro modifiche) + password dello studio. Sessione di 12 ore in un cookie
+  `__Host-` HttpOnly/Secure/SameSite=Strict. Cambiare password o segreto chiude tutte le sessioni.
+- **Add entry** → tipo (Studio rental / Internal use / Maintenance / Closure), inizio, fine, nome o motivo,
+  contatti e importo (solo rental) → **Review** → riepilogo → **Confirm**. Nulla viene salvato prima della conferma.
+- Sovrapposizioni rifiutate dal database sotto lock, con messaggio che dice cosa occupa la sala
+  (es. «Overlaps recording session MRK-… (10:00 – 14:30, cleaning buffer included)»). Nessuna sovrascrittura.
+- Rental e uso interno bloccano la sala fino a 30 minuti dopo la fine (buffer di pulizia), come le sessioni online.
+- Le sessioni pagate online e i pagamenti in corso sono visibili ma **non modificabili** qui (rimborsi da Stripe).
+  Le festività (`Festiu …`) sono di sola lettura.
+- **Cancel / Remove** → conferma → la fascia torna prenotabile online. Le voci annullate restano nel database
+  (stato `cancelled`) e ogni creazione/modifica/annullamento resta in `admin_audit_log` (chi, quando, cosa;
+  senza e-mail, telefono o note del cliente).
+- Il calendario pubblico riceve solo «unavailable» e un livello di occupazione aggregato: mai nomi, motivi o note.

@@ -1502,3 +1502,52 @@ h2.title-s, .title-s { font-size: clamp(30px, 2.8vw, 40px); line-height: 1; -web
   .reveal-on { opacity: 1; transform: none; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- Staff agenda (studio-admin.html, noindex) ------------------ */
+.admin-page .whatsapp-float { display: none !important; }
+.admin-shell { padding-block: 32px 96px; display: grid; gap: 24px; max-width: 980px; }
+.admin-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.admin-brand { font-family: var(--font-display); font-size: 28px; letter-spacing: .04em; color: var(--red); }
+.admin-area { color: var(--text-3); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+.admin-user { margin-left: auto; color: var(--text-2); font-size: 14px; }
+.admin-page button.inline-link { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+.admin-card { background: var(--surface-1, #0d0d0d); border: 1px solid var(--line); border-radius: var(--r-m, 12px); padding: clamp(20px, 4vw, 32px); display: grid; gap: 16px; }
+.admin-card .form { gap: 16px; }
+.admin-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.admin-head h1 { margin: 0; }
+.admin-nav { display: inline-flex; align-items: center; gap: 12px; margin-right: auto; }
+.admin-nav strong { min-width: 9.5em; text-align: center; font-variant-numeric: tabular-nums; }
+.admin-hint { margin: 0; color: var(--text-3); font-size: 14px; line-height: 1.6; }
+.admin-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--text-3); }
+.admin-legend li { display: inline-flex; align-items: center; gap: 8px; }
+.ag-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; background: var(--text-3); }
+.ag-dot[data-kind="recording"] { background: var(--text); }
+.ag-dot[data-kind="hold"] { background: transparent; border: 1.5px dashed var(--text-2); }
+.ag-dot[data-kind="rental"] { background: var(--red); }
+.ag-dot[data-kind="internal"] { background: transparent; border: 2px solid var(--red); }
+.ag-dot[data-kind="staff"] { background: var(--text-2); }
+.ag-dot[data-kind="maintenance"] { background: #8a8a8a; border-radius: 2px; }
+.ag-dot[data-kind="closure"], .ag-dot[data-kind="holiday"] { background: transparent; border: 1.5px solid #5c5c5c; border-radius: 2px; }
+.ag-list { display: grid; gap: 20px; }
+.ag-list[aria-busy="true"] { opacity: .5; }
+.ag-day { display: grid; gap: 8px; }
+.ag-day-title { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
+.ag-entry { border: 1px solid var(--line); border-left: 3px solid var(--line-strong); border-radius: var(--r-s, 8px); padding: 12px 14px; display: grid; gap: 4px; background: var(--surface-2); }
+.ag-entry[data-kind="rental"], .ag-entry[data-kind="internal"] { border-left-color: var(--red); }
+.ag-entry[data-kind="recording"] { border-left-color: var(--text); }
+.ag-entry[data-kind="maintenance"], .ag-entry[data-kind="closure"], .ag-entry[data-kind="holiday"] { border-left-color: #5c5c5c; background: transparent; }
+.ag-entry-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.ag-time { font-variant-numeric: tabular-nums; }
+.ag-kind { color: var(--text-3); font-size: 13px; }
+.ag-title { margin: 0; color: var(--text); }
+.ag-meta, .ag-note { margin: 0; color: var(--text-3); font-size: 13px; overflow-wrap: anywhere; }
+.ag-note { white-space: pre-line; color: var(--text-2); }
+.ag-actions { display: flex; gap: 20px; margin-top: 4px; font-size: 14px; }
+.ag-danger { text-decoration-color: var(--red-line) !important; }
+.admin-confirm { border-color: var(--red-line); }
+.admin-confirm:focus { outline: none; }
+.ag-summary { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; font-size: 15px; }
+.ag-summary dt { color: var(--text-3); }
+.ag-summary dd { margin: 0; overflow-wrap: anywhere; }
+.ag-audit { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; color: var(--text-2); font-size: 14px; }
+.admin-page .field[hidden] { display: none; }

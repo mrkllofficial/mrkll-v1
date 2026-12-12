@@ -1,0 +1,141 @@
+<!--{
+  "title": "Studio agenda — MRKLL staff",
+  "description": "Private staff area of MRKLL Studios: technician agenda for studio rentals, internal use, maintenance and closures.",
+  "robots": "noindex, nofollow",
+  "referrer": "no-referrer",
+  "chrome": false,
+  "bodyClass": "admin-page",
+  "scripts": ["js/admin.js"]
+}-->
+<!-- Staff only. Every request is checked on the server (/api/admin/*,
+     signed HttpOnly session cookie); this page holds no data by itself.
+     Nothing here is shown on the public calendar except aggregated levels. -->
+<div class="container admin-shell">
+  <header class="admin-top">
+    <a class="admin-brand" href="index.html">MRKLL</a>
+    <span class="admin-area">Studio agenda · staff only</span>
+    <span class="admin-area admin-motto">Where frequencies becomes reality</span>
+    <span class="admin-user" id="adminUser" hidden><span id="adminUserName"></span> · <button type="button" class="inline-link" id="adminLogout">Sign out</button></span>
+  </header>
+
+  <p class="form-status" id="adminStatus" role="status" aria-live="polite"></p>
+
+  <!-- 1. sign in -->
+  <section id="adminLogin" class="admin-card" aria-labelledby="login-title" hidden>
+    <h1 id="login-title" class="h3">Staff sign in</h1>
+    <form class="form" id="adminLoginForm" novalidate>
+      <div class="field">
+        <label for="al-name">Your name <span class="optional">(shown in the change log)</span></label>
+        <input type="text" id="al-name" name="name" autocomplete="name" maxlength="40" required>
+      </div>
+      <div class="field">
+        <label for="al-password">Studio password</label>
+        <input type="password" id="al-password" name="password" autocomplete="current-password" maxlength="200" required>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn--primary">Sign in</button>
+      </div>
+    </form>
+  </section>
+
+  <p id="adminOff" class="admin-card" hidden>The staff area is not enabled on this deployment.</p>
+
+  <!-- 2. agenda -->
+  <div id="adminApp" hidden>
+    <section class="admin-card" aria-labelledby="agenda-title">
+      <div class="admin-head">
+        <h1 id="agenda-title" class="h3">Agenda</h1>
+        <div class="admin-nav">
+          <button type="button" class="calendar-nav" id="agPrev" aria-label="Previous month">‹</button>
+          <strong id="agMonth" aria-live="polite"></strong>
+          <button type="button" class="calendar-nav" id="agNext" aria-label="Next month">›</button>
+        </div>
+        <button type="button" class="btn btn--primary" id="agAdd">Add entry</button>
+      </div>
+      <p class="admin-hint">One room for everything: recording sessions booked online, studio rentals, internal use, maintenance and closures. Times are Barcelona time. A 30-minute cleaning buffer follows every rental and internal use.</p>
+      <ul class="admin-legend" aria-label="Entry types">
+        <li><i class="ag-dot" data-kind="recording"></i>Recording (online, read-only)</li>
+        <li><i class="ag-dot" data-kind="hold"></i>Payment in progress</li>
+        <li><i class="ag-dot" data-kind="rental"></i>Studio rental</li>
+        <li><i class="ag-dot" data-kind="internal"></i>Internal use</li>
+        <li><i class="ag-dot" data-kind="maintenance"></i>Maintenance</li>
+        <li><i class="ag-dot" data-kind="closure"></i>Closure / holiday</li>
+      </ul>
+      <div id="agList" class="ag-list" aria-live="polite"></div>
+    </section>
+
+    <!-- add / edit -->
+    <section class="admin-card" id="agEditor" aria-labelledby="editor-title" hidden>
+      <h2 id="editor-title" class="h3">Add entry</h2>
+      <form class="form" id="agForm" novalidate>
+        <div class="form-grid">
+          <div class="field span-2">
+            <label for="ag-kind">Type</label>
+            <select id="ag-kind" name="kind" required>
+              <option value="rental">Studio rental (confirmed)</option>
+              <option value="internal">Internal use</option>
+              <option value="maintenance">Maintenance</option>
+              <option value="closure">Closure</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ag-start-date">Start date</label>
+            <input type="date" id="ag-start-date" name="startDate" required>
+          </div>
+          <div class="field">
+            <label for="ag-start-time">Start time</label>
+            <input type="time" id="ag-start-time" name="startTime" step="900" required>
+          </div>
+          <div class="field">
+            <label for="ag-end-date">End date</label>
+            <input type="date" id="ag-end-date" name="endDate" required>
+          </div>
+          <div class="field">
+            <label for="ag-end-time">End time</label>
+            <input type="time" id="ag-end-time" name="endTime" step="900" required>
+          </div>
+          <div class="field span-2">
+            <label for="ag-title" id="ag-title-label">Client or artist</label>
+            <input type="text" id="ag-title" name="title" maxlength="120" required>
+          </div>
+          <div class="field" data-for="booking">
+            <label for="ag-email">Client e-mail <span class="optional">(optional)</span></label>
+            <input type="email" id="ag-email" name="email" maxlength="254" autocomplete="off">
+          </div>
+          <div class="field" data-for="booking">
+            <label for="ag-phone">Client phone <span class="optional">(optional)</span></label>
+            <input type="tel" id="ag-phone" name="phone" maxlength="40" autocomplete="off">
+          </div>
+          <div class="field" data-for="rental">
+            <label for="ag-price">Agreed amount in € <span class="optional">(optional, for your records)</span></label>
+            <input type="number" id="ag-price" name="price" min="0" max="100000" step="0.01" inputmode="decimal">
+          </div>
+          <div class="field span-2">
+            <label for="ag-note">Note <span class="optional">(optional, staff only)</span></label>
+            <textarea id="ag-note" name="note" maxlength="1000" rows="3"></textarea>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn--primary" id="agReview">Review</button>
+          <button type="button" class="btn btn--secondary" id="agCloseEditor">Close</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- confirmation step (create / update / cancel) -->
+    <section class="admin-card admin-confirm" id="agConfirm" aria-labelledby="confirm-title" tabindex="-1" hidden>
+      <h2 id="confirm-title" class="h3">Please confirm</h2>
+      <dl class="ag-summary" id="agConfirmSummary"></dl>
+      <p class="admin-hint" id="agConfirmNote"></p>
+      <div class="form-actions">
+        <button type="button" class="btn btn--primary" id="agConfirmYes">Confirm</button>
+        <button type="button" class="btn btn--secondary" id="agConfirmNo">Back</button>
+      </div>
+    </section>
+
+    <section class="admin-card" aria-labelledby="audit-title">
+      <h2 id="audit-title" class="h3">Recent changes</h2>
+      <ol id="agAudit" class="ag-audit"></ol>
+    </section>
+  </div>
+</div>
