@@ -108,23 +108,8 @@ test("hasAvailableDay", () => {
   assert.equal(core.hasAvailableDay(null), false);
 });
 
-test("engineer hours: only start times from 19:00 stay bookable, days without any become 'no sessions'", () => {
-  const days = [
-    { date: "2027-02-01", status: "available", slots: [{ start: "10:00", available: true }, { start: "20:00", available: true }] },
-    { date: "2027-02-02", status: "available", slots: [{ start: "10:00", available: true }, { start: "20:00", available: false }] },
-    { date: "2027-02-03", status: "available", slots: [{ start: "10:00", available: true }, { start: "15:00", available: true }] },
-    { date: "2027-02-07", status: "closed", slots: [] },
-    { date: "2027-01-31", status: "past", slots: [] },
-  ];
-  const out = core.applyStaffing(days, "19:00");
-  assert.deepEqual(out.map((d) => d.status), ["available", "unavailable", "no_sessions", "closed", "past"]);
-  assert.deepEqual(out[0].slots.map((s) => s.start), ["20:00"]);
-  assert.equal(days[0].slots.length, 2, "the API data is not mutated");
-  assert.equal(core.dayView(out[2]).selectable, false);
-  assert.match(core.dayView(out[2]).ariaLabel, /no session times with the engineer$/);
-  assert.match(core.dayView(out[1]).ariaLabel, /, unavailable$/);
-  assert.equal(core.applyStaffing(days, ""), days, "no filter when the hours are not configured");
-  assert.equal(core.noStaffedTimes(out), false);
-  assert.equal(core.noStaffedTimes(core.applyStaffing([days[2], days[3]], "19:00")), true);
-  assert.equal(core.noStaffedTimes([days[3]]), false, "a closed month is not a staffing problem");
+test("the public calendar shows the real availability: no hidden hours, taken days are only 'unavailable'", () => {
+  assert.equal(core.applyStaffing, undefined, "no client-side filter of start times");
+  assert.match(core.dayView({ date: "2027-02-02", status: "unavailable" }).ariaLabel, /, unavailable$/);
+  assert.equal(core.dayView({ date: "2027-02-02", status: "unavailable" }).selectable, false);
 });

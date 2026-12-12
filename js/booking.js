@@ -14,8 +14,6 @@
   var calendar = document.getElementById("calendarDays");
   if (!core || !calendar) return;
 
-  // Sessions with the engineer start only from this time (site setting).
-  var assistedFrom = (window.MRKLL_CONFIG && window.MRKLL_CONFIG.assistedSessionsFrom) || "";
   var HOLD_KEY = "mrkll.bookingHold";
   var REQUEST_TIMEOUT_MS = 15000;
 
@@ -37,6 +35,7 @@
     statusDetail: document.getElementById("calendarStatusDetail"),
     retry: document.getElementById("calendarRetry"),
     contact: document.getElementById("calendarContact"),
+    requestLink: document.getElementById("requestSessionLink"),
     packageButtons: Array.prototype.slice.call(document.querySelectorAll("[data-package]")),
   };
   var buttonLabel = el.button ? el.button.textContent.trim() : "CONTINUE →";
@@ -252,7 +251,7 @@
     if (state.loading) return "loading";
     if (!state.days.length) return "loading";
     if (core.hasAvailableDay(state.days)) return "ready";
-    return assistedFrom && core.noStaffedTimes(state.days) ? "staffing" : "empty";
+    return "empty";
   }
 
   function renderStatus() {
@@ -262,11 +261,9 @@
       text = state.problem.message;
     } else if (name === "loading") {
       text = "Loading availability…";
-    } else if (name === "staffing") {
-      text = "Sessions with the engineer start from " + assistedFrom + ". This package has no online start time in the evening yet: send us a request and we'll schedule it with you.";
     } else if (name === "empty") {
       text = "No available dates in " + core.monthLabel(state.month) + "." +
-        (state.month < state.maxMonth ? " Please try the next month." : "");
+        (state.month < state.maxMonth ? " Please try the next month, or send us a request for the date you need." : " Send us a request for the date you need.");
     }
     if (el.panel) {
       el.panel.setAttribute("data-state", name);
@@ -283,10 +280,18 @@
     }
     if (el.retry) el.retry.hidden = !(state.problem && state.problem.retry);
     if (el.contact) {
-      el.contact.hidden = !((state.problem && !state.problem.retry) || name === "staffing");
-      el.contact.href = name === "staffing" ? "booking.html?service=recording#bookingRequestForm" : "contact.html";
-      el.contact.textContent = name === "staffing" ? "REQUEST A SESSION" : "CONTACT US";
+      var ask = name === "empty";
+      el.contact.hidden = !((state.problem && !state.problem.retry) || ask);
+      el.contact.href = ask ? requestHref() : "contact.html";
+      el.contact.textContent = ask ? "REQUEST A SESSION" : "CONTACT US";
     }
+    if (el.requestLink) el.requestLink.href = requestHref();
+  }
+
+  // The request form, with the package chosen here preselected: for a date
+  // or time not offered online. A request is never a booking until confirmed.
+  function requestHref() {
+    return "booking.html?service=recording&offer=" + encodeURIComponent(state.packageId) + "#bookingRequestForm";
   }
 
   function render() {
@@ -316,7 +321,7 @@
         state.month = r.json.month;
         state.minMonth = r.json.minMonth;
         state.maxMonth = r.json.maxMonth;
-        state.days = core.applyStaffing(r.json.days, assistedFrom);
+        state.days = r.json.days;
         // Keep the customer's choice only if it is still bookable.
         var day = keepSelection ? selectedDay() : null;
         if (!day || day.status !== "available") {

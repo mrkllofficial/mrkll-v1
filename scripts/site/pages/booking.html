@@ -7,8 +7,8 @@
   <div class="container hero-content">
     <p class="eyebrow">Studios · Request</p>
     <h1>Request a <span class="accent">project.</span></h1>
-    <p class="lead">Mixing, mastering, content creation or a custom session — tell us what you're making and we'll reply personally.</p>
-    <p class="small">Looking for a standard recording session? <a class="inline-link" href="recording.html#packages">Book it online</a>. Want the room without an engineer? <a class="inline-link" href="studio-rental.html">Rent the studio</a>.</p>
+    <p class="lead">A recording session on the date you need, mixing, mastering or content creation — tell us what you're making and we'll reply personally.</p>
+    <p class="small">Want to see the open dates? <a class="inline-link" href="recording.html#packages">Book a session online</a>. A request is not a booking until we confirm it. Want the room without an engineer? <a class="inline-link" href="studio-rental.html">Rent the studio</a>.</p>
   </div>
 </section>
 
@@ -34,7 +34,7 @@
           <label for="bf-service">Service</label>
           <select id="bf-service" name="service" required>
             <option value="">Select a service</option>
-            <option value="recording">Recording (custom session)</option>
+            <option value="recording">Recording session</option>
             <option value="mixing">Mixing only</option>
             <option value="mixmaster">Mixing + Mastering</option>
             <option value="mastering">Mastering only</option>
@@ -45,6 +45,10 @@
         <div class="field" id="bf-offer-field" hidden>
           <label for="bf-offer">Option</label>
           <select id="bf-offer" name="offer">
+            <option value="starter" data-for="recording">Starter · 2 hours · {{price rec-starter}}</option>
+            <option value="pro" data-for="recording">Pro · 4 hours · {{price rec-pro}}</option>
+            <option value="legend" data-for="recording">Legend · 6 hours · {{price rec-legend}}</option>
+            <option value="custom" data-for="recording">Custom session (full day, EP, album…)</option>
             <option value="beat-vocals" data-for="mixing">Beat + vocals · {{price mix-bv}} per track</option>
             <option value="stems" data-for="mixing">Full stems · {{price mix-stems}} per track</option>
             <option value="beat-vocals" data-for="mixmaster">Beat + vocals + mastering · {{price mixmaster-bv}} per track</option>

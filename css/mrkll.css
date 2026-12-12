@@ -355,21 +355,28 @@ h3, .h3 {
 .nav-dropdown-menu a.active { justify-content: flex-start; }
 .nav-dropdown-menu a.active::after { margin-left: auto; }
 
+/* Header call to action: editorial, not a permanent sales button. The
+   label follows the page (scripts/site/build.js, CTA). */
 .cta-nav {
   display: inline-flex;
   align-items: center;
-  height: 40px;
+  height: 38px;
   padding: 0 18px;
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-pill);
-  background: var(--red);
-  color: var(--black);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: .1em;
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .16em;
   white-space: nowrap;
-  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+  transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease), color var(--fast) var(--ease);
 }
-.cta-nav:hover { background: var(--text); }
+.cta-nav:hover { border-color: var(--red-line); background: var(--red-tint); }
+.cta-nav:active { border-color: var(--red); }
+.cta-nav:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; border-radius: var(--r-pill); }
+.cta-nav--quiet { border-color: var(--line); color: var(--text-2); }
+.cta-nav--quiet:hover { color: var(--text); }
 
 .hamburger {
   display: none;
@@ -390,8 +397,14 @@ h3, .h3 {
 .hamburger span:last-child { top: 25px; }
 
 @media (max-width: 1023px) {
-  .nav-links, .navbar .cta-nav { display: none; }
-  .hamburger { display: block; margin-left: auto; }
+  .nav-links { display: none; }
+  .hamburger { display: block; }
+  .navbar .cta-nav { margin-left: auto; height: 34px; padding: 0 14px; font-size: 10px; letter-spacing: .14em; }
+}
+/* Phones: the call to action lives in the menu, so the bar stays clear. */
+@media (max-width: 599px) {
+  .navbar .cta-nav { display: none; }
+  .hamburger { margin-left: auto; }
 }
 
 /* Mobile menu: full-screen sheet. Closed = invisible and out of the tab order. */

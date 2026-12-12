@@ -638,10 +638,90 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.deepEqual(await page.$$eval("#bf-offer option", (os) => os.filter((o) => !o.hidden && !o.disabled && o.value).map((o) => o.value)), offers);
     }
     await page.selectOption("#bf-service", "recording");
+    assert.deepEqual(await page.$$eval("#bf-offer option", (os) => os.filter((o) => !o.hidden && !o.disabled && o.value).map((o) => o.value)),
+      ["starter", "pro", "legend", "custom"], "recording sessions can be requested for every package");
+    await page.selectOption("#bf-service", "content");
     assert.equal(await page.isVisible("#bf-offer-field"), false, "no option list for other services");
     // BOOK A SESSION in the header goes to the recording packages.
     assert.equal(await page.getAttribute(".cta-nav", "href"), "recording.html#packages");
     await context.close();
+  });
+
+  await t.test("a Legend (6 h) session can be requested for any date and time; it is a request, not a booking", async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "x-real-ip": "198.19.0.4" } });
+    const page = await context.newPage();
+    await page.goto(`${server.base}/booking.html?service=recording&offer=legend#bookingRequestForm`);
+    const before = server.log.contact.length;
+    await page.fill("#bf-name", "Ana García");
+    await page.fill("#bf-email", "ana@example.com");
+    await page.selectOption("#bf-type", "Album");
+    await page.fill("#bf-date", "2027-03-10");
+    await page.fill("#bf-time", "11:00");
+    await page.fill("#bf-message", "Six hours of vocals for the album, daytime if possible.");
+    await page.waitForTimeout(2600);
+    await page.click("#bookingRequestForm button[type=submit]");
+    await page.waitForFunction(() => document.getElementById("bookingFormStatus").getAttribute("data-tone") === "ok");
+    assert.equal(server.log.contact.length, before + 1);
+    const mail = server.log.contact[server.log.contact.length - 1];
+    assert.equal(mail.subject, "Website request — Recording — Ana García");
+    assert.match(mail.text, /Option: Legend · 6 hours · €280/);
+    assert.match(mail.text, /11:00/);
+    const status = await page.textContent("#bookingFormStatus");
+    assert.match(status, /request has been sent/);
+    assert.doesNotMatch(status, /confirmed|booked/i);
+    await context.close();
+  });
+
+  await t.test("contextual header CTA: label per page, every destination exists (desktop, tablet, mobile menu)", async () => {
+    const CTA = {
+      "index.html": ["BOOK A SESSION", "recording.html#packages"],
+      "studios.html": ["EXPLORE STUDIOS", "studios.html#ways"],
+      "recording.html": ["BOOK A SESSION", "recording.html#packages"],
+      "mixing.html": ["ORDER YOUR MIX", "mixing.html#order"],
+      "mastering.html": ["ORDER MASTERING", "booking.html?service=mastering&offer=standard#bookingRequestForm"],
+      "records.html": ["SUBMIT YOUR PROJECT", "records.html#submit"],
+      "clothing.html": ["EXPLORE COLLECTION", "clothing.html#collection"],
+      "studio-rental.html": ["REQUEST THE ROOM", "studio-rental.html#rentalCalendar"],
+      "live.html": ["BOOK A SESSION", "recording.html#packages"],
+      "contact.html": ["BOOK A SESSION", "recording.html#packages"],
+    };
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    await page.route("**/api/availability**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
+    for (const [from, [label, href]] of Object.entries(CTA)) {
+      await page.goto(`${server.base}/${from}`);
+      assert.equal((await page.textContent(".navbar .cta-nav")).trim(), label, `${from}: header label`);
+      assert.equal(await page.getAttribute(".navbar .cta-nav", "href"), href, `${from}: header href`);
+      assert.equal((await page.textContent("#mobileMenu .mobile-menu-foot .btn--primary")).trim(), label, `${from}: same CTA in the mobile menu`);
+      // Restrained: outlined, never a solid red block.
+      const bg = await page.$eval(".navbar .cta-nav", (a) => getComputedStyle(a).backgroundColor);
+      assert.ok(bg === "rgba(0, 0, 0, 0)" || bg === "transparent", `${from}: transparent CTA (${bg})`);
+      await page.click(".navbar .cta-nav");
+      const [file, hash] = href.split("#");
+      await page.waitForURL((u) => u.pathname.endsWith(`/${file.split("?")[0]}`) && u.hash === `#${hash}`);
+      assert.equal(await page.locator(`#${hash}`).count(), 1, `${from}: #${hash} exists on ${file}`);
+    }
+    // Keyboard: the CTA is reachable and shows a visible focus ring.
+    await page.goto(`${server.base}/records.html`);
+    await page.focus(".navbar .cta-nav");
+    assert.notEqual(await page.$eval(".navbar .cta-nav", (a) => getComputedStyle(a).outlineStyle), "none");
+    await context.close();
+
+    // Tablet: compact CTA beside the menu button; phone: only inside the menu, the bar stays clear.
+    for (const [width, shown] of [[820, true], [390, false]]) {
+      const ctx = await browser.newContext({ viewport: { width, height: 844 } });
+      const pg = await ctx.newPage();
+      await pg.goto(`${server.base}/records.html`);
+      assert.equal(await pg.isVisible(".navbar .cta-nav"), shown, `${width}: header CTA visible = ${shown}`);
+      assert.equal(await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+      if (!shown) {
+        await pg.click("#hamburger");
+        await pg.click("#mobileMenu .mobile-menu-foot .btn--primary");
+        await pg.waitForURL(/records\.html#submit$/);
+        await pg.waitForFunction(() => !document.getElementById("mobileMenu").classList.contains("active"));
+      }
+      await ctx.close();
+    }
   });
 
   await t.test("unknown URLs get the custom 404 page", async () => {

@@ -50,6 +50,8 @@ Non sono stati modificati Stripe, Supabase, schemi o dati del database, variabil
 
 ## 3. Orari e calendario
 
+> **Superato dalla Fase 4** (`docs/phase4-report.md`): il filtro pubblico delle 19:00 è stato rimosso; la preferenza resta interna.
+
 - **Chiusura alle 23:00** su Studio Rental: orari, giornata 10:00–23:00, ultimo inizio possibile per ogni durata e campo "Ask for another start time".
 - **Sessioni assistite dalle 19:00.** `js/site-config.js` contiene `assistedSessionsFrom: "19:00"`. Il calendario del checkout mostra solo gli orari di inizio dalle 19:00, e i giorni senza orari serali sono indicati come tali.
 - **Conseguenza con i dati attuali del database**, che non ho toccato:

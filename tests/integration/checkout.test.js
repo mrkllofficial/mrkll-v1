@@ -57,7 +57,7 @@ test("checkout and release against the real database", { skip: !DB_URL && "TEST_
       if (d.date > time.addDays(today, 2) && d.status === "available" && d.slots.every((s) => s.available)) freeDays.push(d.date);
     }
   }
-  assert.ok(freeDays.length >= 6, "enough free days for the tests");
+  assert.ok(freeDays.length >= 8, "enough free days for the tests");
   const [dayA, dayB, dayC, dayD, dayE, dayF] = freeDays;
 
   t.after(async () => {
@@ -217,5 +217,45 @@ test("checkout and release against the real database", { skip: !DB_URL && "TEST_
     const statuses = results.map((r) => r.status).sort();
     assert.deepEqual(statuses, [200, 409, 409, 409, 409, 409, 409, 409, 409, 409]);
     assert.equal(stripe.calls.create.length, 1, "only the winner reaches Stripe");
+  });
+
+  await t.test("one room: a confirmed rental and an internal hold block every package, without saying why", async () => {
+    const [dayG, dayH] = freeDays.slice(6, 8);
+    assert.ok(dayG && dayH, "two more free days");
+    // A studio rental confirmed by MRKLL (4 hours, entered by staff as described in docs/studio-operations.md).
+    const rental = (await pool.query(
+      `insert into bookings (package_id, starts_at, status, source, customer_name, price_cents)
+       values ('pro', ($1::date + time '12:30') at time zone 'Europe/Madrid', 'confirmed', 'admin', 'Rental test (internal)', 16000)
+       returning id`, [dayG])).rows[0];
+    created.add(rental.id);
+    // Maintenance / private use: an operational hold, not a booking.
+    const hold = (await pool.query(
+      `insert into blackout_periods (period, reason)
+       values (tstzrange(($1::date + time '15:00') at time zone 'Europe/Madrid', ($1::date + time '19:00') at time zone 'Europe/Madrid'), 'Maintenance test (internal)')
+       returning id`, [dayH])).rows[0];
+    try {
+      // Every package (the rental calendar reads the same API) sees the room as taken.
+      assert.deepEqual(await slotsOf("starter", dayG), { "10:00": true, "12:30": false, "15:00": false, "17:30": true, "20:00": true });
+      assert.deepEqual(await slotsOf("pro", dayG), { "10:00": false, "12:30": false, "15:00": false, "17:30": true });
+      assert.deepEqual(await slotsOf("legend", dayG), { "10:00": false, "12:30": false, "15:00": false });
+      assert.deepEqual(await slotsOf("starter", dayH), { "10:00": true, "12:30": true, "15:00": false, "17:30": false, "20:00": true });
+      // A recording checkout can never overlap them.
+      const h = makeCheckout(createFakeStripe());
+      assert.equal((await book(h, { packageId: "starter", date: dayG, startTime: "15:00" }, "203.0.113.20")).status, 409);
+      assert.equal((await book(h, { packageId: "pro", date: dayH, startTime: "15:00" }, "203.0.113.20")).status, 409);
+      // The public response never identifies a customer or the reason.
+      for (const pkg of ["starter", "pro", "legend"]) {
+        for (const date of [dayG, dayH]) {
+          const r = await invoke(availability, { query: { package: pkg, month: date.slice(0, 7) } });
+          const text = JSON.stringify(r.json);
+          assert.doesNotMatch(text, /Rental test|Maintenance test|internal|customer|admin|reason/i);
+          const day = r.json.days.find((d) => d.date === date);
+          assert.deepEqual(Object.keys(day).sort(), ["date", "slots", "status"]);
+          for (const slot of day.slots) assert.deepEqual(Object.keys(slot).sort(), ["available", "end", "start"]);
+        }
+      }
+    } finally {
+      await pool.query("delete from blackout_periods where id = $1", [hold.id]);
+    }
   });
 });

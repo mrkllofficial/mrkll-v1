@@ -168,6 +168,21 @@ const CHEVRON = `<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="tr
 
 const current = (name, href) => (`${name}.html` === href ? ` aria-current="page"` : "");
 
+// Header call to action, adapted to the page the visitor is reading.
+// [label, href (relative to the site root), quiet = more discreet styling]
+const CTA_DEFAULT = ["BOOK A SESSION", "recording.html#packages", false];
+const CTA = {
+  index: ["BOOK A SESSION", "recording.html#packages", true],
+  studios: ["EXPLORE STUDIOS", "studios.html#ways", false],
+  recording: ["BOOK A SESSION", "recording.html#packages", false],
+  mixing: ["ORDER YOUR MIX", "mixing.html#order", false],
+  mastering: ["ORDER MASTERING", "booking.html?service=mastering&amp;offer=standard#bookingRequestForm", false],
+  records: ["SUBMIT YOUR PROJECT", "records.html#submit", false],
+  clothing: ["EXPLORE COLLECTION", "clothing.html#collection", false],
+  "studio-rental": ["REQUEST THE ROOM", "studio-rental.html#rentalCalendar", false],
+};
+const ctaFor = (name) => CTA[name] || CTA_DEFAULT;
+
 function header(r, name) {
   const active = navKey(name);
   const links = NAV.map(([href, label]) => {
@@ -191,7 +206,7 @@ function header(r, name) {
     <nav class="nav-links" aria-label="Main">
 ${links}
     </nav>
-    <a href="${r}recording.html#packages" class="cta-nav">BOOK A SESSION</a>
+    <a href="${r}${ctaFor(name)[1]}" class="cta-nav${ctaFor(name)[2] ? " cta-nav--quiet" : ""}">${ctaFor(name)[0]}</a>
     <button type="button" class="hamburger" id="hamburger" aria-label="Open menu" aria-controls="mobileMenu" aria-expanded="false"><span></span><span></span></button>
   </div>
 </header>`;
@@ -223,7 +238,7 @@ function mobileMenu(r, name) {
 ${items}
   </div>
   <div class="mobile-menu-foot">
-    <a href="${r}recording.html#packages" class="btn btn--primary btn--block">BOOK A SESSION</a>
+    <a href="${r}${ctaFor(name)[1]}" class="btn btn--primary btn--block">${ctaFor(name)[0]}</a>
     <a href="${r}booking.html" class="btn btn--secondary btn--block">REQUEST A PROJECT</a>
   </div>
 </nav>`;

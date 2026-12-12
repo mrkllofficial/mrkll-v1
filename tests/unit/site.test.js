@@ -207,7 +207,7 @@ test("studio rental: a request form, separate from recording sessions, with no p
   assert.match(s, /Requested[\s\S]*Confirmed/, "the request → confirmation states are explained");
   assert.ok(s.includes('<script src="js/rental.js" defer></script>') || /<script src="js\/rental\.js"/.test(s), "rental script");
   const config = read("js/site-config.js");
-  assert.match(config, /assistedSessionsFrom: "19:00"/, "engineer sessions only from 19:00");
+  assert.doesNotMatch(config, /assistedSessionsFrom/, "no public limit on session hours");
   const rental = read("js/rental.js");
   assert.match(rental, /service: "rental"/);
   assert.match(rental, /\/api\/availability\?package=/, "availability is read-only");
@@ -277,4 +277,22 @@ test("records, contact and clothing: honest content, working request forms", () 
   const api = read("api/contact.js");
   assert.match(api, /records: "Records — Artist Submission"/);
   assert.match(api, /mixmaster: "Mixing \+ Mastering"/);
+});
+
+test("phase 4: no public 19:00 limit; Starter, Pro and Legend can always be requested", () => {
+  for (const p of PAGES) {
+    assert.doesNotMatch(read(p), /from 19:00|Evening sessions|start from 19/i, `${p}: no public engineer-hours limit`);
+  }
+  for (const f of ["js/booking.js", "js/booking-core.js", "js/site-config.js"]) {
+    assert.doesNotMatch(read(f), /assistedSessionsFrom|applyStaffing|19:00/, `${f}: no staffing filter`);
+  }
+  const booking = read("booking.html");
+  for (const [pkg, price] of [["starter", "€120"], ["pro", "€200"], ["legend", "€280"]]) {
+    assert.match(booking, new RegExp(`<option value="${pkg}" data-for="recording">[^<]*${price}`), `request option ${pkg}`);
+  }
+  assert.match(booking, /<option value="custom" data-for="recording">/);
+  const checkout = read("checkout.html");
+  assert.match(checkout, /id="requestSessionLink" href="booking\.html\?service=recording&amp;offer=pro#bookingRequestForm"/);
+  assert.match(checkout, /A request is not a booking until we confirm it/);
+  assert.ok(read("recording.html").includes('href="booking.html?service=recording#bookingRequestForm"'), "recording → request a session");
 });
