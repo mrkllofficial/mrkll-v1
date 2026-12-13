@@ -1,6 +1,6 @@
 "use strict";
 
-// POST /api/create-mix-order — buy one Mixing & Mastering service.
+// POST /api/mix-orders?op=create — buy one Mixing & Mastering service.
 // Body: { serviceId, name, email, phone?, trackTitle?, terms: true, website (honeypot), elapsedMs }
 //
 // 1. validates the customer data;
@@ -15,14 +15,14 @@
 // 200 { url, reference }  400 INVALID_INPUT { fields }  403  405  413  415
 // 429 RATE_LIMITED  500 CONFIG_ERROR  502 PAYMENT_PROVIDER_ERROR  503
 
-const { sendJson, sendError, allowMethods, log } = require("./_lib/http");
-const { readJsonBody, BodyError } = require("./_lib/body");
-const { getSiteConfig, getIpSalt, EMAIL_RE } = require("./_lib/config");
-const security = require("./_lib/security");
-const db = require("./_lib/db");
-const stripeLib = require("./_lib/stripe");
-const { previewDetail } = require("./_lib/diagnostics");
-const { SERVICES } = require("./_lib/orders");
+const { sendJson, sendError, allowMethods, log } = require("./http");
+const { readJsonBody, BodyError } = require("./body");
+const { getSiteConfig, getIpSalt, EMAIL_RE } = require("./config");
+const security = require("./security");
+const db = require("./db");
+const stripeLib = require("./stripe");
+const { previewDetail } = require("./diagnostics");
+const { SERVICES } = require("./orders");
 
 const CHECKOUT_MINUTES = 60;
 const MIN_FILL_MS = 1500;

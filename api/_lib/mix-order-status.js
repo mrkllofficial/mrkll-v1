@@ -1,6 +1,6 @@
 "use strict";
 
-// GET /api/mix-order-status?session_id=cs_...
+// GET /api/mix-orders?op=status&session_id=cs_...
 //
 // Used by order-success.html after Stripe Checkout. Only the webhook can
 // mark an order paid; this endpoint reads. When the order IS paid it also
@@ -12,11 +12,11 @@
 //             | awaiting_payment | review | expired | refunded
 // 400 INVALID_INPUT  404 NOT_FOUND  500 CONFIG_ERROR  503
 
-const { sendJson, sendError, allowMethods, getQuery, log } = require("./_lib/http");
-const { getSiteConfig } = require("./_lib/config");
-const db = require("./_lib/db");
-const stripeLib = require("./_lib/stripe");
-const orders = require("./_lib/orders");
+const { sendJson, sendError, allowMethods, getQuery, log } = require("./http");
+const { getSiteConfig } = require("./config");
+const db = require("./db");
+const stripeLib = require("./stripe");
+const orders = require("./orders");
 
 const SESSION_ID_RE = /^cs_(test|live)_[A-Za-z0-9_]{8,250}$/;
 

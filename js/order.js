@@ -1,6 +1,6 @@
 /* MRKLL — Mixing & Mastering order review (order.html?service=<id>).
    Shows the service with VAT and total, then asks the server to create the
-   order and a Stripe Checkout session (POST /api/create-mix-order) and
+   order and a Stripe Checkout session (POST /api/mix-orders?op=create) and
    goes to Stripe. The amount charged is set by the server, never here. */
 (function () {
   "use strict";
@@ -85,7 +85,7 @@
     sending = true;
     $("orderPay").disabled = true;
     say("Preparing secure payment…");
-    fetch("/api/create-mix-order", {
+    fetch("/api/mix-orders?op=create", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({

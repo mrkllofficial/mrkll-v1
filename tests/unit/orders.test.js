@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const orders = require("../../api/_lib/orders");
-const { validateOrder, buildOrderSessionParams } = require("../../api/create-mix-order");
+const { validateOrder, buildOrderSessionParams } = require("../../api/_lib/mix-order-create");
 
 const SQL = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261215000000_mix_orders.sql"), "utf8");
 const SECRET = "x".repeat(40);

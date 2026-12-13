@@ -56,7 +56,7 @@
 
 <main id="main">
 <!-- The page never says "paid" by itself: js/order-success.js asks
-     /api/mix-order-status, which only reports what the Stripe webhook
+     /api/mix-orders?op=status, which only reports what the Stripe webhook
      recorded in the database. -->
 <section class="hero hero--compact">
   <div class="container hero-content">

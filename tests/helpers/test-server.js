@@ -16,9 +16,10 @@ const { createContactHandler } = require("../../api/contact");
 const { createSessionHandler } = require("../../api/admin/session");
 const { createAgendaHandler } = require("../../api/admin/agenda");
 const { createDrivePocHandler } = require("../../api/admin/drive-poc");
-const { createMixOrderHandler } = require("../../api/create-mix-order");
-const { createMixOrderStatusHandler } = require("../../api/mix-order-status");
-const { createOrderUploadHandler } = require("../../api/order-upload");
+const { createMixOrderHandler } = require("../../api/_lib/mix-order-create");
+const { createMixOrderStatusHandler } = require("../../api/_lib/mix-order-status");
+const { createOrderUploadHandler } = require("../../api/_lib/mix-order-upload");
+const { createMixOrdersRouter } = require("../../api/mix-orders");
 const { createAdminOrdersHandler } = require("../../api/admin/orders");
 const { createWebhookHandler } = require("../../api/stripe-webhook");
 const ev = require("./stripe-events");
@@ -109,11 +110,13 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
       getOrderLinkSecret: linkSecret, getSiteUrl: () => base,
     });
     Object.assign(orderRoutes, {
-      "/api/create-mix-order": createMixOrderHandler({ getRepository: () => repository, getStripe: () => fakeStripe, getSite: site,
-        getSalt: () => "e2e-salt-".repeat(5), env: {} }),
-      "/api/mix-order-status": createMixOrderStatusHandler({ getRepository: () => repository, getStripe: () => fakeStripe, getSite: site, getSecret: linkSecret }),
-      "/api/order-upload": createOrderUploadHandler({ getRepository: () => repository, getDrive: () => orders.drive, getSite: site,
-        getSecret: linkSecret, getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: {} }),
+      "/api/mix-orders": createMixOrdersRouter({
+        create: createMixOrderHandler({ getRepository: () => repository, getStripe: () => fakeStripe, getSite: site,
+          getSalt: () => "e2e-salt-".repeat(5), env: {} }),
+        status: createMixOrderStatusHandler({ getRepository: () => repository, getStripe: () => fakeStripe, getSite: site, getSecret: linkSecret }),
+        upload: createOrderUploadHandler({ getRepository: () => repository, getDrive: () => orders.drive, getSite: site,
+          getSecret: linkSecret, getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: {} }),
+      }),
       "/api/admin/orders": createAdminOrdersHandler({ env: adminEnv, getSite: site, getRepository: () => repository, getSecret: linkSecret,
         getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send }),
     });

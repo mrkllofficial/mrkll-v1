@@ -1,7 +1,7 @@
 /* MRKLL — private upload portal for a Mixing & Mastering order (upload.html#t=…).
  *
  * The link token stays in the URL fragment and is only sent in the body of
- * POST /api/order-upload. For each file the page
+ * POST /api/mix-orders?op=upload. For each file the page
  *   1. computes the MD5 locally,
  *   2. asks the server for a one-file Google Drive upload session,
  *   3. sends the bytes DIRECTLY to Google in 8 MiB chunks (nothing passes
@@ -67,7 +67,7 @@
   function api(action, extra) {
     var body = { token: token, action: action };
     for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) body[k] = extra[k];
-    return fetch("/api/order-upload", {
+    return fetch("/api/mix-orders?op=upload", {
       method: "POST", cache: "no-store", credentials: "same-origin",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(body),

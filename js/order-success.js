@@ -1,5 +1,5 @@
 /* MRKLL — Mixing & Mastering order status after Stripe Checkout.
-   Reads ?session_id= and asks GET /api/mix-order-status. Only the server
+   Reads ?session_id= and asks GET /api/mix-orders?op=status. Only the server
    (after the verified Stripe webhook) can report "paid"; then the page
    opens the private upload page. */
 (function () {
@@ -52,7 +52,7 @@
 
   var attempt = 0;
   function poll() {
-    fetch("/api/mix-order-status?session_id=" + encodeURIComponent(sessionId), { cache: "no-store", headers: { Accept: "application/json" } })
+    fetch("/api/mix-orders?op=status&session_id=" + encodeURIComponent(sessionId), { cache: "no-store", headers: { Accept: "application/json" } })
       .then(function (r) { return r.json().catch(function () { return null; }).then(function (j) { return { status: r.status, json: j }; }); })
       .then(function (r) {
         var j = r.json;

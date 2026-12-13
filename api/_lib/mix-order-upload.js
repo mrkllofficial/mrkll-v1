@@ -1,6 +1,6 @@
 "use strict";
 
-// POST /api/order-upload — the customer's private upload portal (upload.html).
+// POST /api/mix-orders?op=upload — the customer's private upload portal (upload.html).
 // Every request carries the private link token (from the page's #fragment):
 //   { token, action, ... }
 //
@@ -25,18 +25,18 @@
 // 410 LINK_EXPIRED  429  503 UPLOADS_NOT_CONFIGURED / SERVICE_UNAVAILABLE
 
 const crypto = require("crypto");
-const { sendJson, sendError, allowMethods, log } = require("./_lib/http");
-const { readJsonBody, BodyError } = require("./_lib/body");
-const { getSiteConfig, getEmailConfig } = require("./_lib/config");
-const security = require("./_lib/security");
-const db = require("./_lib/db");
-const drive = require("./_lib/google-drive");
-const orders = require("./_lib/orders");
-const { createRateLimiter } = require("./_lib/rate-limit");
-const { previewDetail } = require("./_lib/diagnostics");
-const { templates } = require("./_lib/emails");
-const { deliverOnce } = require("./_lib/notify");
-const { sendBrevoEmail } = require("./_lib/brevo");
+const { sendJson, sendError, allowMethods, log } = require("./http");
+const { readJsonBody, BodyError } = require("./body");
+const { getSiteConfig, getEmailConfig } = require("./config");
+const security = require("./security");
+const db = require("./db");
+const drive = require("./google-drive");
+const orders = require("./orders");
+const { createRateLimiter } = require("./rate-limit");
+const { previewDetail } = require("./diagnostics");
+const { templates } = require("./emails");
+const { deliverOnce } = require("./notify");
+const { sendBrevoEmail } = require("./brevo");
 
 const CHUNK_BYTES = 8 * 1024 * 1024;     // multiple of 256 KiB
 const MAX_FILE_BYTES = 5 * 1024 ** 3;    // 5 GiB (also enforced in SQL)

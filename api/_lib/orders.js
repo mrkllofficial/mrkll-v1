@@ -7,7 +7,7 @@
 // stored anywhere: it is base64url(order uuid ‖ link version ‖ HMAC-SHA256
 // (ORDER_LINK_SECRET, order id + version)[0..20]). The fragment (#) is never
 // sent to a server, so it does not appear in access logs or Referer headers;
-// the page sends it in the body of POST /api/order-upload. Revoking or
+// the page sends it in the body of POST /api/mix-orders?op=upload. Revoking or
 // renewing a link bumps link_version: every older link stops working.
 
 const crypto = require("crypto");
