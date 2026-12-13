@@ -242,14 +242,71 @@ approvi in **Actions → Review deployments**.
 |---|---|---|---|---|
 | 4 | `supabase/migrations/20261213000000_occupancy.sql` | `ee347efe6ef87a862e4336cd23da43d0a723b0251f46598e0a87165233dda86e` | 1 funzione di sola lettura `get_occupancy` (quanto è occupato ogni giorno, solo numeri aggregati; i pagamenti in corso **non** contano) | il calendario funziona, ma senza la sfumatura di occupazione |
 | 5 | `supabase/migrations/20261214000000_agenda.sql` | `d7a7525afc42eba59fd3df20f66db729ba75f7d077e1a2542c2297ac0ca46718` | agenda tecnici: colonne nuove facoltative su `bookings` / `blackout_periods`, tabella `admin_audit_log`, 1 trigger nuovo, 8 funzioni nuove (compresa quella del trigger) e 1 funzione sostituita (`bookings_fill_defaults`), tutte solo `service_role`. **Richiede la 4.** | il pannello staff non può gestire noleggi, uso interno e manutenzioni |
-| 6 | `supabase/migrations/20261215000000_mix_orders.sql` | `06e5c56f0acc24a3012e3f125f5d2529c08ea5f7ab8aa3d6102ff2ed5b2948bb` | ordini Mixing & Mastering: 4 tabelle nuove (`mix_services`, `mix_orders`, `mix_order_files`, `mix_order_events`), funzioni solo `service_role`, RLS attiva senza policy. Indipendente da 4 e 5 | **l'acquisto online di Mixing/Mastering non funziona** ("Ordering is temporarily unavailable"; sulla Preview la diagnosi dice `orders_not_installed`) |
+| 6 | `supabase/migrations/20261215000000_mix_orders.sql` | `dd8b21408a4dd9dc11633ab186e91da7bde17587b0f5063715ee49ac8d22921e` | ordini Mixing & Mastering: 4 tabelle nuove (`mix_services`, `mix_orders`, `mix_order_files`, `mix_order_events`), 25 funzioni nuove solo `service_role` (compresa `mix_purge_personal_data`), RLS attiva senza policy, nessun trigger, nessun oggetto esistente modificato. Legge (non scrive) `payment_refunds` della migrazione 3. **Indipendente da 4 e 5** (verificato: vedi 7.1) | **l'acquisto online di Mixing/Mastering non funziona** ("Ordering is temporarily unavailable"; sulla Preview la diagnosi dice `orders_not_installed`) |
 
 Per approvarne una, scrivimi per ciascuna, separatamente, ad esempio:
 
-> Approvo la migrazione 6 (mix_orders) sullo staging, SHA-256 06e5c56f…48bb.
+> Approvo la migrazione 6 (mix_orders) sullo staging, SHA-256 dd8b2140…921e.
 
 Io allora pubblico solo quella richiesta; poi serve il tuo **Approve and deploy**
 su GitHub. Per la 5 serve prima la 4.
+
+### 7.1 Migrazione 6 — indipendenza e compatibilità con lo staging
+
+Verificato su un PostgreSQL locale usa e getta che riproduce lo stato dello
+staging (migrazioni 1–3 + `seed.sql` + `holidays.sql`, **senza** 4 e 5):
+
+- nessun riferimento a oggetti delle migrazioni 4/5 (`get_occupancy`,
+  `admin_kind`, `admin_audit_log`, `blackout_periods`, funzioni agenda); gli
+  unici oggetti esterni usati sono `email_notifications`, `stripe_events`
+  (controllo d'ordine) e `payment_refunds` (lettura), tutti della migrazione 3;
+- applicata la sola 6: schema, funzioni, trigger, vincoli, permessi e dati
+  esistenti identici prima e dopo (impronta confrontata);
+- seconda esecuzione rifiutata ("Migration 6 is already applied"), nulla cambia;
+- test SQL della 6: 74 controlli ok; test SQL di prenotazioni e webhook ancora
+  ok con la 6 applicata; poi 4 e 5 si applicano ancora sopra la 6.
+
+### 7.2 Migrazione 6 — revisione di sicurezza (dicembre 2026)
+
+Problemi trovati e **corretti prima della richiesta di approvazione** (con test):
+
+| # | Problema | Correzione |
+|---|---|---|
+| S1 | Rimborso arrivato **prima** della conferma di pagamento (eventi Stripe fuori ordine): l'ordine diventava comunque `paid` con link attivo | `mix_mark_paid` controlla `payment_refunds`: rimborso totale già registrato ⇒ ordine `refunded`, link chiuso, nessuna e-mail |
+| S2 | Un errore temporaneo del database durante `charge.refunded` veniva ignorato: il rimborso finiva nel ramo prenotazioni e l'ordine restava pagato | solo l'errore "migrazione 6 non applicata" viene saltato; ogni altro errore ⇒ 500 e Stripe riprova |
+| S3 | Upload "complete" con l'id Drive di un **altro** file dell'ordine: la pulizia dopo il controllo MD5 poteva cestinare un file già ricevuto/accettato, anche a produzione iniziata | si completa solo un upload in corso, solo con upload aperti, mai con un file Drive già usato dall'ordine; controllato anche il tipo di file (`slot`) |
+| S4 | La pagina di successo (id della sessione Checkout, che resta nella cronologia del browser) restituiva **sempre** il link valido, anche quello rinnovato dallo staff | link solo nelle prime 24 h dal pagamento e solo il link originale; poi vale il link inviato per e-mail |
+| S5 | Link revocato o scaduto controllato solo dall'API | anche il database rifiuta upload, note e conferma (`ORDER_LINK_REVOKED` / `ORDER_LINK_EXPIRED`) |
+| S6 | Lo staff poteva "controllare" file di ordini non pagati, rimborsati o già in produzione (e-mail di ricaricamento fuorviante) | solo ordini pagati con file ancora da controllare (`ORDER_FILES_LOCKED`) |
+| S7 | GDPR: nessuna minimizzazione; l'hash dell'indirizzo IP e i dati degli ordini mai pagati restavano per sempre | `mix_purge_personal_data()`: hash IP tolto dopo 2 giorni; nome, e-mail, telefono, titolo e note degli ordini **mai pagati** tolti dopo 30 giorni (registrato nella cronologia) |
+
+Verificato senza modifiche: token del link HMAC-SHA256 (160 bit) mai salvato,
+confronto a tempo costante, versione nel token (revoca/rinnovo invalidano i
+link precedenti); ogni operazione del cliente è legata all'ordine del token
+(file, sessioni di upload, cartella Drive); stato "pagato" solo dal webhook
+firmato (firma sul corpo grezzo, tolleranza 5 minuti, modalità test/live,
+sito), importo **e** valuta esatti altrimenti `needs_review`; eventi
+duplicati saltati (`stripe_events`), funzioni idempotenti, e-mail al massimo
+una volta; area staff con sessione firmata `HttpOnly`/`SameSite=Strict`,
+Origin obbligatorio sulle scritture, tentativi di login limitati, ogni azione
+registrata con il nome dello staff; tabelle non leggibili con chiavi
+pubbliche, ordini mai cancellabili dall'API, cronologia solo in aggiunta.
+
+Restano (decisioni tue, non difetti bloccanti):
+
+- **Conservazione degli ordini pagati** (dati fiscali): non vengono toccati
+  dalla pulizia. Il periodo (es. 6 anni) va deciso da te/consulente.
+- **File su Google Drive**: non vengono cancellati automaticamente; serve una
+  regola (es. cartella cestinata N giorni dopo la consegna).
+- **Rimborso parziale**: l'ordine resta pagato e il link attivo (registrato
+  nella cronologia, nessun avviso e-mail allo studio).
+- **Nome staff dichiarato**: la password è unica per lo studio, quindi il nome
+  nel registro non è verificato persona per persona.
+- I limiti di frequenza dell'API sono in memoria per istanza (indicativi).
+- **Pianificazione della pulizia**: dopo la 6, con la tua approvazione, va
+  aggiunto a pg_cron
+  `select cron.schedule('mrkll-purge-mix-orders', '23 3 * * *', $$select public.mix_purge_personal_data()$$);`
+  (non è in `supabase/cron.sql` per non rompere quel file finché la 6 non c'è).
 
 ---
 
