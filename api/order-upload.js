@@ -1,0 +1,326 @@
+"use strict";
+
+// POST /api/order-upload — the customer's private upload portal (upload.html).
+// Every request carries the private link token (from the page's #fragment):
+//   { token, action, ... }
+//
+//   get                                  -> { order, chunkBytes, maxFileBytes }
+//   start    { slot, name, size, mimeType, md5 }
+//                                        -> { fileId, uploadUrl, chunkBytes }
+//            The server creates a Google Drive resumable session in the
+//            order's folder; the browser then sends the bytes DIRECTLY to
+//            Google (no file data through Vercel). The browser never gets a
+//            Google token: only this one session URL.
+//   offset   { uploadUrl, size }         -> { complete, offset }   (resume)
+//   complete { fileId, driveFileId, md5 } -> { order }  after checking on
+//            Drive: right folder, not trashed, same size, same MD5 as the
+//            browser computed. Otherwise the Drive file is trashed and the
+//            customer is asked to upload it again.
+//   remove   { fileId }                  -> { order }   (wrong file)
+//   notes    { notes }                   -> { order }
+//   submit                               -> { order, changed }  when every
+//            required file is received; e-mails the studio and the customer.
+//
+// 400 INVALID_INPUT  403 LINK_INVALID/LINK_REVOKED/ORDER_NOT_PAID/…  409 …
+// 410 LINK_EXPIRED  429  503 UPLOADS_NOT_CONFIGURED / SERVICE_UNAVAILABLE
+
+const crypto = require("crypto");
+const { sendJson, sendError, allowMethods, log } = require("./_lib/http");
+const { readJsonBody, BodyError } = require("./_lib/body");
+const { getSiteConfig, getEmailConfig } = require("./_lib/config");
+const security = require("./_lib/security");
+const db = require("./_lib/db");
+const drive = require("./_lib/google-drive");
+const orders = require("./_lib/orders");
+const { createRateLimiter } = require("./_lib/rate-limit");
+const { previewDetail } = require("./_lib/diagnostics");
+const { templates } = require("./_lib/emails");
+const { deliverOnce } = require("./_lib/notify");
+const { sendBrevoEmail } = require("./_lib/brevo");
+
+const CHUNK_BYTES = 8 * 1024 * 1024;     // multiple of 256 KiB
+const MAX_FILE_BYTES = 5 * 1024 ** 3;    // 5 GiB (also enforced in SQL)
+
+const LINK_ERRORS = {
+  LINK_INVALID: [403, "This upload link is not valid. Please use the link from your order e-mail."],
+  LINK_REVOKED: [403, "This upload link has been replaced. Please use the latest link we sent you, or contact us."],
+  LINK_EXPIRED: [410, "This upload link has expired. Contact us and we will send you a new one."],
+  ORDER_NOT_PAID: [403, "This order is not paid, so files cannot be uploaded."],
+  ORDER_UNDER_REVIEW: [403, "We are checking the payment of this order. We will contact you by e-mail."],
+  ORDER_REFUNDED: [403, "This order has been refunded."],
+};
+
+const DB_ERRORS = {
+  ORDER_NOT_PAID: [403, "This order is not paid, so files cannot be uploaded."],
+  ORDER_FILES_LOCKED: [409, "Your files have been checked and production has started: uploads are closed. Contact us if you need to change something."],
+  ORDER_INVALID_SLOT: [400, "This file type does not belong to your order."],
+  ORDER_TOO_MANY_FILES: [409, "This order already has the maximum number of files (100). Contact us if you need more."],
+  ORDER_TOO_LARGE: [409, "This order already has the maximum total size (20 GB). Contact us if you need more."],
+  ORDER_FILE_NOT_FOUND: [404, "File not found in this order."],
+  ORDER_FILE_NOT_UPLOADING: [409, "This file is not being uploaded."],
+  ORDER_FILES_MISSING: [409, "Some required files are still missing."],
+  ORDER_UPLOADS_RUNNING: [409, "Wait until every upload has finished, then confirm."],
+};
+
+const str = (v) => (typeof v === "string" ? v.trim() : "");
+const sha256 = (v) => crypto.createHash("sha256").update(String(v)).digest("hex");
+
+function cleanName(value) {
+  const base = String(value || "").normalize("NFC").replace(/[^\p{L}\p{N} ._()-]/gu, "_").replace(/\s+/g, " ").trim().slice(0, 150);
+  return base || "file";
+}
+
+function createOrderUploadHandler({
+  getRepository = db.getRepository,
+  getDrive = drive.getDrive,
+  getSite = getSiteConfig,
+  getSecret = orders.getLinkSecret,
+  getEmail = getEmailConfig,
+  sendEmail = sendBrevoEmail,
+  now = () => Date.now(),
+  limiter = createRateLimiter({ limit: 300, windowMs: 60 * 1000 }),
+  salt = crypto.randomBytes(32).toString("hex"),
+  env = process.env,
+} = {}) {
+  return async function orderUpload(req, res) {
+    if (!allowMethods(req, res, ["POST"])) return;
+
+    let site, secret, repository;
+    try {
+      site = getSite();
+      secret = getSecret();
+      repository = getRepository();
+    } catch (error) {
+      log("error", "upload_config_error", { message: error && error.message });
+      return sendError(res, 503, "UPLOADS_NOT_CONFIGURED", "Uploads are temporarily unavailable. Please try again later or e-mail us.",
+        previewDetail({ reason: "configuration", detail: error && error.name === "ConfigError" ? error.message : undefined }, env));
+    }
+    if (!security.isAllowedOrigin(req, site.allowedOrigins)) {
+      return sendError(res, 403, "ORIGIN_NOT_ALLOWED", "Request not allowed.");
+    }
+    if (!limiter.take(security.hashIp(security.getClientIp(req), salt)).allowed) {
+      return sendError(res, 429, "RATE_LIMITED", "Too many requests. Please wait a minute.");
+    }
+
+    let body;
+    try {
+      body = await readJsonBody(req, { maxBytes: 16 * 1024 });
+    } catch (error) {
+      if (error instanceof BodyError) return sendError(res, error.status, error.code, error.message);
+      return sendError(res, 400, "INVALID_JSON", "Invalid JSON body.");
+    }
+
+    // 1. The link: authentic, current version, not revoked, not expired, order paid.
+    const link = orders.readUploadToken(body.token, secret);
+    let order = null;
+    if (link) {
+      try {
+        order = await repository.mixGetOrder(link.orderId);
+      } catch (error) {
+        log("error", "upload_order_read_failed", { message: error && error.message });
+        return sendError(res, 503, "SERVICE_UNAVAILABLE", "Uploads are temporarily unavailable. Please try again.");
+      }
+    }
+    const problem = orders.linkProblem(order, link && link.version, now());
+    if (problem) {
+      if (problem === "LINK_INVALID") log("info", "upload_link_refused", {});
+      const [status, message] = LINK_ERRORS[problem];
+      return sendError(res, status, problem, message);
+    }
+
+    const reply = (o, extra = {}) => sendJson(res, 200, { order: orders.publicOrder(o), ...extra }, { "Cache-Control": "no-store" });
+    const dbFail = (error, what) => {
+      const known = DB_ERRORS[error && error.message];
+      if (known) {
+        return sendError(res, known[0], error.message, known[1],
+          error.message === "ORDER_FILES_MISSING" && error.detail ? { missing: String(error.detail).split(",") } : {});
+      }
+      log("error", `upload_${what}_failed`, { orderId: order.id, message: error && error.message, code: error && error.code });
+      return sendError(res, 503, "SERVICE_UNAVAILABLE", "Something went wrong on our side. Please try again.");
+    };
+    const driveFail = (error, what) => {
+      log("error", `upload_drive_${what}_failed`, { orderId: order.id, status: error && error.status, reason: error && error.reason, message: error && error.message });
+      if (error instanceof drive.DriveConfigError) {
+        return sendError(res, 503, "UPLOADS_NOT_CONFIGURED", "Uploads are temporarily unavailable. Please try again later or e-mail us.",
+          previewDetail({ reason: "drive_not_configured", detail: error.message }, env));
+      }
+      return sendError(res, 502, "STORAGE_ERROR", "The file storage did not answer. Please try again in a moment.",
+        previewDetail({ reason: error && error.reason ? `drive_${error.reason}` : "drive_error", providerStatus: error && error.status }, env));
+    };
+
+    const action = str(body.action);
+    switch (action) {
+      case "get":
+        return reply(order, { chunkBytes: CHUNK_BYTES, maxFileBytes: MAX_FILE_BYTES });
+
+      case "start": {
+        const slot = str(body.slot);
+        const size = typeof body.size === "number" ? body.size : NaN;
+        const md5 = str(body.md5).toLowerCase();
+        const mimeType = str(body.mimeType).slice(0, 100) || "application/octet-stream";
+        if (!(order.slots || []).some((s) => s.slot === slot) || !Number.isSafeInteger(size) || size <= 0 || size > MAX_FILE_BYTES
+          || !/^[0-9a-f]{32}$/.test(md5) || !/^[\w.+-]+\/[\w.+-]+$/.test(mimeType)) {
+          return sendError(res, 400, "INVALID_INPUT", "This file cannot be uploaded (type, size or name).");
+        }
+        if (!["awaiting_files", "files_submitted"].includes(order.productionStatus)) {
+          return sendError(res, 409, "ORDER_FILES_LOCKED", DB_ERRORS.ORDER_FILES_LOCKED[1]);
+        }
+        let client, folderId, uploadUrl;
+        try {
+          client = getDrive();
+          folderId = order.driveFolderId;
+          if (!folderId) {
+            const created = await client.createFolder(`${order.reference} — ${order.serviceName}`, { mrkll_order: order.id });
+            folderId = await repository.mixSetFolder(order.id, created);
+          }
+          const name = cleanName(body.name);
+          uploadUrl = await client.createUploadSession({
+            name: `${orders.SLOT_LABELS[slot] || slot} — ${name}`, size, mimeType, origin: req.headers.origin,
+            parentId: folderId, appProperties: { mrkll_order: order.id, slot },
+          });
+        } catch (error) {
+          if (error instanceof drive.DriveError || error instanceof drive.DriveConfigError) return driveFail(error, "start");
+          return dbFail(error, "folder");
+        }
+        let fileId;
+        try {
+          fileId = await repository.mixStartFile(order.id, slot, cleanName(body.name), size, mimeType, md5, sha256(uploadUrl));
+        } catch (error) {
+          return dbFail(error, "start");
+        }
+        log("info", "upload_started", { orderId: order.id, slot, size });
+        return sendJson(res, 200, { fileId, uploadUrl, chunkBytes: CHUNK_BYTES }, { "Cache-Control": "no-store" });
+      }
+
+      case "offset": {
+        const size = typeof body.size === "number" ? body.size : NaN;
+        if (!drive.isSessionUrl(body.uploadUrl) || !Number.isSafeInteger(size) || size <= 0) {
+          return sendError(res, 400, "INVALID_INPUT", "Invalid upload.");
+        }
+        let file;
+        try {
+          file = await repository.mixFileBySession(order.id, sha256(body.uploadUrl));
+        } catch (error) {
+          return dbFail(error, "offset");
+        }
+        if (!file || Number(file.sizeBytes) !== size) return sendError(res, 404, "UPLOAD_NOT_FOUND", "This upload does not belong to your order.");
+        try {
+          return sendJson(res, 200, await getDrive().sessionOffset(body.uploadUrl, size), { "Cache-Control": "no-store" });
+        } catch (error) {
+          if (error && (error.status === 404 || error.status === 410)) {
+            return sendError(res, 410, "UPLOAD_EXPIRED", "This upload can no longer be resumed. Please start the file again.");
+          }
+          return driveFail(error, "offset");
+        }
+      }
+
+      case "complete": {
+        const fileId = str(body.fileId);
+        const driveFileId = str(body.driveFileId);
+        const md5 = str(body.md5).toLowerCase();
+        const row = (order.files || []).find((f) => f.id === fileId);
+        if (!orders.UUID_RE.test(fileId) || !row || !/^[A-Za-z0-9_-]{10,100}$/.test(driveFileId) || !/^[0-9a-f]{32}$/.test(md5)) {
+          return sendError(res, 400, "INVALID_INPUT", "Invalid upload.");
+        }
+        if (row.status === "received" || row.status === "accepted") return reply(order);
+        let f;
+        try {
+          f = await getDrive().getFile(driveFileId);
+        } catch (error) {
+          return driveFail(error, "verify");
+        }
+        const checks = {
+          inFolder: Array.isArray(f.parents) && f.parents.includes(order.driveFolderId),
+          sameOrder: Boolean(f.appProperties && f.appProperties.mrkll_order === order.id),
+          notTrashed: f.trashed !== true,
+          size: Number(f.size) === Number(row.sizeBytes),
+          md5: String(f.md5Checksum || "").toLowerCase() === md5 && md5 === String(row.clientMd5 || "").toLowerCase(),
+        };
+        if (!Object.values(checks).every(Boolean)) {
+          log("error", "upload_verify_mismatch", { orderId: order.id, slot: row.slot, checks });
+          try {
+            if (checks.inFolder && checks.sameOrder) await getDrive().trashFile(driveFileId);
+            await repository.mixRemoveFile(order.id, fileId);
+          } catch (error) {
+            log("error", "upload_mismatch_cleanup_failed", { orderId: order.id, message: error && error.message });
+          }
+          return sendError(res, 409, "UPLOAD_VERIFY_FAILED",
+            "The file that arrived does not match your file (size or checksum). Please upload it again.", { checks });
+        }
+        try {
+          const updated = await repository.mixCompleteFile(order.id, fileId, driveFileId, md5);
+          log("info", "upload_received", { orderId: order.id, slot: row.slot, size: Number(row.sizeBytes) });
+          return reply(updated);
+        } catch (error) {
+          return dbFail(error, "complete");
+        }
+      }
+
+      case "remove": {
+        const fileId = str(body.fileId);
+        if (!orders.UUID_RE.test(fileId)) return sendError(res, 400, "INVALID_INPUT", "Invalid file.");
+        let r;
+        try {
+          r = await repository.mixRemoveFile(order.id, fileId);
+        } catch (error) {
+          return dbFail(error, "remove");
+        }
+        if (r.driveFileId) {
+          try {
+            await getDrive().trashFile(r.driveFileId);
+          } catch (error) {
+            log("error", "upload_trash_failed", { orderId: order.id, status: error && error.status, reason: error && error.reason });
+          }
+        }
+        return reply(r.order);
+      }
+
+      case "notes": {
+        const notes = typeof body.notes === "string" ? body.notes.replace(/\r\n?/g, "\n").trim() : "";
+        if (notes.length > 5000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(notes)) {
+          return sendError(res, 400, "INVALID_INPUT", "Notes are limited to 5000 characters.");
+        }
+        try {
+          return reply(await repository.mixSaveNotes(order.id, notes));
+        } catch (error) {
+          return dbFail(error, "notes");
+        }
+      }
+
+      case "submit": {
+        let r;
+        try {
+          r = await repository.mixSubmitFiles(order.id);
+        } catch (error) {
+          return dbFail(error, "submit");
+        }
+        if (r.changed) {
+          try {
+            const email = getEmail();
+            const send = (m) => sendEmail({ apiKey: email.apiKey, sender: email.sender, ...m });
+            const o = r.order;
+            const files = (o.files || []).filter((f) => f.status === "received" || f.status === "accepted")
+              .map((f) => `${orders.SLOT_LABELS[f.slot] || f.slot}: ${f.fileName} (${(Number(f.sizeBytes) / 1048576).toFixed(1)} MB)`);
+            const stamp = String(o.filesSubmittedAt || now());
+            await deliverOnce({ repository, send, key: `order:${o.id}:files_studio:${stamp}`, kind: "order_files_studio",
+              message: templates.order_files_studio(o, files), to: email.studio, replyTo: { email: o.customerEmail, name: o.customerName } });
+            await deliverOnce({ repository, send, key: `order:${o.id}:files_customer:${stamp}`, kind: "order_files_customer",
+              message: templates.order_files_customer(o), to: { email: o.customerEmail, name: o.customerName }, replyTo: email.studio });
+          } catch (error) {
+            // The submission is recorded; the staff list shows it even if an e-mail failed.
+            log("error", "upload_submit_email_failed", { orderId: order.id, message: error && error.message });
+          }
+        }
+        return reply(r.order, { changed: Boolean(r.changed) });
+      }
+
+      default:
+        return sendError(res, 400, "INVALID_INPUT", "Unknown action.");
+    }
+  };
+}
+
+module.exports = createOrderUploadHandler();
+module.exports.createOrderUploadHandler = createOrderUploadHandler;
+module.exports.cleanName = cleanName;
+module.exports.CHUNK_BYTES = CHUNK_BYTES;

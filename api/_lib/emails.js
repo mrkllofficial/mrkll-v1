@@ -5,7 +5,7 @@
 // returns { subject, html, text }. All dynamic values are HTML-escaped.
 
 const LOCATION = "MRKLL Studios · Barcelona";
-const MOTTO = "Where Frequencies Become Reality.";
+const MOTTO = "Where frequencies becomes reality"; // official motto, exact wording
 
 function escapeHtml(value) {
   return String(value === undefined || value === null ? "" : value)
@@ -69,7 +69,12 @@ function describe(b) {
   };
 }
 
-function customerLayout(title, intro, rows, outro) {
+// action: optional { label, url } shown as a button (and as a plain link in text).
+function customerLayout(title, intro, rows, outro, action) {
+  const actionHtml = action
+    ? `<p style="margin:30px 0;"><a href="${escapeHtml(action.url)}" style="background:#e00000;color:#fff;padding:14px 22px;text-decoration:none;font-weight:bold;display:inline-block;">${escapeHtml(action.label)}</a></p>
+  <p style="font-size:12px;color:#aaa;word-break:break-all;">${escapeHtml(action.url)}</p>`
+    : "";
   const rowHtml = rows
     .map(([label, value]) => `<p style="margin:0 0 14px;"><strong>${escapeHtml(label)}</strong><br>${escapeHtml(value)}</p>`)
     .join("");
@@ -79,6 +84,7 @@ function customerLayout(title, intro, rows, outro) {
   <h2 style="margin:0 0 24px;">${escapeHtml(title)}</h2>
   ${intro.map((p) => `<p>${escapeHtml(p)}</p>`).join("")}
   <div style="margin:30px 0;padding:20px;background:#1c1c1c;">${rowHtml}</div>
+  ${actionHtml}
   ${outro.map((p) => `<p>${escapeHtml(p)}</p>`).join("")}
   <p style="color:#aaa;">${escapeHtml(MOTTO)}</p>
 </div>`.trim();
@@ -90,6 +96,7 @@ function customerLayout(title, intro, rows, outro) {
     "",
     ...rows.map(([label, value]) => `${label}: ${value}`),
     "",
+    ...(action ? [`${action.label}: ${action.url}`, ""] : []),
     ...outro,
     "",
     MOTTO,
@@ -244,6 +251,92 @@ const templates = {
       subject: oneLine(`Website request — ${serviceLabel} — ${name}`),
       html: base.html.replace(/<\/div>$/, `  <hr>\n  <p><strong>Message:</strong></p>\n  <p style="white-space:pre-wrap;">${escapeHtml(message)}</p>\n</div>`),
       text: `${base.text}\n\nMessage:\n${message}`,
+    };
+  },
+
+  // ----- Mixing & Mastering orders -----
+
+  // Payment verified by the webhook: confirmation + private upload link.
+  order_paid_customer(o, { link, slotLines, expires }) {
+    return {
+      subject: oneLine(`MRKLL Studios — order ${o.reference} confirmed: upload your files`),
+      ...customerLayout(
+        "Order confirmed",
+        [`Hi ${o.customerName},`, "Your payment has been verified and your order is confirmed. Upload your files through your private link — you can leave and come back to it at any time."],
+        [
+          ["Order", o.reference],
+          ["Service", o.serviceName],
+          ...(o.trackTitle ? [["Track", o.trackTitle]] : []),
+          ["Price (excl. VAT)", money(o.netCents, o.currency)],
+          [`VAT ${o.vatBps / 100} %`, money(o.vatCents, o.currency)],
+          ["Total paid", money(o.amountPaidCents || o.totalCents, o.currency)],
+        ],
+        [
+          "Files to upload:",
+          ...slotLines,
+          `Your link is private — anyone who has it can upload to this order, so do not share it. It works until ${expires}.`,
+          "We start working on your track once we have received and checked your files. We will tell you by e-mail if anything needs to be exported again.",
+          "Questions? Reply to this e-mail.",
+        ],
+        { label: "Upload your files", url: link }
+      ),
+    };
+  },
+
+  order_paid_studio(o) {
+    return {
+      subject: oneLine(`New order ${o.reference} — ${o.serviceName} — ${o.customerName}`),
+      ...studioLayout("New Mixing & Mastering order (paid)", [
+        ["Reference", o.reference], ["Service", o.serviceName], ["Track", o.trackTitle || "—"],
+        ["Customer", o.customerName], ["Email", o.customerEmail], ["Phone", o.customerPhone || "—"],
+        ["Total paid", money(o.amountPaidCents || o.totalCents, o.currency)], ["Stripe session", o.checkoutSessionId || "—"],
+      ], "Production does not start automatically: wait for the files, check them in the staff area, then move the order on."),
+    };
+  },
+
+  order_review_studio(o) {
+    return {
+      subject: oneLine(`Check payment — order ${o.reference}`),
+      ...studioLayout("Order payment needs review", [
+        ["Reference", o.reference], ["Service", o.serviceName], ["Expected", money(o.totalCents, o.currency)],
+        ["Received", money(o.amountPaidCents, o.currency)], ["Customer", o.customerName], ["Email", o.customerEmail],
+        ["Stripe session", o.checkoutSessionId || "—"],
+      ], "The amount or currency paid does not match the order. Upload link NOT sent. Check the payment in Stripe."),
+    };
+  },
+
+  order_files_studio(o, files) {
+    return {
+      subject: oneLine(`Files submitted — ${o.reference} — ${o.serviceName}`),
+      ...studioLayout("Files submitted by the customer", [
+        ["Reference", o.reference], ["Service", o.serviceName], ["Track", o.trackTitle || "—"], ["Customer", o.customerName],
+        ["Files", files.length ? files.join(" | ") : "—"], ["Notes", o.customerNotes || "—"],
+      ], "Check the files in the staff area, then mark them received."),
+    };
+  },
+
+  order_files_customer(o) {
+    return {
+      subject: oneLine(`MRKLL Studios — files received for ${o.reference}`),
+      ...customerLayout(
+        "Files received",
+        [`Hi ${o.customerName},`, "Thank you — we have your files. We check every file before production starts and will contact you if anything needs to be exported again."],
+        [["Order", o.reference], ["Service", o.serviceName]],
+        ["You can still open your link to add or replace a file until we have checked them."]
+      ),
+    };
+  },
+
+  order_completed_customer(o) {
+    return {
+      subject: oneLine(`MRKLL Studios — your ${o.serviceName.includes("Mastering") || o.serviceName.includes("Master") ? "master" : "mix"} is ready (${o.reference})`),
+      ...customerLayout(
+        "Your track is ready",
+        [`Hi ${o.customerName},`, "Your order is complete. Download your files with the link below."],
+        [["Order", o.reference], ["Service", o.serviceName], ...(o.trackTitle ? [["Track", o.trackTitle]] : [])],
+        ["Questions or notes? Reply to this e-mail."],
+        { label: "Download your files", url: o.deliveryUrl }
+      ),
     };
   },
 

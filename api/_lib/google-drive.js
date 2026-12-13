@@ -82,7 +82,9 @@ function createDriveClient(cfg, { fetchImpl = globalThis.fetch, now = () => Date
 
   // Starts a resumable upload. `origin` is the site origin of the browser
   // that will send the bytes (Google uses it for CORS on the session URL).
-  async function createUploadSession({ name, size, mimeType, origin, appProperties = {} }) {
+  // parentId: a folder created by this app (drive.file); default: the root folder.
+  async function createUploadSession({ name, size, mimeType, origin, appProperties = {}, parentId = cfg.folderId }) {
+    if (!FOLDER_ID_RE.test(String(parentId))) throw new DriveError("Unknown folder", 400, "bad_folder_id");
     const token = await accessToken();
     const url = `${UPLOAD_URL}?uploadType=resumable&fields=id,name,size,md5Checksum,mimeType`;
     const res = await fetchImpl(url, {
@@ -94,7 +96,7 @@ function createDriveClient(cfg, { fetchImpl = globalThis.fetch, now = () => Date
         "X-Upload-Content-Length": String(size),
         ...(origin ? { Origin: origin } : {}),
       },
-      body: JSON.stringify({ name, parents: [cfg.folderId], appProperties }),
+      body: JSON.stringify({ name, parents: [parentId], appProperties }),
     });
     if (!res.ok) throw new DriveError("Could not start the upload", res.status, await reasonOf(res));
     const location = res.headers.get("location");
@@ -117,14 +119,41 @@ function createDriveClient(cfg, { fetchImpl = globalThis.fetch, now = () => Date
   async function getFile(fileId) {
     if (!FILE_ID_RE.test(String(fileId))) throw new DriveError("Unknown file", 400, "bad_file_id");
     const token = await accessToken();
-    const res = await fetchImpl(`${FILES_URL}/${encodeURIComponent(fileId)}?fields=id,name,size,md5Checksum,ownedByMe,trashed,parents,mimeType`, {
+    const res = await fetchImpl(`${FILES_URL}/${encodeURIComponent(fileId)}?fields=id,name,size,md5Checksum,ownedByMe,trashed,parents,mimeType,appProperties`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) throw new DriveError("Could not read the file", res.status, await reasonOf(res));
     return res.json();
   }
 
-  return { folderId: cfg.folderId, accessToken, createUploadSession, sessionOffset, getFile };
+  // A sub-folder (one per order) inside the root folder.
+  async function createFolder(name, appProperties = {}) {
+    const token = await accessToken();
+    const res = await fetchImpl(`${FILES_URL}?fields=id`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json; charset=UTF-8" },
+      body: JSON.stringify({ name, mimeType: "application/vnd.google-apps.folder", parents: [cfg.folderId], appProperties }),
+    });
+    if (!res.ok) throw new DriveError("Could not create the folder", res.status, await reasonOf(res));
+    const j = await res.json();
+    if (!j || !FOLDER_ID_RE.test(String(j.id))) throw new DriveError("Could not create the folder", 502, "bad_folder");
+    return j.id;
+  }
+
+  // Moves a file to the Drive trash (recoverable for 30 days), never deletes.
+  async function trashFile(fileId) {
+    if (!FILE_ID_RE.test(String(fileId))) throw new DriveError("Unknown file", 400, "bad_file_id");
+    const token = await accessToken();
+    const res = await fetchImpl(`${FILES_URL}/${encodeURIComponent(fileId)}?fields=id,trashed`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json; charset=UTF-8" },
+      body: JSON.stringify({ trashed: true }),
+    });
+    if (!res.ok) throw new DriveError("Could not remove the file", res.status, await reasonOf(res));
+    return true;
+  }
+
+  return { folderId: cfg.folderId, accessToken, createUploadSession, sessionOffset, getFile, createFolder, trashFile };
 }
 
 // Only Google Drive resumable session URLs (prevents the server from being
@@ -142,4 +171,11 @@ function isSessionUrl(value) {
     && /^[A-Za-z0-9_-]{10,}$/.test(u.searchParams.get("upload_id") || "");
 }
 
-module.exports = { getDriveConfig, createDriveClient, isSessionUrl, DriveError, DriveConfigError, TOKEN_URL, UPLOAD_URL, FILES_URL };
+// Root-folder settings only (for code that needs no Google call yet).
+let cachedClient = null;
+function getDrive() {
+  if (!cachedClient) cachedClient = createDriveClient(getDriveConfig());
+  return cachedClient;
+}
+
+module.exports = { getDrive, getDriveConfig, createDriveClient, isSessionUrl, DriveError, DriveConfigError, TOKEN_URL, UPLOAD_URL, FILES_URL };

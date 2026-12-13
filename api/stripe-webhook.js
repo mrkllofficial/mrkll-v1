@@ -35,6 +35,8 @@ const { deliverOnce, RetryableError } = require("./_lib/notify");
 const { sendBrevoEmail } = require("./_lib/brevo");
 const db = require("./_lib/db");
 const stripeLib = require("./_lib/stripe");
+const orderWebhook = require("./_lib/order-webhook");
+const { getLinkSecret } = require("./_lib/orders");
 
 const HANDLED = new Set([
   "checkout.session.completed",
@@ -117,6 +119,10 @@ function createWebhookHandler({
   readBody = readRawBody,
   getSiteHost = siteHostOrNull,
   legacyEmails = legacyEmailsEnabled,
+  // Mixing & Mastering orders: read only when an order event arrives, so a
+  // missing ORDER_LINK_SECRET never blocks booking events.
+  getOrderLinkSecret = getLinkSecret,
+  getSiteUrl = () => getSiteConfig().siteUrl,
 } = {}) {
   return async function stripeWebhook(req, res) {
     if (req.method !== "POST") {
@@ -165,12 +171,17 @@ function createWebhookHandler({
       log("info", "webhook_other_site", { eventId: event.id, type: event.type });
       return sendJson(res, 200, { received: true, ignored: true, result: "ignored_other_site" });
     }
-    const bookingId = event.type.startsWith("checkout.session.") ? bookingIdOf(object) : null;
+    const isMixOrder = event.type.startsWith("checkout.session.") && orderWebhook.isMixOrderSession(object);
+    const bookingId = event.type.startsWith("checkout.session.") && !isMixOrder ? bookingIdOf(object) : null;
 
     const send = ({ to, replyTo, subject, html, text, tags }) =>
       sendEmail({ apiKey: email.apiKey, sender: email.sender, to, replyTo, subject, html, text, tags });
 
-    const ctx = { repository, stripe, email, send, event, legacyEmails: legacyEmails() };
+    const ctx = {
+      repository, stripe, email, send, event, legacyEmails: legacyEmails(),
+      getLinkSecret: getOrderLinkSecret,
+      get siteUrl() { return getSiteUrl(); },
+    };
 
     try {
       const state = await repository.beginStripeEvent(event.id, event.type, bookingId);
@@ -179,6 +190,12 @@ function createWebhookHandler({
       }
 
       let result;
+      if (isMixOrder) {
+        result = await orderWebhook.handleMixOrderEvent(ctx, event, object);
+        await repository.finishStripeEvent(event.id);
+        log("info", "webhook_processed", { eventId: event.id, type: event.type, orderId: object.metadata.order_id, result });
+        return sendJson(res, 200, { received: true, result });
+      }
       switch (event.type) {
         case "checkout.session.completed":
         case "checkout.session.async_payment_succeeded":
@@ -289,6 +306,17 @@ async function handleReleased(ctx, session, bookingId, reason) {
 async function handleRefund(ctx, charge) {
   const paymentIntent = idOf(charge.payment_intent);
   if (!paymentIntent) return "ignored";
+  // Mixing & Mastering order? (Before migration 6 is applied the function
+  // does not exist: bookings must keep working, so errors fall through.)
+  if (typeof ctx.repository.mixRecordRefund === "function") {
+    let order = null;
+    try {
+      order = await ctx.repository.mixRecordRefund(paymentIntent, Number(charge.amount_refunded) >= Number(charge.amount));
+    } catch (error) {
+      log("info", "order_refund_check_skipped", { message: error && error.message });
+    }
+    if (order) return order.status === "refunded" ? "order_refunded" : "order_partial_refund";
+  }
   const r = await ctx.repository.recordRefund({
     paymentIntent,
     chargeId: charge.id || null,

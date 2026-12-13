@@ -1,0 +1,104 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+const orders = require("../../api/_lib/orders");
+const { validateOrder, buildOrderSessionParams } = require("../../api/create-mix-order");
+
+const SQL = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261215000000_mix_orders.sql"), "utf8");
+const SECRET = "x".repeat(40);
+const ID = "3f2b9c1e-8d4a-4b6f-9a1c-2e5d7f8a9b0c";
+
+test("catalogue: JS mirror = migration 6 (prices, VAT, file profiles)", () => {
+  const rows = [...SQL.matchAll(/\('([a-z-]+)',\s*'[^']+',\s*(\d+),\s*(\d+),\s*'(\w+)',\s*(true|false),\s*\d\)/g)];
+  assert.equal(rows.length, 5);
+  for (const [, id, net, vat, profile, mastering] of rows) {
+    const s = orders.SERVICES[id];
+    assert.ok(s, id);
+    assert.equal(s.netCents, Number(net), id);
+    assert.equal(orders.VAT_BPS, Number(vat));
+    assert.equal(s.profile, profile, id);
+    assert.equal(s.mastering, mastering === "true", id);
+  }
+  const slots = [...SQL.matchAll(/\('(beat_vocals|stems|stereo)',\s*'(\w+)',\s*(true|false),\s*(\d)\)/g)];
+  for (const profile of Object.keys(orders.SLOTS)) {
+    const fromSql = slots.filter((m) => m[1] === profile).sort((a, b) => a[4] - b[4]).map((m) => [m[2], m[3] === "true"]);
+    assert.deepEqual(orders.SLOTS[profile], fromSql, profile);
+    for (const [slot] of fromSql) assert.ok(orders.SLOT_LABELS[slot], `label for ${slot}`);
+  }
+});
+
+test("prices: approved VAT-exclusive prices, 21 % VAT, totals", () => {
+  const t = Object.fromEntries(Object.keys(orders.SERVICES).map((id) => [id, orders.priceOf(id)]));
+  assert.deepEqual(Object.fromEntries(Object.entries(t).map(([k, v]) => [k, [v.netCents, v.vatCents, v.totalCents]])), {
+    "mix-bv": [8900, 1869, 10769], "mix-stems": [11900, 2499, 14399], master: [4900, 1029, 5929],
+    "mixmaster-bv": [13800, 2898, 16698], "mixmaster-stems": [16800, 3528, 20328],
+  });
+  assert.equal(orders.priceOf("nope"), null);
+});
+
+test("upload link: authentic round trip; tampering, other secret or other version refused", () => {
+  const token = orders.signUploadToken(ID, 3, SECRET);
+  assert.match(token, /^[A-Za-z0-9_-]{51}$/);
+  assert.deepEqual(orders.readUploadToken(token, SECRET), { orderId: ID, version: 3 });
+  assert.equal(orders.readUploadToken(token, "y".repeat(40)), null);
+  const chars = token.split("");
+  chars[30] = chars[30] === "A" ? "B" : "A";
+  assert.equal(orders.readUploadToken(chars.join(""), SECRET), null);
+  assert.equal(orders.readUploadToken(token + "A", SECRET), null);
+  assert.equal(orders.readUploadToken(null, SECRET), null);
+  assert.notEqual(orders.signUploadToken(ID, 4, SECRET), token);
+  assert.equal(orders.uploadUrl("https://mrkll.com", token), `https://mrkll.com/upload.html#t=${token}`);
+  assert.throws(() => orders.getLinkSecret({ ORDER_LINK_SECRET: "short" }), /at least 32/);
+  assert.throws(() => orders.getLinkSecret({}), /ORDER_LINK_SECRET/);
+});
+
+test("link rules: version, revocation, payment, expiry", () => {
+  const now = Date.parse("2027-01-10T10:00:00Z");
+  const paid = { status: "paid", linkVersion: 2, linkRevokedAt: null, linkExpiresAt: "2027-02-01T00:00:00Z" };
+  assert.equal(orders.linkProblem(paid, 2, now), null);
+  assert.equal(orders.linkProblem(paid, 1, now), "LINK_INVALID");
+  assert.equal(orders.linkProblem(null, 1, now), "LINK_INVALID");
+  assert.equal(orders.linkProblem({ ...paid, linkRevokedAt: "2027-01-01" }, 2, now), "LINK_REVOKED");
+  assert.equal(orders.linkProblem({ ...paid, status: "refunded", linkRevokedAt: "2027-01-01" }, 2, now), "ORDER_REFUNDED");
+  assert.equal(orders.linkProblem({ ...paid, status: "pending_payment" }, 2, now), "ORDER_NOT_PAID");
+  assert.equal(orders.linkProblem({ ...paid, status: "needs_review" }, 2, now), "ORDER_UNDER_REVIEW");
+  assert.equal(orders.linkProblem({ ...paid, linkExpiresAt: "2027-01-10T09:59:59Z" }, 2, now), "LINK_EXPIRED");
+});
+
+test("portal view: no e-mail, phone, payment or Drive ids; delivery link only when completed", () => {
+  const o = {
+    reference: "MIX-1", serviceId: "master", serviceName: "Mastering", customerName: "Ana", customerEmail: "a@b.co", customerPhone: "+34",
+    fileProfile: "stereo", netCents: 4900, vatCents: 1029, totalCents: 5929, currency: "eur", productionStatus: "in_production",
+    driveFolderId: "FOLDER", checkoutSessionId: "cs_test_x", deliveryUrl: "https://x", slots: [{ slot: "stereo_mix", required: true, received: true }],
+    files: [{ id: "f", slot: "stereo_mix", fileName: "a.wav", sizeBytes: "10", status: "rejected", checkNote: "Clipping", driveFileId: "D", clientMd5: "m" }],
+  };
+  const p = orders.publicOrder(o);
+  assert.doesNotMatch(JSON.stringify(p), /a@b\.co|\+34|FOLDER|cs_test|"D"/);
+  assert.equal(p.deliveryUrl, null);
+  assert.equal(p.files[0].checkNote, "Clipping");
+  assert.equal(p.slots[0].label, "Final stereo mix");
+  assert.equal(orders.publicOrder({ ...o, productionStatus: "completed" }).deliveryUrl, "https://x");
+});
+
+test("order form validation", () => {
+  const ok = validateOrder({ serviceId: "mix-bv", name: "  Ana   García ", email: "ANA@EXAMPLE.COM", phone: "", trackTitle: "Night", terms: true });
+  assert.deepEqual(ok.data, { serviceId: "mix-bv", name: "Ana García", email: "ana@example.com", phone: "", trackTitle: "Night" });
+  assert.deepEqual(validateOrder({ serviceId: "x", name: "A", email: "a@", phone: "abc", trackTitle: "t".repeat(121), terms: "yes" }).fields.sort(),
+    ["email", "name", "phone", "serviceId", "terms", "trackTitle"]);
+});
+
+test("Stripe session: amounts from the order, tagged as an order, card only", () => {
+  const p = buildOrderSessionParams({
+    order: { id: ID, reference: "MIX-AB", serviceId: "master", serviceName: "Mastering", trackTitle: "", netCents: 4900, vatCents: 1029, vatBps: 2100,
+      currency: "eur", customerEmail: "a@b.co" },
+    siteUrl: "https://mrkll.com", nowMs: 0,
+  });
+  assert.deepEqual(p.line_items.map((l) => l.price_data.unit_amount), [4900, 1029]);
+  assert.equal(p.metadata.kind, "mix_order");
+  assert.equal(p.payment_intent_data.metadata.order_id, ID);
+  assert.equal(p.expires_at, 3600);
+  assert.equal(p.cancel_url, "https://mrkll.com/order.html?service=master&cancelled=1");
+});
