@@ -15,7 +15,8 @@
 --
 -- Additive only: two tables untouched in shape except for NEW nullable /
 -- defaulted columns, one new append-only table (admin_audit_log), one new
--- trigger, four new functions. One existing trigger function
+-- trigger, eight new functions (including the new trigger's function). One
+-- existing trigger function
 -- (bookings_fill_defaults) is replaced with the same body plus ONE
 -- condition, so that moving an agenda entry keeps the end time chosen by
 -- the technician; every existing row (admin_kind null) behaves as before.
