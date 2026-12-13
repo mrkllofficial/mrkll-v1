@@ -72,6 +72,11 @@ Tutte le chiavi e i segreti come **Sensitive**.
 | `ADMIN_PASSWORD_HASH`, `ADMIN_SESSION_SECRET` | da `node scripts/admin-password.js` (pannello staff) | se non già impostate |
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY` (`sk_test_…`), `STRIPE_WEBHOOK_SECRET`, `BREVO_API_KEY`, `BOOKING_IP_SALT` | come da `docs/launch-checklist.md` | già esistenti |
 
+| `AUDIO_WORKER_TOKEN` | **facoltativa**: ≥ 32 caratteri casuali, solo se usi il worker di analisi sul computer dello studio (`docs/mix-master-portal.md` §7). Senza, l'analisi leggera gira subito sul server | nuova, facoltativa |
+
+`GOOGLE_DRIVE_FOLDER_ID` per il portale: crea a mano in Drive la cartella
+**MRKLL/ORDERS** e usa l'ID di quella (ogni ordine crea lì `MRK-O-…/01_ORIGINALS`, ecc.).
+
 `ORDER_LINK_SECRET` firma i link privati di upload. **Non cambiarlo** dopo i
 primi ordini: i link già inviati smetterebbero di funzionare.
 
@@ -220,13 +225,32 @@ Mandami: screenshot della riga MD5 nel pannello staff, l'MD5 calcolato sul tuo
 computer, la dimensione in byte e il tempo totale. Solo allora potrò scrivere
 nel report che l'upload reale su Drive funziona.
 
+### 6.E Portale + analisi audio (richiede migrazioni 6 **e** 7)
+Usa solo file tuoi (un beat e una voce esportati da te), mai file di clienti.
+1. Ordine **Beat + vocals** (test `4242…`) → pagina di upload: compaiono la guida
+   formati ("No ZIP needed"), i campi Artist / Track title, lo stato "Awaiting files".
+2. Carica il WAV del beat come *Beat* e la voce come *Lead vocals*: sotto ogni file
+   compaiono formato (es. "WAV · 48 kHz · 24-bit · stereo · 3:12") ed eventuali avvisi.
+3. Cambia il tipo di un file dal menu, poi rimettilo; salva Artist / Track title.
+4. **Confirm** → stato "Awaiting technical review".
+5. Drive: `MRKLL/ORDERS/MRK-O-…/01_ORIGINALS` con i nomi originali,
+   `07_INSTRUMENTAL/INSTRUMENTAL_01.wav` e `05_VOCALS/LEAD_VOCAL_01.wav` compaiono solo
+   dopo che in `/studio-admin.html` accetti i file; `09_NOTES/PROJECT_NOTES.txt`.
+6. Ripeti con **Full stems** (kick, hi-hat, basso, voce): nel pannello ogni stem ha un
+   suggerimento "for review" (nessuno è automatico: il modello non è calibrato) →
+   **Approve** uno, **Correct** un altro → la copia va nella cartella giusta
+   (`02_DRUMS/KICK_01.wav`, …) e la decisione compare nello storico.
+7. Facoltativo, spazio pieno: non serve provarlo su Drive reale (è simulato nei test).
+
+Mandami screenshot di pagina cliente, pannello staff e struttura cartelle in Drive.
+
 ### 6.D File di prova (dati casuali, mai file di clienti)
 - macOS / Linux, 2 GiB: `head -c 2147483648 /dev/urandom > mrkll-poc-2GB.bin`
 - Windows PowerShell: vedi `docs/drive-poc-checklist.md`, punto G.1.
 
 ---
 
-## 7. Migrazioni Supabase staging — tre approvazioni separate
+## 7. Migrazioni Supabase staging — quattro approvazioni separate
 
 **Nessuna è stata eseguita.** Ognuna è un file del repository, una sola
 transazione (`begin … commit`), solo aggiunte (nessuna tabella o dato esistente
@@ -243,13 +267,16 @@ approvi in **Actions → Review deployments**.
 | 4 | `supabase/migrations/20261213000000_occupancy.sql` | `ee347efe6ef87a862e4336cd23da43d0a723b0251f46598e0a87165233dda86e` | 1 funzione di sola lettura `get_occupancy` (quanto è occupato ogni giorno, solo numeri aggregati; i pagamenti in corso **non** contano) | il calendario funziona, ma senza la sfumatura di occupazione |
 | 5 | `supabase/migrations/20261214000000_agenda.sql` | `d7a7525afc42eba59fd3df20f66db729ba75f7d077e1a2542c2297ac0ca46718` | agenda tecnici: colonne nuove facoltative su `bookings` / `blackout_periods`, tabella `admin_audit_log`, 1 trigger nuovo, 8 funzioni nuove (compresa quella del trigger) e 1 funzione sostituita (`bookings_fill_defaults`), tutte solo `service_role`. **Richiede la 4.** | il pannello staff non può gestire noleggi, uso interno e manutenzioni |
 | 6 | `supabase/migrations/20261215000000_mix_orders.sql` | `dd8b21408a4dd9dc11633ab186e91da7bde17587b0f5063715ee49ac8d22921e` | ordini Mixing & Mastering: 4 tabelle nuove (`mix_services`, `mix_orders`, `mix_order_files`, `mix_order_events`), 25 funzioni nuove solo `service_role` (compresa `mix_purge_personal_data`), RLS attiva senza policy, nessun trigger, nessun oggetto esistente modificato. Legge (non scrive) `payment_refunds` della migrazione 3. **Indipendente da 4 e 5** (verificato: vedi 7.1) | **l'acquisto online di Mixing/Mastering non funziona** ("Ordering is temporarily unavailable"; sulla Preview la diagnosi dice `orders_not_installed`) |
+| 7 | `supabase/migrations/20261216000000_mix_portal.sql` | `5719ad216bfd5759222555b3451543a4a75aa23b6890aa57ce99a823f80c5610` | portale Mix & Master: link privati con hash SHA-256, analisi audio, coda job, classificazioni, decisioni dei tecnici, copie organizzate su Drive. 6 tabelle nuove, 4 colonne nuove su `mix_orders`, 22 funzioni nuove + 3 sostituite (`mix_slots`, `mix_new_reference`, `mix_purge_personal_data`), tutte solo `service_role`, RLS attiva senza policy, nessun trigger, nessun dato esistente modificato. **Richiede la 6.** Dettagli: `docs/mix-master-portal.md` §8 | il codice di questo branch **non apre il portale** (link, upload, analisi): dopo la 6, serve anche la 7 |
 
 Per approvarne una, scrivimi per ciascuna, separatamente, ad esempio:
 
 > Approvo la migrazione 6 (mix_orders) sullo staging, SHA-256 dd8b2140…921e.
 
 Io allora pubblico solo quella richiesta; poi serve il tuo **Approve and deploy**
-su GitHub. Per la 5 serve prima la 4.
+su GitHub. Per la 5 serve prima la 4; per la 7 serve prima la 6.
+
+> Approvo la migrazione 7 (mix_portal) sullo staging, SHA-256 5719ad21…0c5610.
 
 ### 7.1 Migrazione 6 — indipendenza e compatibilità con lo staging
 
