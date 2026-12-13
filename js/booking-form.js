@@ -136,7 +136,8 @@
           form.reset();
           syncOffer();
           startedAt = Date.now();
-          say("Thank you — your request has been sent. We'll reply personally by e-mail.", "ok");
+          say("Thank you — your request has been sent. We'll reply personally by e-mail." +
+            (r.json && r.json.confirmation ? " A confirmation is on its way to your inbox." : ""), "ok");
           return;
         }
         var err = r.json && r.json.error;
@@ -146,8 +147,15 @@
         } else if (r.status === 429) {
           say("Too many requests. Please try again later or e-mail us at contact@mrkll.com.", "error");
         } else {
-          say("Your request could not be sent. Please try again or e-mail us at contact@mrkll.com.", "error");
+          say("Your request could not be sent. Please try again or e-mail us at contact@mrkll.com." + previewReason(r.json), "error");
         }
       });
   });
+
+  // Preview deployments add a value-free reason to server errors (never in Production).
+  function previewReason(json) {
+    var d = json && json.error && json.error.diagnostic;
+    if (!d || !d.reason) return "";
+    return " [Preview diagnostic: " + d.reason + (d.providerStatus ? " · HTTP " + d.providerStatus : "") + (d.detail ? " · " + d.detail : "") + "]";
+  }
 })();

@@ -247,6 +247,26 @@ const templates = {
     };
   },
 
+  // Acknowledgement to the person who sent a website request. Fixed text:
+  // nothing the sender typed (name, message) is repeated, so the form cannot
+  // be used to send arbitrary content to a third-party address.
+  contact_ack({ serviceLabel, preferredDate, preferredTime, isRental }) {
+    const rows = [["Request", serviceLabel]];
+    if (preferredDate) rows.push(["Preferred date", preferredDate]);
+    if (preferredTime) rows.push(["Preferred start", `${preferredTime} (Barcelona time)`]);
+    return {
+      subject: oneLine(`MRKLL Studios — we received your ${serviceLabel} request`),
+      ...customerLayout(
+        "Request received",
+        ["Hello,", isRental
+          ? "Thank you — we received your studio rental request. This is not a booking yet: we will check availability and reply by e-mail with the rental terms before any time is reserved."
+          : "Thank you — we received your request. We will reply by e-mail as soon as possible."],
+        rows,
+        ["If you did not send this request, you can ignore this e-mail.", "MRKLL Studios · Barcelona"]
+      ),
+    };
+  },
+
   // Sessions created before the booking system (metadata packageType/date/time).
   legacy_customer({ name, packageName, duration, date, time, price }) {
     return {

@@ -9,12 +9,16 @@
 // names, "ok" flags and coarse reasons. Read-only: it writes nothing.
 //
 // 200 { environment, ready, checks: { <name>: { ok, variables, detail?, … } } }
+// GET /api/health?live=1 adds { live: { siteHost, email, stripe } }: read-only
+// calls to Brevo and Stripe and a probe of the Stripe webhook URL.
 //
 // "environment" is VERCEL_ENV. If it reads "local" on Vercel, the project
 // does not expose Vercel's system variables: diagnostics are then hidden
 // (treated as Production) — see _lib/diagnostics.js.
 
-const { sendJson, sendError, allowMethods } = require("./_lib/http");
+const { sendJson, sendError, allowMethods, getQuery } = require("./_lib/http");
+const live = require("./_lib/live-checks");
+const stripeLib = require("./_lib/stripe");
 const config = require("./_lib/config");
 const { isProduction, classifyDataError, presentAliases } = require("./_lib/diagnostics");
 const db = require("./_lib/db");
@@ -60,7 +64,36 @@ async function checkDatabase(getRepository) {
   }
 }
 
-function createHealthHandler({ env = process.env, getRepository = db.getRepository } = {}) {
+async function liveChecks(env, { fetchImpl, makeStripe }) {
+  const out = {};
+  let site = null;
+  try {
+    site = config.getSiteConfig(env);
+    out.siteHost = live.checkSiteHost(site.siteUrl, env);
+  } catch {
+    out.siteHost = { ok: false, reason: "not_configured" };
+  }
+  try {
+    out.email = await live.checkBrevo(config.getEmailConfig(env), { fetchImpl });
+  } catch {
+    out.email = { ok: false, reason: "not_configured" };
+  }
+  try {
+    const cfg = config.getStripeConfig(env);
+    if (!site) throw new Error("no site");
+    out.stripe = await live.checkStripe({ stripe: makeStripe(cfg.secretKey), siteUrl: site.siteUrl, livemode: cfg.livemode, fetchImpl });
+  } catch {
+    out.stripe = { ok: false, reason: "not_configured" };
+  }
+  return out;
+}
+
+function createHealthHandler({
+  env = process.env,
+  getRepository = db.getRepository,
+  fetchImpl = fetch,
+  makeStripe = (key) => stripeLib.createStripeClient(key),
+} = {}) {
   return async function healthHandler(req, res) {
     if (!allowMethods(req, res, ["GET"])) return;
     if (isProduction(env)) {
@@ -91,6 +124,17 @@ function createHealthHandler({ env = process.env, getRepository = db.getReposito
     if (aliases.length) checks.supabase.otherSupabaseVariablesPresent = aliases;
 
     const ready = Object.values(checks).every((c) => c.ok);
+
+    // ?live=1: also ask Brevo and Stripe (read-only) — see _lib/live-checks.js.
+    if (getQuery(req).live === "1") {
+      const results = await liveChecks(env, { fetchImpl, makeStripe });
+      return sendJson(res, 200, {
+        environment: env.VERCEL_ENV || "local",
+        ready: ready && Object.values(results).every((c) => c.ok),
+        checks,
+        live: results,
+      }, { "X-Robots-Tag": "noindex", "Cache-Control": "no-store" });
+    }
     return sendJson(res, 200, {
       environment: env.VERCEL_ENV || "local",
       ready,

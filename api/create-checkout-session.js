@@ -24,6 +24,7 @@ const { getSiteConfig, getIpSalt } = require("./_lib/config");
 const security = require("./_lib/security");
 const db = require("./_lib/db");
 const stripeLib = require("./_lib/stripe");
+const { previewDetail } = require("./_lib/diagnostics");
 
 const CHECKOUT_MINUTES = 30; // Stripe minimum; the hold lasts 35 minutes
 const EXPIRY_MARGIN_SECONDS = 60; // Stripe needs >= 30 min at reception time
@@ -73,9 +74,10 @@ function buildCheckoutSessionParams({ hold, siteUrl, nowMs }) {
 
   return {
     mode: "payment",
-    // Card includes Apple Pay and Google Pay on Stripe Checkout; Link is
-    // listed explicitly. All are instant, compatible with a 30-min hold.
-    payment_method_types: ["card", "link"],
+    // Card (with Apple Pay / Google Pay wallets) only: instant, compatible
+    // with a 30-min hold, and enabled on every Stripe account. "link" was
+    // removed: Stripe refuses the whole session when Link is not activated.
+    payment_method_types: ["card"],
     line_items: [
       {
         quantity: 1,
@@ -122,6 +124,7 @@ function createCheckoutHandler({
   getSite = getSiteConfig,
   getSalt = getIpSalt,
   now = () => Date.now(),
+  env = process.env,
 } = {}) {
   return async function createCheckoutSession(req, res) {
     if (!allowMethods(req, res, ["POST"])) return;
@@ -134,11 +137,13 @@ function createCheckoutHandler({
       stripe = getStripe();
     } catch (error) {
       log("error", "checkout_config_error", { message: error && error.message });
-      return sendError(res, 500, "CONFIG_ERROR", "Booking is temporarily unavailable.");
+      return sendError(res, 500, "CONFIG_ERROR", "Booking is temporarily unavailable.",
+        previewDetail({ reason: "configuration", detail: error && error.name === "ConfigError" ? error.message : undefined }, env));
     }
 
     if (!security.isAllowedOrigin(req, site.allowedOrigins)) {
-      return sendError(res, 403, "ORIGIN_NOT_ALLOWED", "Request not allowed.");
+      return sendError(res, 403, "ORIGIN_NOT_ALLOWED", "Request not allowed.",
+        previewDetail({ reason: "origin_not_allowed", hint: "SITE_URL host differs from this deployment" }, env));
     }
 
     let body;
@@ -191,7 +196,9 @@ function createCheckoutHandler({
         bookingId: hold.booking_id, type: error && error.type, code: error && error.code, message: error && error.message,
       });
       await releaseQuietly("stripe_failed");
-      return sendError(res, 502, "PAYMENT_PROVIDER_ERROR", "The payment service is not available right now. Please try again.");
+      return sendError(res, 502, "PAYMENT_PROVIDER_ERROR", "The payment service is not available right now. Please try again.",
+        previewDetail({ reason: "stripe_" + String((error && (error.code || error.type)) || "error").replace(/[^a-z_]/gi, "").toLowerCase(),
+          providerStatus: error && error.statusCode, detail: error && error.param ? `param ${String(error.param).slice(0, 80)}` : undefined }, env));
     }
 
     // 3. Link the session to the hold.

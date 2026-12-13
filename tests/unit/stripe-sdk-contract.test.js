@@ -67,7 +67,7 @@ test("checkout: the Stripe API receives the expected request", async () => {
   const b = req.body;
   assert.equal(b.get("mode"), "payment");
   assert.equal(b.get("payment_method_types[0]"), "card");
-  assert.equal(b.get("payment_method_types[1]"), "link");
+  assert.equal(b.get("payment_method_types[1]"), null, "card only (Link is not required on the account)");
   assert.equal(b.get("line_items[0][quantity]"), "1");
   assert.equal(b.get("line_items[0][price_data][currency]"), "eur");
   assert.equal(b.get("line_items[0][price_data][unit_amount]"), "12000");

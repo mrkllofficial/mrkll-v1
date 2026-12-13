@@ -432,7 +432,10 @@
         var code = r.json && r.json.error && r.json.error.code;
         var error = core.errorFor(r.status, code);
         state.submitting = false;
-        showMessage(error.message);
+        // Preview deployments add a value-free reason (never in Production).
+        var diag = r.json && r.json.error && r.json.error.diagnostic;
+        showMessage(error.message + (diag && diag.reason ? " [Preview diagnostic: " + diag.reason +
+          (diag.providerStatus ? " · HTTP " + diag.providerStatus : "") + (diag.detail ? " · " + diag.detail : "") + "]" : ""));
         if (error.refresh) {
           state.selectedSlot = null;
           return loadMonth(state.month, { keepSelection: true });

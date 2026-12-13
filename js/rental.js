@@ -510,7 +510,8 @@
           rememberRequest({ date: when.date, start: when.time || "", duration: state.duration });
           renderDays();
           renderSlots();
-          formSay("Thank you — your request has been sent. It is not a booking yet: we'll reply by e-mail to confirm availability and terms.", "ok");
+          formSay("Thank you — your request has been sent. It is not a booking yet: we'll reply by e-mail to confirm availability and terms." +
+            (res.json && res.json.confirmation ? " A confirmation is on its way to your inbox." : ""), "ok");
           return;
         }
         var err = res.json && res.json.error;
@@ -520,10 +521,17 @@
         } else if (res.status === 429) {
           formSay("Too many requests. Please try again later or e-mail us at contact@mrkll.com.", "error");
         } else {
-          formSay("Your request could not be sent. Please try again or e-mail us at contact@mrkll.com.", "error");
+          formSay("Your request could not be sent. Please try again or e-mail us at contact@mrkll.com." + previewReason(res.json), "error");
         }
       });
   });
+
+  // Preview deployments add a value-free reason to server errors (never in Production).
+  function previewReason(json) {
+    var d = json && json.error && json.error.diagnostic;
+    if (!d || !d.reason) return "";
+    return " [Preview diagnostic: " + d.reason + (d.providerStatus ? " · HTTP " + d.providerStatus : "") + (d.detail ? " · " + d.detail : "") + "]";
+  }
 
   updateSummary();
   load(null);

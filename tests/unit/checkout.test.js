@@ -50,8 +50,9 @@ function fakeRepository(overrides = {}) {
   };
 }
 
-function setup({ repo = fakeRepository(), stripe = createFakeStripe(), site, salt } = {}) {
+function setup({ repo = fakeRepository(), stripe = createFakeStripe(), site, salt, env = { VERCEL_ENV: "production" } } = {}) {
   const handler = createCheckoutHandler({
+    env,
     getRepository: () => repo,
     getStripe: () => stripe,
     getSite: site || (() => ({ siteUrl: SITE, allowedOrigins: new Set([SITE]) })),
@@ -68,6 +69,23 @@ test("only POST is allowed", async () => {
   const r = await invoke(handler, { method: "GET" });
   assert.equal(r.status, 405);
   assert.equal(r.headers.allow, "POST");
+});
+
+test("Preview only: configuration and Stripe failures name a reason, never a value", async () => {
+  const preview = { VERCEL_ENV: "preview" };
+  const a = await postJson(setup({ env: preview, salt: () => { throw new ConfigError("Missing environment variable BOOKING_IP_SALT"); } }).handler, VALID);
+  assert.deepEqual(a.json.error.diagnostic, { reason: "configuration", detail: "Missing environment variable BOOKING_IP_SALT" });
+  const stripe = createFakeStripe();
+  stripe.checkout.sessions.create = async () => {
+    throw Object.assign(new Error("The payment method type provided: link is invalid. sk_test_****abcd"),
+      { type: "StripeInvalidRequestError", code: "parameter_invalid", param: "payment_method_types", statusCode: 400 });
+  };
+  const b = await postJson(setup({ env: preview, stripe }).handler, VALID);
+  assert.equal(b.status, 502);
+  assert.deepEqual(b.json.error.diagnostic, { reason: "stripe_parameter_invalid", providerStatus: 400, detail: "param payment_method_types" });
+  assert.doesNotMatch(b.body, /sk_test|invalid\./);
+  const c = await postJson(setup({ stripe }).handler, VALID);
+  assert.equal(c.json.error.diagnostic, undefined, "Production keeps the short message");
 });
 
 test("missing configuration: 500 without details, nothing created", async () => {
@@ -160,7 +178,7 @@ test("success: hold, Stripe session with database price, link, response", async 
   const { params, options } = stripe.calls.create[0];
   assert.equal(options.idempotencyKey, `checkout-${BOOKING_ID}`);
   assert.equal(params.mode, "payment");
-  assert.deepEqual(params.payment_method_types, ["card", "link"]);
+  assert.deepEqual(params.payment_method_types, ["card"]);
   assert.equal(params.line_items[0].price_data.unit_amount, 20000);
   assert.equal(params.line_items[0].price_data.currency, "eur");
   assert.equal(params.client_reference_id, BOOKING_ID);

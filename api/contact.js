@@ -5,11 +5,14 @@
 // Body (JSON): { name, email, phone?, service, projectType?, preferredDate?,
 //                preferredTime?, message, page?, website (honeypot), elapsedMs }
 //
-// The request is e-mailed to the studio only (Brevo), with reply-to set to
-// the sender. Nothing is stored. Nothing is sent to the sender, so the form
-// cannot be used to send e-mails to third parties.
+// The request is e-mailed to the studio (Brevo), with reply-to set to the
+// sender. Nothing is stored. The sender then gets a fixed-text
+// acknowledgement that repeats nothing they typed except the chosen service
+// and date, so the form cannot relay arbitrary content to a third party
+// (honeypot, timing and rate limits apply before anything is sent).
 //
-// 200 { sent: true }   (also returned to bots, which are silently dropped)
+// 200 { sent: true, confirmation }   confirmation: the acknowledgement left
+//     (bots get { sent: true } and nothing is sent)
 // 400 INVALID_INPUT { fields: [...] } | INVALID_JSON   403 ORIGIN_NOT_ALLOWED
 // 405  413  415  429 RATE_LIMITED (Retry-After)  500 CONFIG_ERROR
 // 503 SERVICE_UNAVAILABLE
@@ -22,6 +25,7 @@ const { createRateLimiter } = require("./_lib/rate-limit");
 const security = require("./_lib/security");
 const { templates } = require("./_lib/emails");
 const { sendBrevoEmail } = require("./_lib/brevo");
+const { previewDetail } = require("./_lib/diagnostics");
 
 const MAX_BODY_BYTES = 16 * 1024; // 3000 characters of non-Latin text fit
 const MIN_FILL_MS = 2500; // faster than this is a script
@@ -83,6 +87,7 @@ function createContactHandler({
   perClient = createRateLimiter({ limit: 5, windowMs: 10 * 60 * 1000 }),
   perInstance = createRateLimiter({ limit: 40, windowMs: 10 * 60 * 1000 }),
   salt = crypto.randomBytes(32).toString("hex"), // instance-only: raw IPs are never kept
+  env = process.env,
 } = {}) {
   return async function contact(req, res) {
     if (!allowMethods(req, res, ["POST"])) return;
@@ -93,11 +98,15 @@ function createContactHandler({
       email = getEmail();
     } catch (error) {
       log("error", "contact_config_error", { message: error && error.message });
-      return sendError(res, 500, "CONFIG_ERROR", "The form is temporarily unavailable. Please e-mail us instead.");
+      // Preview only: which variable is missing or invalid (names, never values).
+      return sendError(res, 500, "CONFIG_ERROR", "The form is temporarily unavailable. Please e-mail us instead.",
+        previewDetail({ reason: "configuration", detail: error && error.name === "ConfigError" ? error.message : undefined }, env));
     }
 
     if (!security.isAllowedOrigin(req, site.allowedOrigins)) {
-      return sendError(res, 403, "ORIGIN_NOT_ALLOWED", "Request not allowed.");
+      log("info", "contact_origin_refused", { origin: String(req.headers.origin || "").slice(0, 200) });
+      return sendError(res, 403, "ORIGIN_NOT_ALLOWED", "Request not allowed.",
+        previewDetail({ reason: "origin_not_allowed", hint: "SITE_URL host differs from this deployment" }, env));
     }
 
     let body;
@@ -143,12 +152,32 @@ function createContactHandler({
         tags: ["mrkll-website", `contact-${d.service}`],
       });
     } catch (error) {
-      log("error", "contact_send_failed", { message: error && error.message, status: error && error.status });
-      return sendError(res, 503, "SERVICE_UNAVAILABLE", "Your request could not be sent. Please try again or e-mail us.");
+      log("error", "contact_send_failed", {
+        service: d.service, message: error && error.message, status: error && error.status, hint: error && error.hint,
+      });
+      return sendError(res, 503, "SERVICE_UNAVAILABLE", "Your request could not be sent. Please try again or e-mail us.",
+        previewDetail({ reason: (error && error.hint) || "email_failed", providerStatus: error && error.status }, env));
     }
 
-    log("info", "contact_sent", { service: d.service });
-    return sendJson(res, 200, { sent: true });
+    // The request is accepted once the studio has it. The acknowledgement to
+    // the sender is best effort: its failure is reported, not hidden.
+    let confirmation = false;
+    try {
+      const ack = templates.contact_ack({
+        serviceLabel: SERVICES[d.service], preferredDate: d.preferredDate, preferredTime: d.preferredTime,
+        isRental: d.service === "rental",
+      });
+      await sendEmail({
+        apiKey: email.apiKey, sender: email.sender, to: { email: d.email }, replyTo: email.studio,
+        subject: ack.subject, html: ack.html, text: ack.text, tags: ["mrkll-website", `contact-ack-${d.service}`],
+      });
+      confirmation = true;
+    } catch (error) {
+      log("error", "contact_ack_failed", { service: d.service, status: error && error.status, hint: error && error.hint });
+    }
+
+    log("info", "contact_sent", { service: d.service, confirmation });
+    return sendJson(res, 200, { sent: true, confirmation });
   };
 }
 

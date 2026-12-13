@@ -114,26 +114,31 @@ const valid = (o = {}) => ({
   page: "/booking.html", website: "", elapsedMs: 12000, ...o,
 });
 
-function contactSetup({ fail, limits } = {}) {
+// sent: messages to the studio · acks: acknowledgements to the sender.
+function contactSetup({ fail, failAck, limits, env = {} } = {}) {
   const sent = [];
+  const acks = [];
   const handler = createContactHandler({
     ...(limits || {}),
+    env,
     getSite: () => ({ siteUrl: SITE, allowedOrigins: new Set([SITE]) }),
     getEmail: () => EMAIL,
     sendEmail: async (msg) => {
-      if (fail) throw fail;
-      sent.push(msg);
+      const toStudio = msg.to === EMAIL.studio;
+      if (fail && toStudio) throw fail;
+      if (failAck && !toStudio) throw failAck;
+      (toStudio ? sent : acks).push(msg);
       return { messageId: "m1" };
     },
   });
-  return { handler, sent };
+  return { handler, sent, acks };
 }
 
-test("contact: a valid request is e-mailed to the studio only, reply-to the sender", async () => {
+test("contact: a valid request is e-mailed to the studio, reply-to the sender", async () => {
   const { handler, sent } = contactSetup();
   const r = await postJson(handler, valid());
   assert.equal(r.status, 200);
-  assert.deepEqual(r.json, { sent: true });
+  assert.deepEqual(r.json, { sent: true, confirmation: true });
   assert.equal(sent.length, 1);
   assert.deepEqual(sent[0].to, EMAIL.studio);
   assert.deepEqual(sent[0].replyTo, { email: "ana@example.com", name: "Ana García" });
@@ -153,6 +158,53 @@ test("contact: studio rental and Mix & Master requests are accepted as their own
   }
   const bad = await postJson(handler, valid({ service: "rental-free" }));
   assert.equal(bad.status, 400);
+});
+
+test("contact: the sender gets a fixed-text confirmation that repeats nothing they typed", async () => {
+  const { handler, acks } = contactSetup();
+  const r = await postJson(handler, valid({
+    service: "rental", name: "Visit http://spam.example now", message: "Buy pills at http://spam.example — very cheap!",
+    preferredDate: "2027-01-20", preferredTime: "10:00",
+  }));
+  assert.equal(r.status, 200);
+  assert.equal(acks.length, 1);
+  const a = acks[0];
+  assert.deepEqual(a.to, { email: "ana@example.com" });
+  assert.deepEqual(a.replyTo, EMAIL.studio);
+  assert.equal(a.subject, "MRKLL Studios — we received your Studio Rental request");
+  assert.match(a.text, /not a booking yet/);
+  assert.match(a.text, /2027-01-20/);
+  assert.doesNotMatch(a.text + a.html, /spam\.example|pills|Visit/, "nothing typed by the sender is relayed");
+  assert.deepEqual(a.tags, ["mrkll-website", "contact-ack-rental"]);
+});
+
+test("contact: a failed confirmation does not undo an accepted request, and is reported", async () => {
+  const { handler, sent } = contactSetup({ failAck: new EmailError("Brevo API error 400", { status: 400 }) });
+  const r = await postJson(handler, valid({ service: "rental" }));
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json, { sent: true, confirmation: false });
+  assert.equal(sent.length, 1, "the studio has the request");
+});
+
+test("contact: provider failures name a reason on Preview only, never in Production", async () => {
+  const { brevoHint } = require("../../api/_lib/brevo");
+  const fail = new EmailError("Brevo API error 401 (unauthorized)", { status: 401, code: "unauthorized", hint: brevoHint(401, { message: "We have detected you are using an unrecognised IP address 203.0.113.9" }) });
+  const preview = await postJson(contactSetup({ fail, env: { VERCEL_ENV: "preview" } }).handler, valid({ service: "rental" }));
+  assert.equal(preview.status, 503);
+  assert.deepEqual(preview.json.error.diagnostic, { reason: "brevo_ip_not_authorised", providerStatus: 401 });
+  assert.doesNotMatch(preview.body, /203\.0\.113/);
+  const prod = await postJson(contactSetup({ fail, env: { VERCEL_ENV: "production" } }).handler, valid({ service: "rental" }));
+  assert.equal(prod.status, 503);
+  assert.equal(prod.json.error.diagnostic, undefined);
+  const missing = createContactHandler({ env: { VERCEL_ENV: "preview" }, getSite: () => ({ siteUrl: SITE, allowedOrigins: new Set([SITE]) }),
+    getEmail: () => require("../../api/_lib/config").getEmailConfig({}) });
+  const m = await postJson(missing, valid());
+  assert.equal(m.status, 500);
+  assert.deepEqual(m.json.error.diagnostic, { reason: "configuration", detail: "Missing environment variable BREVO_API_KEY" });
+  for (const [status, message, hint] of [[401, "Key not found", "brevo_key_invalid"], [400, "Sender is not valid", "brevo_sender_not_valid"],
+    [403, "Your account is not yet activated", "brevo_account_not_activated"], [500, "", "brevo_unavailable"]]) {
+    assert.equal(brevoHint(status, { message }), hint);
+  }
 });
 
 test("contact: field validation reports the invalid fields", async () => {

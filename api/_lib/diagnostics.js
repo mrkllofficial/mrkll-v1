@@ -70,4 +70,15 @@ function classifyDataError(error) {
   return "database_error";
 }
 
-module.exports = { diagnosticsEnabled, isProduction, presentAliases, classifyDataError, SUPABASE_ALIASES };
+// Extra error fields for Preview / local only: {} in Production. Values must
+// be coarse reasons or codes, never secrets, addresses or provider text.
+function previewDetail(fields, env = process.env) {
+  if (!diagnosticsEnabled(env)) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(fields || {})) {
+    if (v !== undefined && v !== null && v !== "") out[k] = v;
+  }
+  return Object.keys(out).length ? { diagnostic: out } : {};
+}
+
+module.exports = { previewDetail, diagnosticsEnabled, isProduction, presentAliases, classifyDataError, SUPABASE_ALIASES };
