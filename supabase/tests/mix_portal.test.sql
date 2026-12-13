@@ -342,4 +342,18 @@ select pg_temp.ok((select bool_and(relrowsecurity) from pg_class where oid in ('
                    'public.mix_analysis_jobs'::regclass, 'public.mix_classifications'::regclass, 'public.mix_review_decisions'::regclass,
                    'public.mix_organized_copies'::regclass)), 'RLS enabled on all portal tables');
 
+-- Personal data minimisation: artist_name goes with the other details of a
+-- never-paid order; a paid order keeps it.
+insert into t (k, id) values ('purge_unpaid', (public.mix_create_order('master', 'Cy', 'cy@example.com', null, null, null)->>'id')::uuid);
+select public.mix_set_details((select id from t where k = 'purge_unpaid'), 'Cy Artist', null);
+update public.mix_orders set created_at = now() - interval '40 days', status = 'expired' where id = (select id from t where k = 'purge_unpaid');
+update public.mix_orders set artist_name = 'Paid Artist' where id = (select id from t where k = 'bv');
+select public.mix_purge_personal_data();
+select pg_temp.ok((select artist_name is null and customer_email is null and anonymised_at is not null from public.mix_orders
+                    where id = (select id from t where k = 'purge_unpaid')), 'purge: never-paid order loses artist name too');
+select pg_temp.ok((select artist_name = 'Paid Artist' from public.mix_orders where id = (select id from t where k = 'bv')),
+                  'purge: paid order untouched');
+select pg_temp.ok(not has_function_privilege('anon', 'public.mix_purge_personal_data(interval, interval)', 'execute'),
+                  'purge still service_role only');
+
 rollback;

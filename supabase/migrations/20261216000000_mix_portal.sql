@@ -36,7 +36,9 @@
 --
 -- Additive only: six new tables, three new columns + one JSON column on
 -- mix_orders, new functions; mix_slots (migration 6) is replaced with the
--- same rows plus 'doubles'. Nothing readable with a public key.
+-- same rows plus 'doubles'; mix_purge_personal_data (migration 6) is
+-- replaced with the same rules, now also clearing the new artist_name of
+-- never-paid orders. Nothing readable with a public key.
 -- =====================================================================
 -- Note: no DO blocks (the Supabase SQL Editor rejects them); checks run in
 -- session-only pg_temp functions instead, inside the same transaction.
@@ -786,6 +788,43 @@ returns jsonb language sql stable set search_path = public as $$
 $$;
 
 -- ---------------------------------------------------------------------
+-- Personal data minimisation (migration 6 rules + artist_name)
+-- ---------------------------------------------------------------------
+
+-- Same behaviour as migration 6: never-paid orders only, nothing deleted,
+-- paid / refunded / needs_review orders untouched. artist_name is a
+-- personal detail too, so it goes with the name and e-mail.
+create or replace function public.mix_purge_personal_data(
+  p_unpaid_after interval default interval '30 days', p_ip_after interval default interval '2 days'
+)
+returns jsonb language plpgsql volatile set search_path = public as $$
+declare
+  v_ip   int;
+  v_gone int;
+begin
+  if p_unpaid_after is null or p_ip_after is null
+     or p_unpaid_after < interval '1 day' or p_ip_after < interval '2 hours' then
+    raise exception 'INVALID_INTERVAL' using errcode = 'P0001';
+  end if;
+  update public.mix_orders set ip_hash = null
+   where ip_hash is not null and created_at < now() - p_ip_after;
+  get diagnostics v_ip = row_count;
+  with gone as (
+    update public.mix_orders
+       set customer_name = null, customer_email = null, customer_phone = null, track_title = null,
+           customer_notes = null, artist_name = null, ip_hash = null, anonymised_at = now(), updated_at = now()
+     where anonymised_at is null and paid_at is null
+       and status in ('pending_payment', 'expired', 'cancelled')
+       and created_at < now() - p_unpaid_after
+    returning id
+  )
+  insert into public.mix_order_events (order_id, actor, action)
+  select id, 'system', 'personal_data_removed' from gone;
+  get diagnostics v_gone = row_count;
+  return jsonb_build_object('addressHashesRemoved', v_ip, 'unpaidOrdersAnonymised', v_gone);
+end $$;
+
+-- ---------------------------------------------------------------------
 -- Security
 -- ---------------------------------------------------------------------
 
@@ -839,7 +878,8 @@ begin
     'public.mix_record_classification(uuid, bigint, text, text, numeric, numeric, jsonb, text, boolean, text, text[])',
     'public.mix_decide_classification(bigint, text, text, text, text)',
     'public.mix_admin_archive(uuid, text)',
-    'public.mix_admin_list2(int, boolean)'
+    'public.mix_admin_list2(int, boolean)',
+    'public.mix_purge_personal_data(interval, interval)'
   ] loop
     execute format('revoke all on function %s from public', f);
     if exists (select 1 from pg_roles where rolname = 'anon') then
