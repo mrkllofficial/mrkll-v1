@@ -230,7 +230,10 @@
       "crop": { "desktop": "Performer in the right half.", "mobile": "Performer centred." },
       "file": "IMG-17-live-hero",
       "alt": "MRKLL live performance",
-      "status": "placeholder"
+      "status": "interim",
+      "interim": { "desktop": "images/opt/music-created-in-the-moment", "mobile": "images/opt/music-created-in-the-moment" },
+      "position": { "desktop": "50% 45%", "mobile": "50% 45%" },
+      "note": "Interim: concept render from the previous MRKLL site / MRKLL LIVE presentation (no audience shown). MRKLL to confirm the right to use it; replace with a real photograph of MRKLL LIVE when there is one."
     },
     "IMG-18": {
       "page": "Live",
@@ -242,7 +245,10 @@
       "crop": { "desktop": "Hands in the centre.", "mobile": "Hands centred." },
       "file": "IMG-18-live-hardware",
       "alt": "Hardware played live during an MRKLL set",
-      "status": "placeholder"
+      "status": "interim",
+      "interim": { "desktop": "images/opt/human-machine", "mobile": "images/opt/human-machine" },
+      "position": { "desktop": "55% 50%", "mobile": "55% 50%" },
+      "note": "Interim: concept render from the previous MRKLL site / MRKLL LIVE presentation (no audience shown). MRKLL to confirm the right to use it; replace with a real photograph of MRKLL LIVE when there is one."
     },
     "IMG-19": {
       "page": "Clothing",
@@ -434,6 +440,90 @@
         "mobile": "50% 30%"
       },
       "note": "Interim: the home image of the previous MRKLL site (home-desktop.jpg / home-mobile.jpg). It looks like a rendered or stock-style image: MRKLL to confirm the right to use it, or replace it with a real photograph."
+    },
+    "IMG-33": {
+      "page": "Live",
+      "section": "06 — The creative stage",
+      "subject": "The MRKLL LIVE stage set up: synthesizers, drum machines, sequencers and effects arranged as one instrument, wide.",
+      "direction": "Red stage light and haze, no audience needed. Real equipment only.",
+      "ratio": {
+        "desktop": "3:2",
+        "mobile": "4:5"
+      },
+      "size": {
+        "desktop": "2400 × 1600",
+        "mobile": "1080 × 1350"
+      },
+      "crop": {
+        "desktop": "The whole set in frame, centred.",
+        "mobile": "Centre of the set."
+      },
+      "file": "IMG-33-live-stage",
+      "alt": "The MRKLL LIVE stage: synthesizers, drum machines and effects",
+      "status": "placeholder"
+    },
+    "IMG-34": {
+      "page": "Live",
+      "section": "08 — Sound you can feel",
+      "subject": "The sound system: speakers and subwoofers of an MRKLL LIVE set-up, close and powerful.",
+      "direction": "Low angle, red light on black. No invented venue or crowd.",
+      "ratio": {
+        "desktop": "3:2",
+        "mobile": "4:5"
+      },
+      "size": {
+        "desktop": "2400 × 1600",
+        "mobile": "1080 × 1350"
+      },
+      "crop": {
+        "desktop": "Speakers in the centre.",
+        "mobile": "Speakers centred."
+      },
+      "file": "IMG-34-live-sound",
+      "alt": "Speakers of the MRKLL LIVE sound system",
+      "status": "placeholder"
+    },
+    "IMG-35": {
+      "page": "Live",
+      "section": "12 — Crafted for live",
+      "subject": "The engineer at the mixing desk during an MRKLL LIVE show, seen from behind.",
+      "direction": "Desk lights and screens only; headphones on; a real show.",
+      "ratio": {
+        "desktop": "3:2",
+        "mobile": "4:5"
+      },
+      "size": {
+        "desktop": "2400 × 1600",
+        "mobile": "1080 × 1350"
+      },
+      "crop": {
+        "desktop": "Engineer in the right half.",
+        "mobile": "Engineer centred."
+      },
+      "file": "IMG-35-live-engineering",
+      "alt": "Sound engineer at the desk during MRKLL LIVE",
+      "status": "placeholder"
+    },
+    "IMG-36": {
+      "page": "Live",
+      "section": "16 — Beyond the stage",
+      "subject": "Behind the scenes: the MRKLL crew setting up, flight cases, cables, the stage from backstage.",
+      "direction": "Documentary, work light and red accents. Real crew (with consent).",
+      "ratio": {
+        "desktop": "3:2",
+        "mobile": "4:5"
+      },
+      "size": {
+        "desktop": "2400 × 1600",
+        "mobile": "1080 × 1350"
+      },
+      "crop": {
+        "desktop": "Crew in the foreground, stage behind.",
+        "mobile": "Crew centred."
+      },
+      "file": "IMG-36-live-backstage",
+      "alt": "The MRKLL crew backstage before a show",
+      "status": "placeholder"
     }
   }
 }
