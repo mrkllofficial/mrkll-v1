@@ -2,7 +2,9 @@
 -- MRKLL — Mixing & Mastering orders tests (migration 6)
 -- Prices and VAT, payment only from the webhook path (exact amount),
 -- uploads only on paid orders, required files before submission,
--- technician steps in order, links revocable, privileges.
+-- technician steps in order, links revocable (and refused by the database
+-- when revoked or expired), refunds in any event order, data minimisation,
+-- privileges.
 -- Everything runs inside one transaction and is rolled back.
 -- =====================================================================
 
@@ -169,6 +171,8 @@ select pg_temp.ok((public.mix_admin_set_status((select id from t where k = 'bv')
                   'completed with the delivery link');
 select pg_temp.fails(format($$select public.mix_admin_set_status(%L, 'awaiting_files', null, 'Tech')$$, (select id from t where k = 'bv')),
                      'ORDER_BAD_TRANSITION', 'a completed order cannot be reopened');
+select pg_temp.fails(format($$select public.mix_admin_check_file(%L, false, 'too late', 'Tech')$$, (select id from t where k = 'beat2')),
+                     'ORDER_FILES_LOCKED', 'files of a completed order cannot be re-checked (no misleading re-upload e-mail)');
 select pg_temp.ok((select string_agg(action, ',' order by id) from public.mix_order_events where order_id = (select id from t where k = 'bv'))
                   like 'order_created,payment_verified,upload_started,file_received,%,files_submitted,file_rejected,%,status_files_received,status_in_production,status_completed',
                   'history records every step in order');
@@ -178,6 +182,8 @@ select pg_temp.ok(not exists (select 1 from public.mix_order_events where detail
 -- ---------- 6. links and refunds --------------------------------------------------
 select pg_temp.ok((public.mix_admin_link((select id from t where k = 'stems'), 'revoke', null, 'Tech')->>'linkVersion')::int = 2, 'revoke: new link version');
 select pg_temp.ok((select link_revoked_at is not null from public.mix_orders where id = (select id from t where k = 'stems')), 'revoked');
+select pg_temp.fails(format($$select public.mix_start_file(%L, 'vocal_stems', 'v.wav', 10, null, null, 'h-rev')$$, (select id from t where k = 'stems')),
+                     'ORDER_LINK_REVOKED', 'revoked link: the database refuses uploads too');
 select public.mix_admin_link((select id from t where k = 'stems'), 'renew', 10, 'Tech');
 select pg_temp.ok((select link_revoked_at is null and link_version = 3 and link_expires_at between now() + interval '9 days' and now() + interval '11 days'
                      from public.mix_orders where id = (select id from t where k = 'stems')), 'renew: open again, new version, new expiry');
@@ -186,6 +192,58 @@ select pg_temp.ok((select link_revoked_at is not null from public.mix_orders whe
 select pg_temp.fails(format($$select public.mix_start_file(%L, 'vocal_stems', 'v.wav', 10, null, null, 'hr')$$, (select id from t where k = 'stems')),
                      'ORDER_NOT_PAID', 'refunded order: no upload');
 select pg_temp.ok(public.mix_record_refund('pi_unknown', true) is null, 'refund of a booking payment: no order touched');
+
+-- expired link: refused by the database, not only by the API
+insert into t values ('exp', pg_temp.new_order('master'));
+select public.mix_attach_session((select id from t where k = 'exp'), 'cs_exp');
+select pg_temp.pay((select id from t where k = 'exp'), 'cs_exp');
+reset role;
+update public.mix_orders set link_expires_at = now() - interval '1 minute' where id = (select id from t where k = 'exp');
+set local role service_role;
+select pg_temp.fails(format($$select public.mix_start_file(%L, 'stereo_mix', 'm.wav', 10, null, null, 'h-exp')$$, (select id from t where k = 'exp')),
+                     'ORDER_LINK_EXPIRED', 'expired link: the database refuses uploads');
+select pg_temp.fails(format($$select public.mix_save_notes(%L, 'late')$$, (select id from t where k = 'exp')),
+                     'ORDER_LINK_EXPIRED', 'expired link: no notes either');
+
+-- refund received BEFORE the payment confirmation (Stripe events out of order)
+insert into t values ('early', pg_temp.new_order('master'));
+select public.mix_attach_session((select id from t where k = 'early'), 'cs_early');
+select public.record_refund('pi_cs_early', 'ch_early', 5929, 5929);
+select pg_temp.ok((pg_temp.pay((select id from t where k = 'early'), 'cs_early')->'order'->>'status') = 'refunded',
+                  'refund before confirmation: order refunded, never paid');
+select pg_temp.ok((select link_revoked_at is not null and status = 'refunded' from public.mix_orders where id = (select id from t where k = 'early')),
+                  'refund before confirmation: upload link closed');
+select pg_temp.fails(format($$select public.mix_start_file(%L, 'stereo_mix', 'm.wav', 10, null, null, 'h-early')$$, (select id from t where k = 'early')),
+                     'ORDER_NOT_PAID', 'refund before confirmation: no upload');
+insert into t values ('partial', pg_temp.new_order('master'));
+select public.mix_attach_session((select id from t where k = 'partial'), 'cs_partial');
+select public.record_refund('pi_cs_partial', 'ch_partial', 5929, 1000);
+select pg_temp.ok((pg_temp.pay((select id from t where k = 'partial'), 'cs_partial')->'order'->>'status') = 'paid',
+                  'partial refund before confirmation: order still paid');
+
+-- ---------- 6b. personal data minimisation --------------------------------------
+insert into t values ('old_unpaid', pg_temp.new_order('master', 'ip-old')), ('old_expired', pg_temp.new_order('mix-bv', 'ip-old2'));
+select public.mix_attach_session((select id from t where k = 'old_expired'), 'cs_old_expired');
+select public.mix_release('cs_old_expired', 'expired');
+reset role;
+update public.mix_orders set created_at = now() - interval '31 days'
+ where id in ((select id from t where k = 'old_unpaid'), (select id from t where k = 'old_expired'), (select id from t where k = 'bv'));
+set local role service_role;
+select pg_temp.fails($$select public.mix_purge_personal_data(interval '1 hour', interval '2 days')$$, 'INVALID_INTERVAL', 'purge refuses a too-short period');
+select pg_temp.ok((public.mix_purge_personal_data()->>'unpaidOrdersAnonymised')::int = 2, 'purge: two old unpaid orders anonymised');
+select pg_temp.ok((select bool_and(customer_name is null and customer_email is null and customer_phone is null and track_title is null
+                                   and ip_hash is null and anonymised_at is not null)
+                     from public.mix_orders where id in ((select id from t where k = 'old_unpaid'), (select id from t where k = 'old_expired'))),
+                  'purge: name, e-mail, phone, track and address hash removed');
+select pg_temp.ok((select customer_email = 'ana@example.com' and ip_hash is null and anonymised_at is null
+                     from public.mix_orders where id = (select id from t where k = 'bv')),
+                  'purge: an old PAID order keeps its customer data (accounting), loses only the address hash');
+select pg_temp.ok((select ip_hash = 'ip-flood' from public.mix_orders where ip_hash = 'ip-flood' limit 1),
+                  'purge: recent address hashes kept (1-hour order limit)');
+select pg_temp.ok(exists (select 1 from public.mix_order_events where order_id = (select id from t where k = 'old_unpaid') and action = 'personal_data_removed'),
+                  'purge recorded in the history');
+select pg_temp.ok((public.mix_purge_personal_data()->>'unpaidOrdersAnonymised')::int = 0, 'purge is idempotent');
+select pg_temp.ok(public.mix_order_json((select id from t where k = 'old_unpaid')) is not null, 'anonymised order still readable by staff');
 
 -- ---------- 7. staff list ------------------------------------------------------------
 select pg_temp.ok(jsonb_array_length(public.mix_admin_list(100)) >= 3, 'staff list');
@@ -196,7 +254,9 @@ select pg_temp.ok((select (x->>'missingRequired')::int = 0 from jsonb_array_elem
 reset role;
 select pg_temp.ok(not has_function_privilege('anon', 'public.mix_create_order(text, text, text, text, text, text)', 'execute')
               and not has_function_privilege('authenticated', 'public.mix_mark_paid(uuid, text, text, int, text, int)', 'execute')
-              and not has_function_privilege('anon', 'public.mix_admin_set_status(uuid, text, text, text)', 'execute'),
+              and not has_function_privilege('anon', 'public.mix_admin_set_status(uuid, text, text, text)', 'execute')
+              and not has_function_privilege('anon', 'public.mix_purge_personal_data(interval, interval)', 'execute')
+              and has_function_privilege('service_role', 'public.mix_purge_personal_data(interval, interval)', 'execute'),
                   'public keys cannot call order functions');
 select pg_temp.ok(not has_table_privilege('anon', 'public.mix_orders', 'select')
               and not has_table_privilege('authenticated', 'public.mix_order_files', 'select'), 'orders not readable with a public key');

@@ -23,9 +23,16 @@
 --     file; production never starts by itself — the technician checks the
 --     files, then moves the order to in_production, then completed;
 --   * the upload link is not stored: it is an HMAC computed by the API from
---     the order id and link_version (bump = revoke all previous links).
+--     the order id and link_version (bump = revoke all previous links); a
+--     revoked or expired link is refused here too, not only by the API;
+--   * a full refund recorded BEFORE the payment confirmation (Stripe events
+--     out of order) makes the order 'refunded', never 'paid';
+--   * personal data minimisation: mix_purge_personal_data() removes the
+--     address hash after 2 days and the customer data of orders never paid
+--     after 30 days (schedule it daily, see docs/release-candidate-checklist.md).
 --
 -- Additive only: four new tables, new functions; nothing existing changes.
+-- Reads (never writes) public.payment_refunds from migration 3.
 -- Nothing is readable with a public key (RLS on, no policy; functions are
 -- granted to service_role only).
 -- =====================================================================
@@ -36,7 +43,8 @@ begin;
 
 create or replace function pg_temp.mrkll_m6_guard() returns void language plpgsql as $$
 begin
-  if to_regclass('public.email_notifications') is null or to_regclass('public.stripe_events') is null then
+  if to_regclass('public.email_notifications') is null or to_regclass('public.stripe_events') is null
+     or to_regclass('public.payment_refunds') is null then
     raise exception 'Run migrations 20261110000000, 20261111000000 and 20261112000000 first.';
   end if;
   if to_regclass('public.mix_orders') is not null then
@@ -104,8 +112,10 @@ create table public.mix_orders (
   vat_cents                  int  not null check (vat_cents >= 0),
   total_cents                int  not null check (total_cents = net_cents + vat_cents),
   currency                   text not null,
-  customer_name              text not null check (length(customer_name) between 2 and 100),
-  customer_email             text not null check (length(customer_email) between 3 and 254),
+  -- name and e-mail are required until the personal data is removed
+  -- (mix_purge_personal_data: orders never paid, after 30 days)
+  customer_name              text check (customer_name is null or length(customer_name) between 2 and 100),
+  customer_email             text check (customer_email is null or length(customer_email) between 3 and 254),
   customer_phone             text check (customer_phone is null or length(customer_phone) <= 30),
   track_title                text check (track_title is null or length(track_title) <= 120),
   status                     text not null default 'pending_payment'
@@ -125,8 +135,11 @@ create table public.mix_orders (
   delivery_url               text check (delivery_url is null or (delivery_url ~ '^https://' and length(delivery_url) <= 500)),
   completed_at               timestamptz,
   ip_hash                    text,
+  anonymised_at              timestamptz,
   created_at                 timestamptz not null default now(),
-  updated_at                 timestamptz not null default now()
+  updated_at                 timestamptz not null default now(),
+  constraint mix_orders_customer_present
+    check (anonymised_at is not null or (customer_name is not null and customer_email is not null))
 );
 
 create index mix_orders_created_idx on public.mix_orders (created_at desc);
@@ -288,9 +301,18 @@ begin
   if v_o.status in ('paid', 'needs_review', 'refunded') then
     return jsonb_build_object('changed', false, 'order', public.mix_order_json(p_order));
   end if;
-  v_new := case when p_amount = v_o.total_cents and lower(p_currency) = v_o.currency then 'paid' else 'needs_review' end;
+  v_new := case
+             -- full refund already received for this payment (events out of order)
+             when p_payment_intent is not null
+                  and exists (select 1 from public.payment_refunds r
+                               where r.payment_intent_id = p_payment_intent and r.fully_refunded) then 'refunded'
+             when v_o.anonymised_at is not null then 'needs_review'
+             when p_amount = v_o.total_cents and lower(p_currency) = v_o.currency then 'paid'
+             else 'needs_review'
+           end;
   update public.mix_orders
      set status = v_new,
+         link_revoked_at = case when v_new = 'refunded' then now() else link_revoked_at end,
          stripe_checkout_session_id = p_session,
          stripe_payment_intent_id = p_payment_intent,
          amount_paid_cents = p_amount,
@@ -354,6 +376,12 @@ returns void language plpgsql stable set search_path = public as $$
 begin
   if v_o.status <> 'paid' then
     raise exception 'ORDER_NOT_PAID' using errcode = 'P0001';
+  end if;
+  if v_o.link_revoked_at is not null then
+    raise exception 'ORDER_LINK_REVOKED' using errcode = 'P0001';
+  end if;
+  if v_o.link_expires_at is null or v_o.link_expires_at <= now() then
+    raise exception 'ORDER_LINK_EXPIRED' using errcode = 'P0001';
   end if;
   if v_o.production_status not in ('awaiting_files', 'files_submitted') then
     raise exception 'ORDER_FILES_LOCKED' using errcode = 'P0001';
@@ -538,8 +566,21 @@ $$;
 create function public.mix_admin_check_file(p_file uuid, p_accept boolean, p_note text, p_actor text)
 returns jsonb language plpgsql volatile set search_path = public as $$
 declare
+  v_o public.mix_orders;
   v_f public.mix_order_files;
 begin
+  select o.* into v_o from public.mix_orders o
+    join public.mix_order_files f on f.order_id = o.id
+   where f.id = p_file for update of o;
+  if not found then
+    raise exception 'ORDER_FILE_NOT_FOUND' using errcode = 'P0001';
+  end if;
+  if v_o.status <> 'paid' then
+    raise exception 'ORDER_NOT_PAID' using errcode = 'P0001';
+  end if;
+  if v_o.production_status not in ('awaiting_files', 'files_submitted', 'files_received') then
+    raise exception 'ORDER_FILES_LOCKED' using errcode = 'P0001';
+  end if;
   update public.mix_order_files
      set status = case when p_accept then 'accepted' else 'rejected' end,
          checked_at = now(), checked_by = left(p_actor, 80), check_note = nullif(left(p_note, 500), '')
@@ -639,6 +680,46 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
+-- Personal data minimisation (GDPR)
+-- ---------------------------------------------------------------------
+
+-- Run daily (pg_cron, after approval). Paid, refunded and needs_review
+-- orders are accounting records and are NOT touched here; their retention
+-- period is a decision of the studio.
+--   * ip_hash serves only the 1-hour order limit: removed after p_ip_after;
+--   * orders never paid (pending_payment, expired, cancelled; no paid_at)
+--     lose name, e-mail, phone, track title and notes after p_unpaid_after.
+create function public.mix_purge_personal_data(
+  p_unpaid_after interval default interval '30 days', p_ip_after interval default interval '2 days'
+)
+returns jsonb language plpgsql volatile set search_path = public as $$
+declare
+  v_ip   int;
+  v_gone int;
+begin
+  if p_unpaid_after is null or p_ip_after is null
+     or p_unpaid_after < interval '1 day' or p_ip_after < interval '2 hours' then
+    raise exception 'INVALID_INTERVAL' using errcode = 'P0001';
+  end if;
+  update public.mix_orders set ip_hash = null
+   where ip_hash is not null and created_at < now() - p_ip_after;
+  get diagnostics v_ip = row_count;
+  with gone as (
+    update public.mix_orders
+       set customer_name = null, customer_email = null, customer_phone = null, track_title = null,
+           customer_notes = null, ip_hash = null, anonymised_at = now(), updated_at = now()
+     where anonymised_at is null and paid_at is null
+       and status in ('pending_payment', 'expired', 'cancelled')
+       and created_at < now() - p_unpaid_after
+    returning id
+  )
+  insert into public.mix_order_events (order_id, actor, action)
+  select id, 'system', 'personal_data_removed' from gone;
+  get diagnostics v_gone = row_count;
+  return jsonb_build_object('addressHashesRemoved', v_ip, 'unpaidOrdersAnonymised', v_gone);
+end $$;
+
+-- ---------------------------------------------------------------------
 -- Security
 -- ---------------------------------------------------------------------
 
@@ -689,7 +770,8 @@ begin
     'public.mix_admin_events(uuid)',
     'public.mix_admin_check_file(uuid, boolean, text, text)',
     'public.mix_admin_set_status(uuid, text, text, text)',
-    'public.mix_admin_link(uuid, text, int, text)'
+    'public.mix_admin_link(uuid, text, int, text)',
+    'public.mix_purge_personal_data(interval, interval)'
   ] loop
     execute format('revoke all on function %s from public', f);
     if exists (select 1 from pg_roles where rolname = 'anon') then
