@@ -1,0 +1,253 @@
+# MRKLL — Release Candidate: checklist per Carlo (solo Preview, solo test)
+
+Questo documento elenca le cose che **solo tu** puoi fare (dashboard esterne,
+segreti, approvazioni) e i **test reali** che restano da fare sulla Preview.
+Finché questi test non passano, nessuna integrazione esterna (Stripe, Brevo,
+Google Drive, Supabase per i nuovi ordini) va considerata funzionante: tutti i
+test automatici del repository usano servizi **simulati** o un database locale
+usa e getta.
+
+Regole valide per tutto il documento:
+
+- **Solo Preview, solo modalità test.** Nessuna variabile in Production, nessuna
+  chiave live, nessun merge su `master`.
+- **Niente segreti in chat.** Chiavi, password e token vanno solo nelle
+  dashboard (Vercel *Sensitive*, Stripe, GitHub Environments). Non incollarli mai
+  in chat, nei commit o nelle email.
+- **Niente costi.** Nessun billing Google Cloud, nessun piano a pagamento.
+
+Ordine consigliato: **1 → 2 → 3 → 4 → 5**, poi i test del punto 6.
+
+---
+
+## 0. Il controllo che fai dal browser
+
+Dopo ogni modifica e **Redeploy**, apri (da loggato su Vercel):
+
+```
+https://<URL stabile del branch>/api/health?live=1
+```
+
+Risponde solo su Preview (404 in Production). Mostra **nomi** di variabili e
+**motivi**, mai valori. Cosa guardare:
+
+| Campo | Deve essere | Se non lo è |
+|---|---|---|
+| `checks.*.ok` | `true` | `detail` dice quale variabile manca o è nel formato sbagliato |
+| `live.siteHost.ok` | `true` | `SITE_URL` non è l'URL stabile di questo branch (punto 1) |
+| `live.email.ok` | `true` | `reason`: `brevo_ip_not_authorised`, `brevo_sender_not_listed`, `brevo_key_invalid`, … (punto 4) |
+| `live.stripe.ok` | `true` | chiave non di test, endpoint mancante o eventi mancanti (punto 3) |
+| `live.stripe.…webhookReachable` | `true` | `blocked_by_vercel_deployment_protection` → punto 2 |
+| `mixOrders.ready` | `true` | manca `ORDER_LINK_SECRET` o una variabile Google (punti 1 e 5) |
+| `live.drive.ok` | `true` | `invalid_grant`, `notFound`, `drive_root_in_trash`, … (punto 5) |
+
+Puoi mandarmi uno screenshot di questa pagina: non contiene segreti.
+
+---
+
+## 1. Vercel — variabili d'ambiente (Preview)
+
+Progetto `mrkll-v1` → **Settings → Environment Variables** → ambiente
+**Preview** (meglio se limitato al branch `claude/elegant-hawking-oukftc`).
+Tutte le chiavi e i segreti come **Sensitive**.
+
+| Variabile | Valore | Nuova? |
+|---|---|---|
+| `SITE_URL` | URL **stabile** del branch, es. `https://mrkll-v1-git-claude-elegant-hawking-oukftc-<team>.vercel.app` (non l'URL del singolo deploy) | già esistente, da verificare |
+| `ORDER_LINK_SECRET` | ≥ 32 caratteri casuali. Generali **sul tuo computer**: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` | **nuova** |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN`, `GOOGLE_DRIVE_FOLDER_ID` | vedi punto 5 | nuove (se la PoC non è ancora configurata) |
+| `ADMIN_PASSWORD_HASH`, `ADMIN_SESSION_SECRET` | da `node scripts/admin-password.js` (pannello staff) | se non già impostate |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY` (`sk_test_…`), `STRIPE_WEBHOOK_SECRET`, `BREVO_API_KEY`, `BOOKING_IP_SALT` | come da `docs/launch-checklist.md` | già esistenti |
+
+`ORDER_LINK_SECRET` firma i link privati di upload. **Non cambiarlo** dopo i
+primi ordini: i link già inviati smetterebbero di funzionare.
+
+Dopo le modifiche: **Deployments → ultimo deploy del branch → Redeploy**.
+
+---
+
+## 2. Vercel — Stripe deve poter raggiungere il webhook
+
+La Preview è protetta da **Vercel Authentication**: Stripe non ha un login
+Vercel, quindi riceve la pagina di accesso invece del nostro webhook. Il
+pagamento riesce, ma **l'ordine resta "in attesa" per sempre** (è il motivo più
+probabile dei problemi di pagamento sulla Preview).
+
+Soluzione consigliata (lascia la Preview protetta per le persone):
+
+1. Progetto → **Settings → Deployment Protection → Protection Bypass for
+   Automation** → **Add Secret** (lascia generare il valore) → **Save**.
+2. Copia il valore **solo** nell'URL del webhook Stripe (punto 3):
+   `https://<URL stabile>/api/stripe-webhook?x-vercel-protection-bypass=<valore>`
+3. Non usarlo altrove e non mandarmelo.
+
+Alternativa più semplice ma meno riservata: **Vercel Authentication →
+"Only Production Deployments" disattivato per le Preview** (le Preview diventano
+pubbliche; le pagine restano `noindex`). Scegli tu.
+
+Verifica: `/api/health?live=1` → `webhookReachable: true`.
+
+---
+
+## 3. Stripe — endpoint webhook di test
+
+Dashboard Stripe in **modalità test / Sandbox** (interruttore in alto: mai
+"Live"):
+
+1. **Developers → Webhooks** (o *Workbench → Webhooks*) → **Add endpoint** /
+   **Add destination**.
+2. URL: quello del punto 2 (con `?x-vercel-protection-bypass=…` se usi il
+   bypass).
+3. Versione API: `2023-08-16` se Stripe la propone (è quella del codice).
+4. Eventi — esattamente questi cinque:
+   - `checkout.session.completed`
+   - `checkout.session.async_payment_succeeded`
+   - `checkout.session.async_payment_failed`
+   - `checkout.session.expired`
+   - `charge.refunded`
+5. Salva → **Signing secret** (`whsec_…`) → copialo in `STRIPE_WEBHOOK_SECRET`
+   (Vercel, Preview, Sensitive) → **Redeploy**.
+
+Lo stesso endpoint serve sia alle sessioni di registrazione sia agli ordini
+Mixing & Mastering: il codice li distingue da solo.
+
+Verifica: `/api/health?live=1` → `live.stripe.ok: true`.
+
+---
+
+## 4. Brevo — "Your request could not be sent" (Studio Rental)
+
+Il form di noleggio (e gli altri form) mostra quel messaggio **solo** quando
+Brevo rifiuta l'email allo studio: il codice non finge mai un invio riuscito.
+Sulla Preview il riquadro sotto il messaggio indica il motivo. I due casi più
+probabili:
+
+| Motivo mostrato | Cosa fare in Brevo |
+|---|---|
+| `brevo_ip_not_authorised` | **Security → Authorised IPs**: disattiva il blocco degli IP sconosciuti per questa chiave (le funzioni Vercel non hanno IP fissi) |
+| `brevo_sender_not_valid` / `brevo_sender_not_listed` / `brevo_sender_not_active` | **Senders, Domains & Dedicated IPs → Senders**: aggiungi e verifica `studios@mrkll.com` (o il valore di `BREVO_SENDER_EMAIL`) |
+| `brevo_key_invalid` / `brevo_unauthorised` | crea una nuova chiave API v3 e aggiornala in `BREVO_API_KEY` |
+| `brevo_account_not_activated` | l'account Brevo non è ancora abilitato all'invio transazionale: completa l'attivazione richiesta da Brevo |
+
+Da questa versione il cliente riceve anche una **conferma automatica** (testo
+fisso, senza ripetere quello che ha scritto). Se solo la conferma fallisce, la
+richiesta resta valida e il fallimento viene registrato nei log.
+
+Verifica: `/api/health?live=1` → `live.email.ok: true`, poi il test 6.A.
+
+---
+
+## 5. Google Drive — upload reali (sezione 9)
+
+Segui **`docs/drive-poc-checklist.md`, punti A–F** (account MRKLL, progetto
+Google Cloud **senza billing**, consenso OAuth con il solo ambito `drive.file`
+**pubblicato "In produzione"**, client desktop, `node scripts/google-auth.js`
+sul tuo computer, variabili in Vercel Preview).
+
+Requisiti rispettati dal disegno, da confermare col test reale:
+
+| Requisito | Come |
+|---|---|
+| Nessun account Google per il cliente | il cliente usa solo il link privato `upload.html#t=…` |
+| Nessuno storage a pagamento | i file finiscono nel Drive dell'account MRKLL (15 GB gratuiti; più spazio = decisione tua) |
+| Nessun proxy Vercel per i dati | il browser invia i byte **direttamente a Google** a blocchi da 8 MiB; Vercel vede solo piccole richieste JSON |
+| Ripresa | sessioni *resumable* di Google; dopo un'interruzione o un ricaricamento della pagina si riparte dall'offset confermato da Google |
+| Integrità | MD5 calcolato nel browser, confrontato dal server con l'MD5 calcolato da Google, più dimensione, cartella e cestino |
+
+Verifica: `/api/health?live=1` → `mixOrders.ready: true` e `live.drive.ok: true`.
+
+---
+
+## 6. Test reali sulla Preview (carte di test Stripe soltanto)
+
+Carta di test: `4242 4242 4242 4242`, scadenza futura qualsiasi, CVC
+qualsiasi. **Mai una carta vera.** Dopo ogni test controlla anche
+**Brevo → Transactional → Logs**.
+
+### 6.A Studio Rental (richiesta, non prenotazione)
+1. `/studio-rental.html` → durata → giorno → orario → dati (usa una tua email)
+   → spunta la conferma → **Send rental request**.
+2. Atteso: messaggio "…your request has been sent. It is not a booking yet…"; email allo studio
+   ("Website request — Studio Rental — …"); email di conferma a te.
+3. Se compare "Your request could not be sent": mandami lo screenshot del
+   riquadro diagnostico (punto 4).
+
+### 6.B Recording (invariato)
+1. `/recording.html` → un pacchetto → giorno/orario → **Continue** → Stripe →
+   paga con `4242…`.
+2. Atteso: `booking-success.html` mostra prima "processing" e poi "confermato"
+   **solo dopo** il webhook; email di conferma.
+3. Durante il pagamento l'orario è trattenuto 35 minuti ma **non** appare come
+   occupato nel calendario pubblico (solo le prenotazioni confermate contano).
+
+### 6.C Mixing & Mastering — acquisto + upload reale (richiede migrazione 6)
+1. `/mixing.html` → **Beat + vocals · €89 + VAT** → **Order mix · €107.69**.
+2. Pagina ordine: controlla **€89.00 + IVA €18.69 = €107.69**; dati; accetta i
+   termini → **Continue to payment** → Stripe → `4242…`.
+3. Atteso: pagina "Payment received, activating" → dopo il webhook si apre da sola la
+   pagina privata di upload; arriva l'email con il link privato.
+4. Upload: carica un file di prova **grande** (vedi 6.D) come *Beat* e uno
+   piccolo come *Vocals*; durante il file grande spegni il Wi-Fi ~20 s e
+   riaccendilo; poi **ricarica la pagina**, scegli di nuovo lo stesso file:
+   deve ripartire dall'offset salvato da Google.
+5. **Confirm — my files are complete** → email allo studio.
+6. `/studio-admin.html` → **Mixing & Mastering orders** → apri l'ordine: per
+   ogni file c'è la riga `… bytes · MD5 … (Drive = upload ✓)`. Confronta con:
+   - dimensione del file sul tuo computer (in byte);
+   - MD5 sul tuo computer: macOS `md5 mrkll-poc-2GB.bin` · Linux
+     `md5sum mrkll-poc-2GB.bin` · Windows `certutil -hashfile mrkll-poc-2GB.bin MD5`.
+7. **Accept** su entrambi → **Mark files received (all required accepted)** →
+   **Start production** (il cliente riceve un'email) → link https di consegna →
+   **Complete and send delivery link**.
+8. Facoltativo: **Ask for a new export** su un file → il cliente riceve la nota
+   e il link; l'ordine torna ad "awaiting files".
+9. Facoltativo: rimborso dalla Dashboard Stripe → l'ordine passa a "refunded".
+
+Mandami: screenshot della riga MD5 nel pannello staff, l'MD5 calcolato sul tuo
+computer, la dimensione in byte e il tempo totale. Solo allora potrò scrivere
+nel report che l'upload reale su Drive funziona.
+
+### 6.D File di prova (dati casuali, mai file di clienti)
+- macOS / Linux, 2 GiB: `head -c 2147483648 /dev/urandom > mrkll-poc-2GB.bin`
+- Windows PowerShell: vedi `docs/drive-poc-checklist.md`, punto G.1.
+
+---
+
+## 7. Migrazioni Supabase staging — tre approvazioni separate
+
+**Nessuna è stata eseguita.** Ognuna è un file del repository, una sola
+transazione (`begin … commit`), solo aggiunte (nessuna tabella o dato esistente
+viene cancellato), con controlli che si fermano se l'ordine è sbagliato o se è
+già stata applicata. Tutte sono state eseguite e testate **solo** su un
+PostgreSQL locale usa e getta (`npm run test:db`).
+
+Si eseguono con il workflow protetto già in uso
+(`docs/staging-migrations.md`): io pubblico la richiesta, GitHub la ferma, tu
+approvi in **Actions → Review deployments**.
+
+| # | File | SHA-256 | Cosa aggiunge | Senza di essa |
+|---|---|---|---|---|
+| 4 | `supabase/migrations/20261213000000_occupancy.sql` | `ee347efe6ef87a862e4336cd23da43d0a723b0251f46598e0a87165233dda86e` | 1 funzione di sola lettura `get_occupancy` (quanto è occupato ogni giorno, solo numeri aggregati; i pagamenti in corso **non** contano) | il calendario funziona, ma senza la sfumatura di occupazione |
+| 5 | `supabase/migrations/20261214000000_agenda.sql` | `13eac66314cdc4f771d31d9c8c25fd37fed2be6214d93e82d7d04b7b9a0d2b70` | agenda tecnici: colonne nuove facoltative su `bookings` / `blackout_periods`, tabella `admin_audit_log`, 1 trigger, 4 funzioni (solo `service_role`). **Richiede la 4.** | il pannello staff non può gestire noleggi, uso interno e manutenzioni |
+| 6 | `supabase/migrations/20261215000000_mix_orders.sql` | `06e5c56f0acc24a3012e3f125f5d2529c08ea5f7ab8aa3d6102ff2ed5b2948bb` | ordini Mixing & Mastering: 4 tabelle nuove (`mix_services`, `mix_orders`, `mix_order_files`, `mix_order_events`), funzioni solo `service_role`, RLS attiva senza policy. Indipendente da 4 e 5 | **l'acquisto online di Mixing/Mastering non funziona** ("Ordering is temporarily unavailable"; sulla Preview la diagnosi dice `orders_not_installed`) |
+
+Per approvarne una, scrivimi per ciascuna, separatamente, ad esempio:
+
+> Approvo la migrazione 6 (mix_orders) sullo staging, SHA-256 06e5c56f…48bb.
+
+Io allora pubblico solo quella richiesta; poi serve il tuo **Approve and deploy**
+su GitHub. Per la 5 serve prima la 4.
+
+---
+
+## 8. Contenuti da confermare (non li ho inventati, ma vanno validati)
+
+| Voce | Dove | Stato |
+|---|---|---|
+| IVA **21 %** su Mixing & Mastering | pagine prodotto, ordine, Stripe | da confermare (prezzi netti approvati: 89 / 119 / 49 / 138 / 168 €) |
+| Tempi indicativi: Beat+Vocals 5–7 giorni lavorativi (+~2 con master), Stems 7–10, Mastering 2–3 | pagine prodotto | stime da confermare |
+| Revisioni: le pagine dicono "Revisions on your consolidated notes" senza un numero | pagine prodotto | da confermare (aggiungere un numero?) |
+| Immagine hero Home (IMG-32) e LIVE (IMG-17, IMG-18): immagini provvisorie dal vecchio sito, aspetto da render; diritti d'uso da confermare | `images/manifest.json` | provvisorie |
+| Slot LIVE IMG-33…36 (palco, sound, regia, backstage) | `images/manifest.json` | segnaposto: servono foto reali |
+| Testi LIVE: presi dalla presentazione; tolte le frasi non verificabili ("global", "full surround", foto con folle) | `live.html` | da rileggere |
+| Nessuna data LIVE annunciata: la pagina lo dice esplicitamente | `live.html` | ok finché non ci sono date reali |

@@ -152,8 +152,10 @@ I casi più probabili:
 
 ## Dopo il test
 
-Quando la PoC passa sul vero Google e me lo confermi, procedo con le fasi
-5.3–5.5 (ordini, webhook Stripe `mix_order`, portale di upload con token,
-gestione ordini, pulizia). La pagina di test e l'endpoint PoC restano
-disattivati ovunque `DRIVE_POC_ENABLED` non sia `1` e verranno rimossi o
-sostituiti dal portale definitivo.
+Le fasi 5.3–5.5 (ordini, webhook Stripe per gli ordini, portale di upload con
+link privato, gestione ordini nel pannello staff) sono ora implementate e
+testate **solo con Google e Stripe simulati**. Il test reale del portale
+definitivo è descritto in `docs/release-candidate-checklist.md`, punto 6.C:
+usa le stesse variabili Google del punto F, più `ORDER_LINK_SECRET` e la
+migrazione 6. La pagina di test `studio-upload-test.html` resta disattivata
+ovunque `DRIVE_POC_ENABLED` non sia `1`.
