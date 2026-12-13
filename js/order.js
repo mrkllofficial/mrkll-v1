@@ -1,16 +1,18 @@
-/* MRKLL — Mixing & Mastering order review (order.html?service=<id>).
-   Shows the service with VAT and total, then asks the server to create the
-   order and a Stripe Checkout session (POST /api/mix-orders?op=create) and
-   goes to Stripe. The amount charged is set by the server, never here. */
+/* MRKLL — Mixing & Mastering order request (order.html?service=<id>).
+   Shows the service with net price, VAT and total, then writes the order
+   request out and opens it in WhatsApp Business (js/whatsapp.js); the
+   customer presses Send there. Nothing is paid and no order is created on
+   this website: MRKLL confirms the order on WhatsApp and sends the next
+   steps for the files. Prices are display copy (js/order-config.js), kept
+   in step with the server catalogue by the tests. */
 (function () {
   "use strict";
 
   var cfg = window.MrkllOrders;
+  var wa = window.MRKLLWhatsApp;
   var form = document.getElementById("orderForm");
-  if (!form || !cfg) return;
+  if (!form || !cfg || !wa) return;
   var $ = function (id) { return document.getElementById(id); };
-  var startedAt = Date.now();
-  var sending = false;
 
   var params = new URLSearchParams(window.location.search);
   var serviceId = params.get("service") || "";
@@ -25,6 +27,7 @@
   function say(text, tone) {
     $("orderStatus").textContent = text;
     $("orderStatus").setAttribute("data-tone", tone || "");
+    $("orderStatus").removeAttribute("data-state");
   }
 
   if (!service) {
@@ -40,17 +43,16 @@
   }
 
   var vat = cfg.vatOf(service.netCents);
+  var total = service.netCents + vat;
   $("sum-title").textContent = service.name;
   $("sumNet").textContent = cfg.euros(service.netCents);
   $("sumVat").textContent = cfg.euros(vat);
-  $("sumTotal").textContent = cfg.euros(service.netCents + vat);
+  $("sumTotal").textContent = cfg.euros(total);
   $("sumTime").textContent = "Estimated time: " + service.time + " An estimate, not a guarantee.";
   $("sumBack").href = service.page + "#buy";
-  $("orderPay").textContent = "Continue to payment · " + cfg.euros(service.netCents + vat);
   $("orderPay").disabled = false;
-  if (params.get("cancelled")) notice("Payment cancelled — nothing was charged. You can try again whenever you like.");
 
-  var LABELS = { name: "your name", email: "a valid e-mail", phone: "a valid phone number", trackTitle: "a shorter track title", artistName: "a shorter artist name", terms: "to confirm the order conditions", serviceId: "a service" };
+  var LABELS = { name: "your name", email: "a valid e-mail", phone: "a valid phone number", trackTitle: "a shorter track title", artistName: "a shorter artist name", notes: "shorter notes", terms: "to confirm the order conditions" };
 
   function mark(fields) {
     Array.prototype.forEach.call(form.elements, function (el) {
@@ -68,13 +70,46 @@
     var email = form.elements.email.value.trim();
     if (name.length < 2) bad.push("name");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) bad.push("email");
+    ["phone", "artistName", "trackTitle", "notes"].forEach(function (n) {
+      if (form.elements[n] && !form.elements[n].checkValidity()) bad.push(n);
+    });
     if (!form.elements.terms.checked) bad.push("terms");
     return bad;
   }
 
+  // The complete order request, as it is written in WhatsApp.
+  function compose() {
+    var f = form.elements;
+    var name = f.name.value, email = f.email.value, phone = f.phone.value;
+    var artist = f.artistName ? f.artistName.value : "", track = f.trackTitle.value, notes = f.notes ? f.notes.value : "";
+    var ref = wa.reference("mix", [serviceId, name, email, phone, artist, track, notes]);
+    var text = wa.message({
+      title: "Mixing & Mastering",
+      reference: ref,
+      details: [
+        ["Service", service.name],
+        ["Tracks", "1"],
+        ["Artist", artist],
+        ["Track title", track],
+        ["Estimated time", service.time],
+      ],
+      price: [
+        ["Price", wa.euros(service.netCents) + " + VAT"],
+        ["VAT (21 %)", wa.euros(vat)],
+        ["Total", wa.euros(total) + " (VAT included)"],
+      ],
+      contact: [["Name", name], ["Email", email], ["Phone", phone]],
+      notes: notes,
+    });
+    return { text: text, reference: ref };
+  }
+
+  var send = wa.createSender($("orderPay"), $("orderStatus"));
+  wa.bindPreview(form.querySelector("[data-whatsapp-preview]"), compose, form);
+
   form.addEventListener("submit", function (event) {
     event.preventDefault();
-    if (sending) return;
+    if (form.elements.website && form.elements.website.value) return; // anti-spam field filled in: not a person
     var bad = localCheck();
     if (bad.length) {
       mark(bad);
@@ -82,44 +117,6 @@
       return;
     }
     mark([]);
-    sending = true;
-    $("orderPay").disabled = true;
-    say("Preparing secure payment…");
-    fetch("/api/mix-orders?op=create", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({
-        serviceId: serviceId,
-        name: form.elements.name.value,
-        email: form.elements.email.value,
-        phone: form.elements.phone.value,
-        trackTitle: form.elements.trackTitle.value,
-        artistName: form.elements.artistName ? form.elements.artistName.value : "",
-        terms: form.elements.terms.checked,
-        website: form.elements.website.value,
-        elapsedMs: Date.now() - startedAt,
-      }),
-    }).then(function (r) {
-      return r.json().catch(function () { return null; }).then(function (j) { return { status: r.status, json: j }; });
-    }).then(function (r) {
-      if (r.status === 200 && r.json && r.json.url) {
-        say("Redirecting to Stripe…", "ok");
-        window.location.assign(r.json.url);
-        return;
-      }
-      var err = (r.json && r.json.error) || {};
-      if (err.fields && err.fields.length) mark(err.fields);
-      var text = err.message || "The order could not be created. Please try again.";
-      if (err.fields && err.fields.length) text += " (" + err.fields.map(function (f) { return LABELS[f] || f; }).join(", ") + ")";
-      var d = err.diagnostic;
-      if (d && d.reason) text += " [Preview diagnostic: " + d.reason + (d.providerStatus ? " · HTTP " + d.providerStatus : "") + (d.detail ? " · " + d.detail : "") + "]";
-      say(text, "error");
-      sending = false;
-      $("orderPay").disabled = false;
-    }, function () {
-      say("No connection. Check your internet and try again.", "error");
-      sending = false;
-      $("orderPay").disabled = false;
-    });
+    send(compose());
   });
 })();

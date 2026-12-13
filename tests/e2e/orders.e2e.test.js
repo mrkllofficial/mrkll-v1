@@ -112,25 +112,73 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
   let uploadUrl = null;
   let sessionId = null;
 
-  await t.test("product page → review with VAT and total → Stripe → status waits for the webhook → upload page", async () => {
-    const page = await open();
-    await page.goto(`${page.base}/mixing-beat-vocals.html`);
-    assert.match(await page.textContent("#buy"), /€89 \+ VAT[\s\S]*VAT 21 %: €18\.69[\s\S]*Total €107\.69/);
-    await page.click('a[href="order.html?service=mix-bv"]');
-    await page.waitForURL(/order\.html\?service=mix-bv/);
-    assert.equal(await page.textContent("#sumNet"), "€89.00");
-    assert.equal(await page.textContent("#sumVat"), "€18.69");
-    assert.equal(await page.textContent("#sumTotal"), "€107.69");
+  await t.test("product page → review with net, VAT and total → details → WhatsApp request; no order, no payment", async () => {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      const page = await open(viewport);
+      await page.context().addInitScript(() => {
+        window.__opened = [];
+        window.open = function (url, target, features) { window.__opened.push({ url: String(url), target, features }); return null; };
+      });
+      const apiCalls = [];
+      page.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/api/")) apiCalls.push(r.url()); });
+      const before = (await pool.query("select count(*)::int as n from mix_orders")).rows[0].n;
+      await page.goto(`${page.base}/mixing-beat-vocals.html`);
+      assert.match(await page.textContent("#buy"), /€89 \+ VAT[\s\S]*VAT 21 %: €18\.69[\s\S]*Total €107\.69/);
+      await page.click('a[href="order.html?service=mix-bv"]');
+      await page.waitForURL(/order\.html\?service=mix-bv/);
+      assert.equal(await page.textContent("#sumNet"), "€89.00");
+      assert.equal(await page.textContent("#sumVat"), "€18.69");
+      assert.equal(await page.textContent("#sumTotal"), "€107.69");
+      assert.equal((await page.textContent("#orderPay")).trim(), "Request Confirmation on WhatsApp");
 
-    await page.fill("#of-name", "Ana García");
-    await page.fill("#of-email", "ana@example.com");
-    await page.fill("#of-track", "Night Drive");
-    await page.fill("#of-artist", "Lil Test");
-    await page.click("#orderPay");
-    assert.match(await page.textContent("#orderStatus"), /confirm the order conditions/, "terms are required");
-    await page.check("#of-terms");
+      await page.fill("#of-name", "Ana García");
+      await page.fill("#of-email", "ana@example.com");
+      await page.fill("#of-track", "Night Drive — «Remix» & más #2");
+      await page.fill("#of-artist", "Lil Test");
+      await page.fill("#of-notes", "Stems: 24 tracks.\nReference: 100% analog vibe + punchy kick?");
+      await page.click("#orderPay");
+      assert.match(await page.textContent("#orderStatus"), /confirm the order conditions/, "terms are required");
+      assert.equal((await page.evaluate(() => window.__opened)).length, 0);
+      await page.check("#of-terms");
+      await page.click("#orderPay");
+      await page.click("#orderPay", { force: true, timeout: 500 }).catch(() => {});
+      const openedNow = await page.evaluate(() => window.__opened);
+      assert.equal(openedNow.length, 1, "one WhatsApp window, even with a second click");
+      const u = new URL(openedNow[0].url);
+      assert.equal(`${u.origin}${u.pathname}`, "https://wa.me/34644136936");
+      assert.deepEqual([...u.searchParams.keys()], ["text"]);
+      const text = u.searchParams.get("text");
+      for (const line of ["*BOOKING REQUEST — MIXING & MASTERING*", "Service: Mix — Beat + Vocals", "Artist: Lil Test",
+        "Track title: Night Drive — «Remix» & más #2", "Price: €89.00 + VAT", "VAT (21 %): €18.69", "Total: €107.69 (VAT included)",
+        "Name: Ana García", "Email: ana@example.com", "*Notes*\nStems: 24 tracks.\nReference: 100% analog vibe + punchy kick?"]) {
+        assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
+      }
+      assert.match(text, /Reference: MRK-MIX-[0-9A-Z]{8}/);
+      assert.match(await page.textContent("#orderStatus"), /Request prepared · MRK-MIX-[\s\S]*press Send there/);
+      assert.equal((await pool.query("select count(*)::int as n from mix_orders")).rows[0].n, before, "no order created");
+      assert.deepEqual(apiCalls, [], "no request to the server at all");
+      assert.ok(/\/order\.html\?service=mix-bv$/.test(page.url()), "no redirect, nothing personal in the URL");
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert.ok(overflow <= 0, `${viewport.width}px: no horizontal overflow (${overflow}px)`);
+      assert.deepEqual(page.errors, []);
+      await page.context().close();
+    }
+  });
+
+  await t.test("internal order system (off for the public site, kept intact): order API → Stripe → webhook → upload page", async () => {
+    const page = await open();
+    await page.goto(`${page.base}/order.html?service=mix-bv`);
     await page.waitForTimeout(1600);                       // a person takes a moment (anti-bot timer)
-    await page.click("#orderPay");
+    const made = await page.evaluate(async () => {
+      const r = await fetch("/api/mix-orders?op=create", {
+        method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ serviceId: "mix-bv", name: "Ana García", email: "ana@example.com", phone: "", trackTitle: "Night Drive",
+          artistName: "Lil Test", terms: true, website: "", elapsedMs: 5000 }),
+      });
+      return { status: r.status, json: await r.json() };
+    });
+    assert.equal(made.status, 200, JSON.stringify(made.json));
+    await page.goto(made.json.url);
     await page.waitForURL(/__stripe\/cs_test_e2e_/);
     sessionId = new URL(page.url()).pathname.split("/").pop();
     const params = server.sessions.get(sessionId).params;
@@ -358,14 +406,16 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     await page.context().close();
   });
 
-  await t.test("order page: unknown service and cancelled payment", async () => {
+  await t.test("order page: unknown service, and no payment wording", async () => {
     const page = await open({ width: 390, height: 844 });
     await page.goto(`${page.base}/order.html?service=nope`);
     assert.match(await page.textContent("#orderNotice"), /Choose a service first/);
     assert.equal(await page.isDisabled("#orderPay"), true);
+    assert.equal(await page.getAttribute("#orderNotice a", "href"), "mixing.html#order", "no dead end");
     await page.goto(`${page.base}/order.html?service=master&cancelled=1`);
-    assert.match(await page.textContent("#orderNotice"), /Payment cancelled — nothing was charged/);
+    assert.equal(await page.isVisible("#orderNotice"), false, "no payment message");
     assert.equal(await page.textContent("#sumTotal"), "€59.29");
+    assert.doesNotMatch(await page.textContent("main"), /Stripe|pay securely|Continue to payment|Payment cancelled/i);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflow <= 0, `no horizontal overflow (${overflow}px)`);
     await page.goto(`${page.base}/booking.html?service=mixing&offer=stems`);

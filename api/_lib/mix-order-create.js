@@ -23,6 +23,7 @@ const { getSiteConfig, getIpSalt, EMAIL_RE } = require("./config");
 const security = require("./security");
 const db = require("./db");
 const stripeLib = require("./stripe");
+const { onlinePaymentsEnabled, refuseWhenPaymentsOff } = require("./payments-gate");
 const { previewDetail } = require("./diagnostics");
 const { SERVICES } = require("./orders");
 
@@ -100,6 +101,9 @@ const KNOWN_DB_ERRORS = {
 };
 
 function createMixOrderHandler({
+  // Online payments: off on the public site unless ONLINE_PAYMENTS=enabled
+  // (see api/_lib/payments-gate.js). Tests of the Stripe internals pass () => true.
+  paymentsOpen = () => true,
   getRepository = db.getRepository,
   getStripe = stripeLib.getStripe,
   getSite = getSiteConfig,
@@ -109,6 +113,7 @@ function createMixOrderHandler({
 } = {}) {
   return async function createMixOrder(req, res) {
     if (!allowMethods(req, res, ["POST"])) return;
+    if (refuseWhenPaymentsOff(res, paymentsOpen)) return;
 
     let site, salt, repository, stripe;
     try {
@@ -192,7 +197,7 @@ function createMixOrderHandler({
   };
 }
 
-module.exports = createMixOrderHandler();
+module.exports = createMixOrderHandler({ paymentsOpen: () => onlinePaymentsEnabled(process.env) });
 module.exports.createMixOrderHandler = createMixOrderHandler;
 module.exports.buildOrderSessionParams = buildOrderSessionParams;
 module.exports.validateOrder = validateOrder;

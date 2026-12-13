@@ -1,26 +1,16 @@
 /* MRKLL — project request form (booking.html).
-   Sends the form to /api/contact (e-mailed to the studio). Keeps the
-   page's existing look: only the status line under the button changes. */
+   Writes the request out and opens it in WhatsApp Business
+   (js/whatsapp.js); the customer presses Send there. Nothing is sent to
+   this website's server, nothing is paid and no time is reserved: MRKLL
+   replies and confirms personally on WhatsApp. */
 (function () {
   "use strict";
 
   var form = document.getElementById("bookingRequestForm");
-  if (!form) return;
+  var wa = window.MRKLLWhatsApp;
+  if (!form || !wa) return;
   var status = document.getElementById("bookingFormStatus");
   var button = form.querySelector('button[type="submit"]');
-  var startedAt = Date.now();
-  var sending = false;
-
-  // One id per form fill: a repeated send of the same request (double click,
-  // retry after a lost answer) is recognised by the server and not e-mailed
-  // twice. A new id is made once the request has been sent.
-  function newSubmissionId() {
-    try {
-      if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
-    } catch (e) { /* older browsers */ }
-    return "s" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12);
-  }
-  var submissionId = newSubmissionId();
 
   // booking.html?service=recording&offer=pro (request links on the
   // Recording page and calendar) preselects the service and its option.
@@ -56,7 +46,7 @@
     if (first && !pickOffer(previous)) first.selected = true;
   }
 
-  // Mixing & Mastering are now ordered and paid online on their own pages:
+  // Mixing & Mastering are requested on their own pages (order.html):
   // old links (booking.html?service=mixing&offer=stems…) go there.
   var LEGACY = {
     "mixing:beat-vocals": "mixing-beat-vocals.html", "mixing:stems": "mixing-full-stems.html",
@@ -84,12 +74,13 @@
   var LABELS = {
     name: "your name", email: "a valid e-mail", phone: "a valid phone number", service: "a service",
     projectType: "a project type", preferredDate: "a valid date", preferredTime: "a valid time",
-    message: "a few words about your project (10+ characters)",
+    message: "a few words about your project (10–" + wa.MAX_NOTES + " characters)",
   };
 
   function say(text, tone) {
     status.textContent = text;
     status.setAttribute("data-tone", tone || "");
+    status.removeAttribute("data-state");
   }
 
   function mark(fields) {
@@ -114,9 +105,48 @@
     return bad;
   }
 
+  function optionText(el) {
+    return el && !el.disabled && el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].textContent.trim() : "";
+  }
+
+  // "2026-12-19" -> "Sat 19 Dec 2026"
+  function longDate(iso) {
+    var p = String(iso || "").split("-");
+    if (p.length !== 3) return "";
+    return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  }
+
+  // The complete request, as it is written in WhatsApp.
+  function compose() {
+    var f = form.elements;
+    var serviceText = select && select.value ? optionText(select) : "";
+    var opt = optionText(offer);
+    var date = f.preferredDate.value;
+    var time = String(f.preferredTime.value || "").slice(0, 5); // some browsers add seconds
+    var name = f.name.value, email = f.email.value, phone = f.phone.value, notes = f.message.value;
+    var ref = wa.reference("project", [select && select.value, opt, f.projectType.value, date, time, name, email, phone, notes]);
+    var text = wa.message({
+      title: "Project request",
+      reference: ref,
+      details: [
+        ["Service", serviceText],
+        ["Option", opt],
+        ["Project type", f.projectType.value],
+        ["Preferred date", date ? longDate(date) : "Flexible"],
+        ["Preferred time", time ? time + " (Barcelona time)" : "Flexible"],
+      ],
+      contact: [["Name", name], ["Email", email], ["Phone", phone]],
+      notes: notes,
+    });
+    return { text: text, reference: ref };
+  }
+
+  var send = wa.createSender(button, status);
+  wa.bindPreview(form.querySelector("[data-whatsapp-preview]"), compose, form);
+
   form.addEventListener("submit", function (event) {
     event.preventDefault();
-    if (sending) return;
+    if (form.elements.website && form.elements.website.value) return; // anti-spam field filled in: not a person
 
     var bad = localCheck();
     if (bad.length) {
@@ -125,65 +155,6 @@
       return;
     }
     mark([]);
-
-    var data = {};
-    Array.prototype.forEach.call(form.elements, function (el) {
-      if (el.name) data[el.name] = el.value;
-    });
-    data.preferredTime = String(data.preferredTime || "").slice(0, 5); // some browsers add seconds
-    // The chosen option (e.g. "Full stems") leads the message the studio receives.
-    if (offer && !offer.disabled && offer.selectedOptions[0]) {
-      data.message = "Option: " + offer.selectedOptions[0].textContent.trim() + "\n\n" + String(data.message || "").trim();
-    }
-    delete data.offer;
-    data.page = window.location.pathname;
-    data.elapsedMs = Date.now() - startedAt;
-    data.submissionId = submissionId;
-
-    sending = true;
-    button.disabled = true;
-    say("Sending…", "wait");
-
-    fetch(form.getAttribute("action"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify(data),
-    })
-      .then(function (res) {
-        return res.json().catch(function () { return null; }).then(function (json) { return { status: res.status, json: json }; });
-      })
-      .catch(function () { return { status: 0, json: null }; })
-      .then(function (r) {
-        sending = false;
-        button.disabled = false;
-        if (r.status === 200) {
-          form.reset();
-          syncOffer();
-          startedAt = Date.now();
-          submissionId = newSubmissionId();
-          say("Thank you — your request has been sent. We'll reply personally by e-mail." +
-            (r.json && r.json.confirmation ? " A confirmation is on its way to your inbox." : " We could not send you a confirmation e-mail, but the studio has your request."), "ok");
-          return;
-        }
-        var err = r.json && r.json.error;
-        if (r.status === 400 && err && err.fields) {
-          mark(err.fields);
-          say("Please check " + err.fields.map(function (f) { return LABELS[f] || f; }).join(", ") + ".", "error");
-        } else if (r.status === 409 && err && err.code === "REQUEST_IN_PROGRESS") {
-          say("Your request is still being sent. Please wait a few seconds before trying again.", "wait");
-        } else if (r.status === 429) {
-          say("Too many requests. Please try again later or e-mail us at contact@mrkll.com.", "error");
-        } else {
-          say("Your request could not be sent. Please try again or e-mail us at contact@mrkll.com." + previewReason(r.json), "error");
-        }
-      });
+    send(compose());
   });
-
-  // Preview deployments add a value-free reason to server errors (never in Production).
-  function previewReason(json) {
-    var d = json && json.error && json.error.diagnostic;
-    if (!d || !d.reason) return "";
-    return " [Preview diagnostic: " + d.reason + (d.providerStatus ? " · HTTP " + d.providerStatus : "") + (d.detail ? " · " + d.detail : "") + "]";
-  }
 })();

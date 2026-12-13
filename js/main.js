@@ -303,5 +303,5 @@ document.querySelectorAll(".nav-dropdown-menu a, .mobile-submenu-list a").forEac
 /*======================================
 CHECKOUT
 ======================================*/
-// The booking calendar and Stripe checkout live in js/booking.js
+// The booking calendar and WhatsApp booking request live in js/booking.js
 // (loaded only by checkout.html), driven by the real availability API.

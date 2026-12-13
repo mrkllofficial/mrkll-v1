@@ -6,14 +6,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Studio Rental | MRKLL Studios Barcelona</title>
-<meta name="description" content="Rent MRKLL Studios in Barcelona without an engineer: 2 h €39.90, 4 h €74.90, 6 h €109.90, full day (8 h) €149.90, VAT included. Send your request online.">
+<meta name="description" content="Rent MRKLL Studios in Barcelona without an engineer: 2 h €39.90, 4 h €74.90, 6 h €109.90, full day (8 h) €149.90, VAT included. Request it on WhatsApp.">
 <link rel="canonical" href="https://mrkll.com/studio-rental.html">
 <meta name="theme-color" content="#050505">
 <meta name="color-scheme" content="dark">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MRKLL">
 <meta property="og:title" content="Studio Rental | MRKLL Studios Barcelona">
-<meta property="og:description" content="Rent MRKLL Studios in Barcelona without an engineer: 2 h €39.90, 4 h €74.90, 6 h €109.90, full day (8 h) €149.90, VAT included. Send your request online.">
+<meta property="og:description" content="Rent MRKLL Studios in Barcelona without an engineer: 2 h €39.90, 4 h €74.90, 6 h €109.90, full day (8 h) €149.90, VAT included. Request it on WhatsApp.">
 <meta property="og:url" content="https://mrkll.com/studio-rental.html">
 <meta property="og:image" content="https://mrkll.com/images/opt/og-mrkll.jpg">
 <meta property="og:image:width" content="1200">
@@ -111,7 +111,7 @@
         <p class="eyebrow">Availability</p>
         <h2 id="availability-title">Choose your <span class="accent">time.</span></h2>
       </div>
-      <p class="lead">Pick a duration, a date and a start time, then send your request. Nothing is charged now and nothing is reserved until we confirm it with you.</p>
+      <p class="lead">Pick a duration, a date and a start time, then send your request on WhatsApp. Nothing is charged online and nothing is reserved until we confirm it with you.</p>
     </div>
 
     <div class="checkout-grid rental-grid">
@@ -138,11 +138,11 @@
         <div id="rtStatus" class="calendar-status booking-message info" role="status" aria-live="polite">
           <p id="rtStatusText">Loading availability…</p>
         </div>
-        <noscript><p class="booking-message">The availability calendar needs JavaScript. You can still <a class="inline-link" href="booking.html">send a request</a> or <a class="inline-link" href="mailto:contact@mrkll.com">e-mail us</a>.</p></noscript>
+        <noscript><p class="booking-message">The availability calendar needs JavaScript. You can still <a class="inline-link" href="https://wa.me/34644136936">message us on WhatsApp</a> or <a class="inline-link" href="mailto:contact@mrkll.com">e-mail us</a>.</p></noscript>
 
         <div class="calendar-legend" aria-hidden="true">
           <span><i class="legend-swatch available"></i>Available</span>
-          <span><i class="legend-swatch requested"></i>Requested by you</span>
+          <span><i class="legend-swatch requested"></i>Requested from this device</span>
           <span><i class="legend-swatch booked"></i>Unavailable</span>
           <span><i class="legend-swatch closed"></i>Closed</span>
         </div>
@@ -152,8 +152,10 @@
         </div>
         <p class="occupancy-note">One room for recording and rentals. The bar under each date shows how booked the studio is that day. A day is full when no session of the chosen length fits, even before the bar is complete.</p>
         <ol class="request-states">
-          <li><strong>Requested</strong> Your request has reached us. The time is not reserved yet.</li>
-          <li><strong>Confirmed</strong> We confirm availability and terms by e-mail. Only then is the time yours.</li>
+          <li><strong>Prepared</strong> Your request is written out in WhatsApp. Nothing is reserved.</li>
+          <li><strong>Sent</strong> You pressed Send in WhatsApp. Awaiting our confirmation; the time is not reserved yet.</li>
+          <li><strong>Confirmed</strong> We confirm availability and terms on WhatsApp. Only then is the time yours.</li>
+          <li><strong>Declined</strong> If the time can't be offered, or the request is cancelled, we tell you. Nothing is owed.</li>
         </ol>
 
         <div class="fallback-fields" id="rtFallback" hidden>
@@ -180,7 +182,7 @@
       </section>
 
       <aside class="summary-panel panel" aria-labelledby="rental-summary-title">
-        <form class="summary-card rental-form" id="rentalForm" action="/api/contact" method="post" data-rates="{&quot;2&quot;:3990,&quot;4&quot;:7490,&quot;6&quot;:10990,&quot;day&quot;:14990}" novalidate>
+        <form class="summary-card rental-form" id="rentalForm" method="post" data-rates="{&quot;2&quot;:3990,&quot;4&quot;:7490,&quot;6&quot;:10990,&quot;day&quot;:14990}" novalidate>
           <span class="section-tag" id="rental-summary-title">3 · Your request</span>
           <h3 class="summary-title">Studio rental</h3>
           <div class="summary-row"><span>Engineer</span><strong>Not included</strong></div>
@@ -188,7 +190,7 @@
           <div class="summary-row"><span>Date</span><strong id="rtSumDate">Not selected</strong></div>
           <div class="summary-row"><span>Time</span><strong id="rtSumTime">Not selected</strong></div>
           <div class="summary-row total"><span>Price</span><strong id="rtSumPrice">€74.90</strong></div>
-          <p class="summary-note" id="rtPriceNote">Fixed price for 4 hours. Nothing is charged until we confirm.</p>
+          <p class="summary-note" id="rtPriceNote">Fixed price for 4 hours, VAT included. Nothing is charged online.</p>
 
           <div class="form-grid form-grid--compact">
             <div class="field">
@@ -201,7 +203,7 @@
             </div>
             <div class="field">
               <label for="rt-phone">Phone <span class="optional">(optional)</span></label>
-              <input type="tel" id="rt-phone" name="phone" autocomplete="tel" pattern="[+()0-9 .\-]{6,30}" maxlength="30">
+              <input type="tel" id="rt-phone" name="phone" autocomplete="tel" pattern="[0-9\+\(\)\. \-]{6,30}" maxlength="30">
             </div>
             <div class="field-pair">
               <div class="field">
@@ -226,7 +228,7 @@
             </div>
             <div class="field">
               <label for="rt-message">About your session</label>
-              <textarea id="rt-message" name="message" required minlength="10" maxlength="2400" placeholder="What you'll work on and anything we should know."></textarea>
+              <textarea id="rt-message" name="message" required minlength="10" maxlength="1000" placeholder="What you'll work on and anything we should know."></textarea>
             </div>
             <div class="form-trap" aria-hidden="true">
               <label for="rt-website">Website</label>
@@ -234,13 +236,17 @@
             </div>
             <label class="check" for="rt-ack">
               <input type="checkbox" id="rt-ack" name="ack" required>
-              <span>I understand that this is a request, not a booking: MRKLL confirms availability and the rental terms before the time is reserved.</span>
+              <span>I understand that this is a request, not a booking: MRKLL confirms availability and the rental terms on WhatsApp before the time is reserved.</span>
             </label>
           </div>
 
-          <button type="submit" class="btn btn--primary">Send rental request</button>
+          <button type="submit" class="btn btn--primary btn--whatsapp" data-wa-request>Request Confirmation on WhatsApp</button>
           <p id="rtFormStatus" class="form-status" role="status" aria-live="polite"></p>
-          <p class="summary-trust">We only use your details to reply to this request. Identity checks and the rental agreement are handled privately after confirmation — never through this website.</p>
+          <details class="wa-preview" data-whatsapp-preview>
+            <summary>Preview your WhatsApp message</summary>
+            <pre class="wa-preview-text"></pre>
+          </details>
+          <p class="summary-trust">Your request opens in WhatsApp Business (+34 644 136 936) and is sent when you press Send there. No payment is taken on this website. We only use your details to reply to this request. Identity checks and the rental agreement are handled privately after confirmation — never through this website.</p>
         </form>
       </aside>
     </div>
@@ -257,8 +263,8 @@
       <p class="lead">A rental is confirmed personally, so you know the terms and who you are dealing with before your session.</p>
     </div>
     <ol class="steps steps--4" data-reveal-group>
-      <li class="step"><h3>Send your request</h3><p>Choose duration, date and start time and tell us about your session.</p></li>
-      <li class="step"><h3>We confirm</h3><p>We reply personally by e-mail to confirm availability and the rental terms. From then on the time is reserved for you.</p></li>
+      <li class="step"><h3>Send your request</h3><p>Choose duration, date and start time, tell us about your session and send the request on WhatsApp.</p></li>
+      <li class="step"><h3>We confirm</h3><p>We reply personally on WhatsApp to confirm availability and the rental terms. From then on the time is reserved for you.</p></li>
       <li class="step"><h3>Verify and sign</h3><p>We verify your identity privately and share the rental agreement for you to accept.</p></li>
       <li class="step"><h3>Your session</h3><p>Arrive, get set up and work at your own pace in the room.</p></li>
     </ol>
@@ -294,7 +300,7 @@
       </details>
       <details>
         <summary>When is my rental confirmed?</summary>
-        <div class="answer"><p>After we reply to your request and you accept the rental agreement. Until then, the time you chose is not reserved: the calendar shows it as “Requested by you” on this device only.</p></div>
+        <div class="answer"><p>After we reply to your request and you accept the rental agreement. Until then, the time you chose is not reserved: the calendar shows it as “Requested from this device” on this device only. Opening WhatsApp never reserves a time.</p></div>
       </details>
       <details>
         <summary>Why do you verify identity?</summary>
@@ -302,7 +308,7 @@
       </details>
       <details>
         <summary>What does a rental cost?</summary>
-        <div class="answer"><p>2 hours €39.90, 4 hours €74.90, 6 hours €109.90 and a full day of 8 hours €149.90, VAT included. The price is shown before you send your request.</p></div>
+        <div class="answer"><p>2 hours €39.90, 4 hours €74.90, 6 hours €109.90 and a full day of 8 hours €149.90, VAT included. The price is shown before you send your request, and nothing is paid online.</p></div>
       </details>
       <details>
         <summary>Which time zone are the times in?</summary>
@@ -316,7 +322,7 @@
   <div class="container" data-reveal>
     <p class="eyebrow">Studio rental</p>
     <h2>Make the room <span class="accent">yours.</span></h2>
-    <p class="lead">From €39.90 for 2 hours. Check availability and send your request in a few minutes.</p>
+    <p class="lead">From €39.90 for 2 hours. Check availability and send your request on WhatsApp in a few minutes.</p>
     <div class="actions">
       <a href="#availability" class="btn btn--primary">Check availability</a>
       <a href="mailto:contact@mrkll.com" class="btn btn--secondary">Email us</a>
@@ -395,6 +401,7 @@
 
 <script src="js/site-config.js"></script>
 <script src="js/main.js"></script>
+<script src="js/whatsapp.js"></script>
 <script src="js/rental.js"></script>
 </body>
 </html>

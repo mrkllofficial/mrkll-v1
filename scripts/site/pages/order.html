@@ -1,20 +1,20 @@
 <!--{
   "title": "Your Order | MRKLL Studios",
-  "description": "Review your Mixing & Mastering order, with VAT and total, before secure payment with Stripe.",
+  "description": "Review your Mixing & Mastering order, with VAT and total, and request confirmation on WhatsApp.",
   "robots": "noindex, nofollow",
-  "scripts": ["js/order-config.js", "js/order.js"]
+  "scripts": ["js/order-config.js", "js/whatsapp.js", "js/order.js"]
 }-->
 <section class="hero hero--compact">
   <div class="container hero-content">
     <p class="eyebrow">Studios · Mixing &amp; Mastering</p>
     <h1>Review your <span class="accent">order.</span></h1>
-    <p class="lead">Check the service and the total, add your details, then pay securely with Stripe. Your private upload page opens right after the payment.</p>
+    <p class="lead">Check the service and the total, add your details, then request confirmation on WhatsApp. Nothing is paid online: we confirm your order and send you the next steps for your files.</p>
   </div>
 </section>
 
 <section class="section section--tight section--line" aria-label="Order">
   <div class="container order-layout">
-    <form class="form" id="orderForm" action="/api/mix-orders?op=create" method="post" novalidate>
+    <form class="form" id="orderForm" method="post" novalidate>
       <p class="notice" id="orderNotice" role="status" hidden></p>
       <h2 class="h3">Your details</h2>
       <div class="form-grid">
@@ -23,7 +23,7 @@
           <input type="text" id="of-name" name="name" autocomplete="name" minlength="2" maxlength="100" required>
         </div>
         <div class="field">
-          <label for="of-email">Email <span class="optional">(your upload link is sent here)</span></label>
+          <label for="of-email">Email</label>
           <input type="email" id="of-email" name="email" autocomplete="email" maxlength="254" required>
         </div>
         <div class="field">
@@ -38,20 +38,28 @@
           <label for="of-track">Track title <span class="optional">(optional)</span></label>
           <input type="text" id="of-track" name="trackTitle" maxlength="120">
         </div>
+        <div class="field span-2">
+          <label for="of-notes">Notes <span class="optional">(optional)</span></label>
+          <textarea id="of-notes" name="notes" rows="4" maxlength="1000" placeholder="Number of stems, references, deadline — anything we should know."></textarea>
+        </div>
       </div>
       <label class="check" for="of-terms">
         <input type="checkbox" name="terms" id="of-terms" required>
-        <span>I have read what is included, the file requirements and the estimated time. I understand production starts after my files have been received and checked, not at payment.</span>
+        <span>I have read what is included, the file requirements and the estimated time. I understand this is a request: MRKLL confirms the order on WhatsApp, and production starts after my files have been received and checked.</span>
       </label>
       <div class="form-trap" aria-hidden="true">
         <label for="of-website">Website</label>
         <input type="text" id="of-website" name="website" tabindex="-1" autocomplete="off">
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn btn--primary" id="orderPay" disabled>Continue to payment</button>
+        <button type="submit" class="btn btn--primary btn--whatsapp" id="orderPay" data-wa-request disabled>Request Confirmation on WhatsApp</button>
         <p class="form-note">We only use your details for this order.</p>
       </div>
       <p class="form-status" id="orderStatus" role="status" aria-live="polite"></p>
+      <details class="wa-preview" data-whatsapp-preview>
+        <summary>Preview your WhatsApp message</summary>
+        <pre class="wa-preview-text"></pre>
+      </details>
     </form>
 
     <aside class="aside-card" aria-labelledby="sum-title">
@@ -63,7 +71,13 @@
         <div class="summary-row total"><span>Total</span><strong id="sumTotal">—</strong></div>
       </div>
       <p class="small" id="sumTime"></p>
-      <p class="small">Secure payment with Stripe. After payment you are taken to your private upload page; the link is also sent to your e-mail.</p>
+      <ol class="request-states">
+        <li><strong>Prepared</strong> Your order request is written out in WhatsApp.</li>
+        <li><strong>Sent</strong> You pressed Send in WhatsApp. Awaiting our confirmation.</li>
+        <li><strong>Confirmed</strong> We confirm the order on WhatsApp and send you the next steps for your files.</li>
+        <li><strong>Declined</strong> If we can't take the order, or it is cancelled, we tell you. Nothing is owed.</li>
+      </ol>
+      <p class="small">Your request opens in WhatsApp Business ({{whatsapp}}) and is sent when you press Send there. No payment is taken on this website.</p>
       <p class="small"><a class="inline-link" id="sumBack" href="mixing.html#order">Change service</a></p>
     </aside>
   </div>

@@ -15,6 +15,9 @@
 // 400 INVALID_INPUT | INVALID_JSON  403 ORIGIN_NOT_ALLOWED  404 PACKAGE_NOT_FOUND
 // 405 METHOD_NOT_ALLOWED  409 SLOT_UNAVAILABLE | SLOT_NOT_BOOKABLE  413  415
 // 429 TOO_MANY_HOLDS  500 CONFIG_ERROR  502 PAYMENT_PROVIDER_ERROR  503 SERVICE_UNAVAILABLE
+// 403 ONLINE_PAYMENTS_DISABLED  online payments are off (the default: the public
+//     site takes booking requests on WhatsApp). On only with ONLINE_PAYMENTS=enabled;
+//     nothing is held and Stripe is not called. See api/_lib/payments-gate.js.
 // 503 PRICE_CONFIG_MISMATCH  the database price differs from api/_lib/catalog.js:
 //     no payment is started and the hold is released.
 
@@ -27,6 +30,7 @@ const security = require("./_lib/security");
 const db = require("./_lib/db");
 const stripeLib = require("./_lib/stripe");
 const { previewDetail } = require("./_lib/diagnostics");
+const { onlinePaymentsEnabled, refuseWhenPaymentsOff } = require("./_lib/payments-gate");
 const catalog = require("./_lib/catalog");
 
 const CHECKOUT_MINUTES = 30; // Stripe minimum; the hold lasts 35 minutes
@@ -133,6 +137,9 @@ function buildCheckoutSessionParams({ hold, siteUrl, nowMs }) {
 }
 
 function createCheckoutHandler({
+  // Online payments: off on the public site unless ONLINE_PAYMENTS=enabled
+  // (see api/_lib/payments-gate.js). Tests of the Stripe internals pass () => true.
+  paymentsOpen = () => true,
   getRepository = db.getRepository,
   getStripe = stripeLib.getStripe,
   getSite = getSiteConfig,
@@ -142,6 +149,7 @@ function createCheckoutHandler({
 } = {}) {
   return async function createCheckoutSession(req, res) {
     if (!allowMethods(req, res, ["POST"])) return;
+    if (refuseWhenPaymentsOff(res, paymentsOpen)) return;
 
     let site, salt, repository, stripe;
     try {
@@ -258,6 +266,6 @@ function createCheckoutHandler({
   };
 }
 
-module.exports = createCheckoutHandler();
+module.exports = createCheckoutHandler({ paymentsOpen: () => onlinePaymentsEnabled(process.env) });
 module.exports.createCheckoutHandler = createCheckoutHandler;
 module.exports.buildCheckoutSessionParams = buildCheckoutSessionParams;

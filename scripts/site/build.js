@@ -18,6 +18,7 @@
  *   {{root}}                     "" (or "/" on pages served at any depth: 404)
  *   {{img IMG-07 class="x" eager}}  picture / placeholder for a manifest slot
  *   {{email}}                    the public e-mail address
+ *   {{whatsapp}} {{whatsapp-url}}  official WhatsApp Business number / wa.me link
  *   {{part player}}              a shared block from scripts/site/parts/
  *   {{price rec-pro}}            approved price (api/_lib/catalog.js)
  *   {{price mix-bv}} {{vat mix-bv}} {{total mix-bv}}
@@ -35,6 +36,8 @@ const MANIFEST_PATH = path.join(ROOT, "images", "manifest.json");
 const INVENTORY_PATH = path.join(ROOT, "docs", "image-inventory.md");
 const SITE = "https://mrkll.com";
 const EMAIL = "contact@mrkll.com";
+// The WhatsApp number comes from the same module the pages use.
+const WA = require("../../js/whatsapp.js");
 // The official MRKLL motto: keep it exactly as written (approved wording).
 const BRAND_LINE = "Where frequencies becomes reality";
 
@@ -366,6 +369,7 @@ function render(name) {
   });
   body = body.replace(/\{\{rental-rates\}\}/g, esc(JSON.stringify(RENTAL_RATES)));
   body = body.replace(/\{\{root\}\}/g, r).replace(/\{\{email\}\}/g, EMAIL);
+  body = body.replace(/\{\{whatsapp-url\}\}/g, WA.BASE_URL).replace(/\{\{whatsapp\}\}/g, WA.DISPLAY_NUMBER);
   if (/\{\{/.test(body)) throw new Error(`${name}: unknown token ${body.match(/\{\{[^}]*\}\}/)[0]}`);
 
   const scripts = ["js/site-config.js", "js/main.js", ...(page.scripts || [])]

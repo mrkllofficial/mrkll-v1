@@ -1,18 +1,21 @@
 /* =====================================================================
-   MRKLL — checkout page: real availability, slot hold, Stripe Checkout.
-   Talks only to the site's own API:
-     GET  /api/availability          calendar + package (price, duration)
-     POST /api/create-checkout-session  hold the slot, get the Stripe URL
-     POST /api/release-hold          release this browser's hold
-   The browser never decides prices, durations or rules: it only sends
-   the chosen package, date and start time; the server checks everything.
+   MRKLL — Recording session request (checkout.html): real availability,
+   then a booking request confirmed on WhatsApp.
+     GET  /api/availability   calendar + package (price, duration, VAT)
+     POST /api/release-hold   only to release a hold left by the former
+                              online checkout in this browser
+   No payment is taken and no time is held: the request is written out
+   and opened in WhatsApp Business (js/whatsapp.js); the customer presses
+   Send there. Only MRKLL staff confirm a booking. Prices, durations and
+   rules always come from the server.
    ===================================================================== */
 (function () {
   "use strict";
 
   var core = window.MRKLLBookingCore;
+  var wa = window.MRKLLWhatsApp;
   var calendar = document.getElementById("calendarDays");
-  if (!core || !calendar) return;
+  if (!core || !wa || !calendar) return;
 
   var HOLD_KEY = "mrkll.bookingHold";
   var REQUEST_TIMEOUT_MS = 15000;
@@ -38,8 +41,10 @@
     requestLink: document.getElementById("requestSessionLink"),
     vat: document.getElementById("package-vat"),
     packageButtons: Array.prototype.slice.call(document.querySelectorAll("[data-package]")),
+    form: document.getElementById("recordingRequestForm"),
+    formStatus: document.getElementById("requestStatus"),
+    preview: document.querySelector("[data-whatsapp-preview]"),
   };
-  var buttonLabel = el.button ? el.button.textContent.trim() : "CONTINUE →";
 
   var state = {
     packageId: core.parsePackage(new URLSearchParams(window.location.search).get("package")),
@@ -52,7 +57,7 @@
     selectedSlot: null,
     loadSeq: 0,
     loading: false,
-    submitting: false,
+    submitting: false, // never true now: nothing is sent to the server
     problem: null, // { kind, message, retry } when the availability could not be loaded
   };
   var defaultPackageName = el.packageName ? el.packageName.textContent.trim() : "Recording Session";
@@ -66,9 +71,6 @@
     } catch (e) {
       return null;
     }
-  }
-  function storageSet(value) {
-    try { window.sessionStorage.setItem(HOLD_KEY, JSON.stringify(value)); } catch (e) { /* private mode */ }
   }
   function storageClear() {
     try { window.sessionStorage.removeItem(HOLD_KEY); } catch (e) { /* ignore */ }
@@ -133,7 +135,8 @@
 
   /* ---------------- holds ---------------- */
 
-  // Releases the hold this browser created, if any (cancel / new choice).
+  // Releases a hold left in this browser by the former online checkout, if
+  // any. The WhatsApp request itself never creates a hold.
   function releaseStoredHold() {
     var hold = storageGet();
     if (!hold || !hold.bookingId || !hold.releaseToken) return Promise.resolve(false);
@@ -246,11 +249,10 @@
   function renderSummary() {
     el.date.textContent = state.selectedDate ? core.dateLabel(state.selectedDate) : "Not selected";
     el.session.textContent = state.selectedSlot ? core.sessionLabel(state.selectedSlot) : "Not selected";
-    if (el.button) {
-      el.button.disabled = state.submitting || state.loading || !state.selectedDate || !state.selectedSlot;
-      el.button.textContent = state.submitting ? "SECURING YOUR SESSION…" : buttonLabel;
-      el.button.setAttribute("aria-busy", state.submitting ? "true" : "false");
+    if (el.button && el.button.getAttribute("aria-busy") !== "true") {
+      el.button.disabled = state.loading || !state.pkg || !state.selectedDate || !state.selectedSlot;
     }
+    if (refreshPreview) refreshPreview();
   }
 
   // Calendar state, shown in the calendar itself:
@@ -419,50 +421,81 @@
     loadMonth(target);
   }
 
-  function startCheckout() {
-    if (state.submitting || !state.selectedDate || !state.selectedSlot) return; // double clicks
-    state.submitting = true;
-    showMessage("");
-    render();
+  /* ---------------- WhatsApp request ---------------- */
 
-    releaseStoredHold()
-      .then(function () {
-        return postJson("/api/create-checkout-session", {
-          packageId: state.packageId,
-          date: state.selectedDate,
-          startTime: state.selectedSlot.start,
-        });
-      })
-      .then(function (r) {
-        if (r.status === 200 && r.json && r.json.url && r.json.bookingId && r.json.releaseToken) {
-          storageSet({
-            bookingId: r.json.bookingId,
-            releaseToken: r.json.releaseToken,
-            packageId: state.packageId,
-            date: state.selectedDate,
-            startTime: state.selectedSlot.start,
-            holdExpiresAt: r.json.holdExpiresAt,
-          });
-          window.location.assign(r.json.url);
-          return; // stay disabled while the browser leaves the page
-        }
-        var code = r.json && r.json.error && r.json.error.code;
-        var error = core.errorFor(r.status, code);
-        state.submitting = false;
-        // Preview deployments add a value-free reason (never in Production).
-        var diag = r.json && r.json.error && r.json.error.diagnostic;
-        if (code === "PRICE_CONFIG_MISMATCH") {
-          state.problem = core.availabilityError(r.status, code);
-          state.selectedSlot = null;
-        }
-        showMessage(error.message + (diag && diag.reason ? " [Preview diagnostic: " + diag.reason +
-          (diag.providerStatus ? " · HTTP " + diag.providerStatus : "") + (diag.detail ? " · " + diag.detail : "") + "]" : ""));
-        if (error.refresh) {
-          state.selectedSlot = null;
-          return loadMonth(state.month, { keepSelection: true });
-        }
-        render();
-      });
+  var send = wa.createSender(el.button, el.formStatus);
+  var refreshPreview = null;
+  var LABELS = { name: "your name", email: "a valid e-mail", phone: "a valid phone number", notes: "shorter notes" };
+
+  function formSay(text, tone) {
+    if (!el.formStatus) return;
+    el.formStatus.textContent = text;
+    el.formStatus.setAttribute("data-tone", tone || "");
+    el.formStatus.removeAttribute("data-state");
+  }
+
+  function mark(fields) {
+    ["name", "email", "phone", "notes"].forEach(function (n) {
+      var input = el.form.elements[n];
+      if (!input) return;
+      if (fields.indexOf(n) >= 0) input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
+    });
+  }
+
+  // The complete request, as it is written in WhatsApp.
+  function compose() {
+    var f = el.form.elements;
+    var pkg = state.pkg;
+    var slot = state.selectedSlot;
+    var name = f.name.value, email = f.email.value, phone = f.phone.value, notes = f.notes.value;
+    var ref = wa.reference("recording", [state.packageId, state.selectedDate, slot && slot.start, name, email, phone, notes]);
+    var price = [];
+    if (pkg) {
+      price.push(["Total", core.formatPrice(pkg.priceCents, pkg.currency) + " (" + core.vatNote(pkg) + ")"]);
+    }
+    var text = wa.message({
+      title: "Recording session",
+      reference: ref,
+      details: [
+        ["Service", "Recording session with engineer"],
+        ["Package", pkg ? pkg.name : state.packageId],
+        ["Date", state.selectedDate ? core.dateLabel(state.selectedDate) : ""],
+        ["Time", slot ? slot.start + " – " + slot.end + " (Barcelona time)" : ""],
+        ["Duration", pkg ? core.formatDuration(pkg.durationMinutes).toLowerCase() : ""],
+        ["Recording engineer", "Included"],
+        ["Location", "MRKLL Studios, Barcelona"],
+        ["Availability", slot ? "Shown as free on the website when I prepared this request" : ""],
+      ],
+      price: price,
+      contact: [["Name", name], ["Email", email], ["Phone", phone]],
+      notes: notes,
+    });
+    return { text: text, reference: ref };
+  }
+
+  function requestOnWhatsApp(event) {
+    if (event) event.preventDefault();
+    if (!el.form) return;
+    if (el.form.elements.website && el.form.elements.website.value) return; // anti-spam field filled in: not a person
+    if (state.loading || !state.pkg || !state.selectedDate || !state.selectedSlot) {
+      formSay("Please choose a date and an available time first.", "error");
+      return;
+    }
+    var bad = [];
+    ["name", "email", "phone", "notes"].forEach(function (n) {
+      var input = el.form.elements[n];
+      if (input && !input.checkValidity()) bad.push(n);
+    });
+    if (bad.length) {
+      mark(bad);
+      formSay("Please add " + bad.map(function (f) { return LABELS[f]; }).join(", ") + ".", "error");
+      var first = el.form.elements[bad[0]];
+      if (first && first.focus) first.focus();
+      return;
+    }
+    mark([]);
+    send(compose());
   }
 
   /* ---------------- start ---------------- */
@@ -472,30 +505,25 @@
   });
   if (el.prev) el.prev.addEventListener("click", function () { goToMonth(-1); });
   if (el.next) el.next.addEventListener("click", function () { goToMonth(1); });
-  if (el.button) el.button.addEventListener("click", startCheckout);
+  if (el.form) {
+    el.form.addEventListener("submit", requestOnWhatsApp);
+    refreshPreview = wa.bindPreview(el.preview, compose, el.form);
+  }
   if (el.retry) el.retry.addEventListener("click", function () { loadMonth(state.month); });
 
-  // Back from Stripe with the browser's back button (page restored from cache).
+  // Back to this page with the browser's back button (restored from cache):
+  // refresh the availability, which may have changed meanwhile.
   window.addEventListener("pageshow", function (event) {
     if (!event.persisted) return;
-    state.submitting = false;
-    releaseStoredHold().then(function () { loadMonth(state.month, { keepSelection: true }); });
+    loadMonth(state.month, { keepSelection: true });
   });
 
   var params = new URLSearchParams(window.location.search);
-  var cancelled = params.get("cancelled") === "1";
   var stored = storageGet();
   if (stored && stored.packageId && !params.get("package")) {
     state.packageId = core.parsePackage(stored.packageId);
   }
   setUrlPackage(state.packageId);
 
-  releaseStoredHold().then(function (released) {
-    if (cancelled) {
-      showMessage(released || stored
-        ? "Payment cancelled. Your selected time has been released — you can choose again."
-        : "Payment cancelled. You can choose a new time.", "info");
-    }
-    return loadMonth(null);
-  });
+  releaseStoredHold().then(function () { return loadMonth(null); });
 })();

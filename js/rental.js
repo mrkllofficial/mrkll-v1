@@ -11,12 +11,15 @@
    2. shows the approved fixed price of each duration, VAT included
       (data-rates on the form, in cents, written by the site generator from
       the server price catalogue api/_lib/catalog.js);
-   3. sends the request to POST /api/contact (service "rental"), e-mailed to
-      the studio. MRKLL confirms availability and terms personally.
+   3. writes the complete request out and opens it in WhatsApp Business
+      (js/whatsapp.js); the customer presses Send there. Nothing is sent to
+      this website's server and nothing is paid. MRKLL confirms availability
+      and terms personally, on WhatsApp.
    Calendar states: Available (free when the page loaded), Unavailable
-   (not free), Requested (a request sent from this device, remembered in
-   this browser only, until MRKLL confirms it by e-mail). Nothing here
-   reserves a time: a request becomes a booking only once it is confirmed.
+   (not free), Requested (a request prepared on this device, remembered in
+   this browser only — date, start and duration, no personal data). Nothing
+   here reserves or blocks a time: opening WhatsApp is not a booking, and a
+   request becomes a booking only once MRKLL staff confirm it.
    If availability cannot be loaded, a plain date and time field is shown
    instead, so a request can always be sent. */
 (function () {
@@ -24,7 +27,8 @@
 
   var form = document.getElementById("rentalForm");
   var daysEl = document.getElementById("rtCalendarDays");
-  if (!form || !daysEl) return;
+  var wa = window.MRKLLWhatsApp;
+  if (!form || !daysEl || !wa) return;
 
   var PACKAGE_FOR = { "2": "starter", "4": "pro", "6": "legend", day: "legend" };
   var LABEL_FOR = { "2": "2 hours", "4": "4 hours", "6": "6 hours", day: "Full day (8 hours)" };
@@ -55,6 +59,7 @@
     other: document.getElementById("rtOther"),
     otherTime: document.getElementById("rt-other-time"),
     button: form.querySelector('button[type="submit"]'),
+    preview: form.querySelector("[data-whatsapp-preview]"),
   };
 
   var state = {
@@ -70,19 +75,8 @@
     loading: false,
     request: 0,
   };
-  var startedAt = Date.now();
-  var sending = false;
-
-  // One id per form fill: a repeated send of the same request (double click,
-  // retry after a lost answer) is recognised by the server and not e-mailed
-  // twice. A new id is made once the request has been sent.
-  function newSubmissionId() {
-    try {
-      if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
-    } catch (e) { /* older browsers */ }
-    return "s" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12);
-  }
-  var submissionId = newSubmissionId();
+  var send = wa.createSender(el.button, el.formStatus);
+  var refreshPreview = null; // set once compose() exists (below)
 
   /* ---------- helpers ---------- */
 
@@ -112,7 +106,8 @@
     return "€" + (cents / 100).toFixed(2);
   }
 
-  /* Requests sent from this device (this browser only, never shared). */
+  /* Requests prepared on this device (this browser only, never shared;
+     only date, start time and duration — no name or contact details). */
   var REQ_KEY = "mrkll.rentalRequests";
 
   function sentRequests() {
@@ -127,7 +122,9 @@
 
   function rememberRequest(entry) {
     try {
-      var list = sentRequests().concat([entry]).slice(-12);
+      var list = sentRequests().filter(function (r) {
+        return !(r.date === entry.date && r.start === entry.start && r.duration === entry.duration);
+      }).concat([entry]).slice(-12);
       window.localStorage.setItem(REQ_KEY, JSON.stringify(list));
     } catch (e) { /* private mode: nothing remembered */ }
   }
@@ -179,12 +176,13 @@
     if (amount > 0) {
       el.sumPrice.textContent = money(amount);
       el.sumPrice.classList.remove("is-pending");
-      el.priceNote.textContent = "Fixed price for " + LABEL_FOR[state.duration].toLowerCase() + ", VAT included. Nothing is charged until we confirm.";
+      el.priceNote.textContent = "Fixed price for " + LABEL_FOR[state.duration].toLowerCase() + ", VAT included. Nothing is charged online.";
     } else {
       el.sumPrice.textContent = "On confirmation";
       el.sumPrice.classList.add("is-pending");
       el.priceNote.textContent = "Price confirmed with you before you book.";
     }
+    if (refreshPreview) refreshPreview();
   }
 
   /* ---------- calendar ---------- */
@@ -221,7 +219,7 @@
       button.dataset.date = iso;
       var label = d + " " + MONTHS[+p[1] - 1];
       var mine = requestedOn(iso).length > 0;
-      if (mine) { button.classList.add("requested-day"); label += ", your request sent"; }
+      if (mine) { button.classList.add("requested-day"); label += ", request prepared on this device"; }
       var occ = occupancyOf(day);
       if (occ) {
         button.classList.add("has-occ", occ.cls);
@@ -274,7 +272,7 @@
       note.className = "slots-empty";
       var dayMine = state.date && requestedOn(state.date).some(function (r) { return r.duration === "day"; });
       note.textContent = !state.date ? "Choose a date to request a full day." :
-        "Full day on " + longDate(state.date) + ": choose your start time below." + (dayMine ? " Requested — waiting for our confirmation." : "");
+        "Full day on " + longDate(state.date) + ": choose your start time below." + (dayMine ? " Requested from this device — not reserved until we confirm it on WhatsApp." : "");
       el.slots.appendChild(note);
       return;
     }
@@ -298,15 +296,17 @@
         b.disabled = true;
         b.classList.add("unavailable");
         b.setAttribute("aria-label", slot.start + " to " + slot.end + ", unavailable");
-      } else if (requested) {
-        b.disabled = true;
-        b.classList.add("requested");
-        b.textContent += " · Requested";
-        b.setAttribute("aria-label", slot.start + " to " + slot.end + ", requested by you, waiting for confirmation");
       } else {
+        // A time requested from this device stays selectable: opening
+        // WhatsApp never blocks a time, and the request may not have been sent.
         var on = state.slot && state.slot.start === slot.start;
         b.classList.toggle("active", !!on);
         b.setAttribute("aria-pressed", String(!!on));
+        if (requested) {
+          b.classList.add("requested");
+          b.textContent += " · Requested";
+          b.setAttribute("aria-label", slot.start + " to " + slot.end + ", requested from this device, not reserved");
+        }
         b.addEventListener("click", function () {
           state.slot = { start: slot.start, end: slot.end };
           state.other = "";
@@ -426,16 +426,17 @@
     });
   }
 
-  /* ---------- request ---------- */
+  /* ---------- request (WhatsApp) ---------- */
 
   var LABELS = {
-    name: "your name", email: "a valid e-mail", phone: "a valid phone number", message: "a few words about your session (10+ characters)",
-    preferredDate: "a date", preferredTime: "a start time", service: "the service",
+    name: "your name", email: "a valid e-mail", phone: "a valid phone number", message: "a few words about your session (10–" + wa.MAX_NOTES + " characters)",
+    preferredDate: "a date", preferredTime: "a start time",
   };
 
   function formSay(text, tone) {
     el.formStatus.textContent = text;
     el.formStatus.setAttribute("data-tone", tone || "");
+    el.formStatus.removeAttribute("data-state");
   }
 
   function mark(fields) {
@@ -456,9 +457,43 @@
     return { date: el.fallbackDate.value || null, time: t, end: t ? addHours(t, hoursOf(state.duration)) : "" };
   }
 
+  // The complete request, as it is written in WhatsApp.
+  function compose() {
+    var when = chosenDateTime();
+    var r = rates();
+    var amount = r && Number(r[state.duration]);
+    var f = form.elements;
+    var name = f.name.value, email = f.email.value, phone = f.phone.value, notes = f.message.value;
+    var timeText = when.time ? when.time + " – " + when.end + " (Barcelona time)" +
+      (state.duration === "day" || when.other ? " — start time to confirm" : "") : "";
+    var availability = !state.live ? "Not checked (the calendar could not be loaded)" :
+      when.other ? "Start time typed by me, not one of the free times shown — please check" :
+      state.duration === "day" ? "Full day — please confirm" : "Shown as free on the website when I prepared this request";
+    var ref = wa.reference("rental", [state.duration, when.date, when.time, f.people.value, f.use.value, name, email, phone, notes]);
+    var text = wa.message({
+      title: "Studio rental",
+      reference: ref,
+      details: [
+        ["Service", "Studio rental (self-operated, no engineer)"],
+        ["Date", when.date ? longDate(when.date) : ""],
+        ["Time", timeText],
+        ["Duration", LABEL_FOR[state.duration]],
+        ["People", f.people.value],
+        ["Use", f.use.value],
+        ["Availability", when.date ? availability : ""],
+      ],
+      price: [["Price", amount > 0 ? money(amount) + " (VAT included)" : "To be confirmed"]],
+      contact: [["Name", name], ["Email", email], ["Phone", phone]],
+      notes: notes,
+    });
+    return { text: text, reference: ref, when: when };
+  }
+
+  refreshPreview = wa.bindPreview(el.preview, compose, form);
+
   form.addEventListener("submit", function (event) {
     event.preventDefault();
-    if (sending) return;
+    if (form.elements.website && form.elements.website.value) return; // anti-spam field filled in: not a person
 
     var when = chosenDateTime();
     var bad = [];
@@ -481,85 +516,12 @@
     }
     mark([]);
 
-    var r = rates();
-    var amount = r && Number(r[state.duration]);
-    var lines = [
-      "STUDIO RENTAL REQUEST (self-operated, no engineer)",
-      "Duration: " + LABEL_FOR[state.duration],
-      "Date: " + longDate(when.date),
-      "Time: " + when.time + " – " + when.end + " (Barcelona time)" + (state.duration === "day" ? " — full day, start time to confirm" : ""),
-      "People: " + form.elements.people.value,
-      "Use: " + form.elements.use.value,
-      "Price shown on the website: " + (amount > 0 ? money(amount) + " (VAT included)" : "not shown"),
-      "Availability: " + (!state.live ? "not checked (calendar unavailable)" :
-        when.other ? "start time typed by the customer, not one of the free times shown: please check" :
-        "shown as free on the website when the request was sent"),
-      "",
-      "Message:",
-      form.elements.message.value.trim(),
-    ];
-
-    var data = {
-      name: form.elements.name.value,
-      email: form.elements.email.value,
-      phone: form.elements.phone.value,
-      service: "rental",
-      preferredDate: when.date,
-      preferredTime: when.time || "",
-      message: lines.join("\n"),
-      page: window.location.pathname,
-      website: form.elements.website.value,
-      elapsedMs: Date.now() - startedAt,
-      submissionId: submissionId,
-    };
-
-    sending = true;
-    el.button.disabled = true;
-    formSay("Sending…", "wait");
-
-    fetch(form.getAttribute("action"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify(data),
-    })
-      .then(function (res) { return res.json().catch(function () { return null; }).then(function (json) { return { status: res.status, json: json }; }); })
-      .catch(function () { return { status: 0, json: null }; })
-      .then(function (res) {
-        sending = false;
-        el.button.disabled = false;
-        if (res.status === 200) {
-          form.elements.message.value = "";
-          form.elements.ack.checked = false;
-          startedAt = Date.now();
-          submissionId = newSubmissionId();
-          rememberRequest({ date: when.date, start: when.time || "", duration: state.duration });
-          renderDays();
-          renderSlots();
-          formSay("Thank you — your request has been sent. It is not a booking yet: we'll reply by e-mail to confirm availability and terms." +
-            (res.json && res.json.confirmation ? " A confirmation is on its way to your inbox." : " We could not send you a confirmation e-mail, but the studio has your request."), "ok");
-          return;
-        }
-        var err = res.json && res.json.error;
-        if (res.status === 400 && err && err.fields) {
-          mark(err.fields);
-          formSay("Please check " + err.fields.map(function (f) { return LABELS[f] || f; }).join(", ") + ".", "error");
-        } else if (res.status === 409 && err && err.code === "REQUEST_IN_PROGRESS") {
-          formSay("Your request is still being sent. Please wait a few seconds before trying again.", "wait");
-        } else if (res.status === 429) {
-          formSay("Too many requests. Please try again later or e-mail us at contact@mrkll.com.", "error");
-        } else {
-          formSay("Your request could not be sent. Please try again or e-mail us at contact@mrkll.com." + previewReason(res.json), "error");
-        }
-      });
+    var composed = compose();
+    if (!send(composed)) return; // a second click within a few seconds
+    rememberRequest({ date: when.date, start: when.time || "", duration: state.duration });
+    renderDays();
+    renderSlots();
   });
-
-  // Preview deployments add a value-free reason to server errors (never in Production).
-  function previewReason(json) {
-    var d = json && json.error && json.error.diagnostic;
-    if (!d || !d.reason) return "";
-    return " [Preview diagnostic: " + d.reason + (d.providerStatus ? " · HTTP " + d.providerStatus : "") + (d.detail ? " · " + d.detail : "") + "]";
-  }
 
   updateSummary();
   load(null);

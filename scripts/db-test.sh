@@ -75,7 +75,7 @@ fi
 
 # Browser tests of the checkout page (Chromium via Playwright), if available.
 if [ "${RUN_E2E_TESTS:-1}" = "1" ] && [ -d "$ROOT/tests/e2e" ] && node -e "require('playwright')" 2>/dev/null; then
-  echo "== Browser tests (checkout page, real API + SQL, fake Stripe)"
+  echo "== Browser tests (WhatsApp request journeys, internal Stripe kept, real API + SQL)"
   TEST_DATABASE_URL="postgresql://postgres@/postgres?host=$WORK&port=$PORT" \
     node --test --test-concurrency=1 "$ROOT"/tests/e2e/*.test.js
 elif [ "${RUN_E2E_TESTS:-1}" = "1" ]; then

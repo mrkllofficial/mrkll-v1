@@ -6,14 +6,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Request a Project | MRKLL Studios</title>
-<meta name="description" content="Request a project at MRKLL: mixing, mastering, content creation, custom recording sessions, records and live. We reply personally to every request.">
+<meta name="description" content="Request a project at MRKLL: mixing, mastering, content creation, custom recording sessions, records and live. Send it on WhatsApp — we reply personally.">
 <link rel="canonical" href="https://mrkll.com/booking.html">
 <meta name="theme-color" content="#050505">
 <meta name="color-scheme" content="dark">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MRKLL">
 <meta property="og:title" content="Request a Project | MRKLL Studios">
-<meta property="og:description" content="Request a project at MRKLL: mixing, mastering, content creation, custom recording sessions, records and live. We reply personally to every request.">
+<meta property="og:description" content="Request a project at MRKLL: mixing, mastering, content creation, custom recording sessions, records and live. Send it on WhatsApp — we reply personally.">
 <meta property="og:url" content="https://mrkll.com/booking.html">
 <meta property="og:image" content="https://mrkll.com/images/opt/og-mrkll.jpg">
 <meta property="og:image:width" content="1200">
@@ -59,14 +59,14 @@
   <div class="container hero-content">
     <p class="eyebrow">Studios · Request</p>
     <h1>Request a <span class="accent">project.</span></h1>
-    <p class="lead">A recording session on the date you need, mixing, mastering or content creation — tell us what you're making and we'll reply personally.</p>
-    <p class="small">Want to see the open dates? <a class="inline-link" href="recording.html#packages">Book a session online</a>. A request is not a booking until we confirm it. Want the room without an engineer? <a class="inline-link" href="studio-rental.html">Rent the studio</a>. Mixing or mastering of a track? <a class="inline-link" href="mixing.html#order">Order it online</a>.</p>
+    <p class="lead">A recording session on the date you need, mixing, mastering or content creation — tell us what you're making, send it on WhatsApp and we'll reply personally.</p>
+    <p class="small">Want to see the open dates? <a class="inline-link" href="recording.html#packages">Choose a session from the calendar</a>. A request is not a booking until we confirm it. Want the room without an engineer? <a class="inline-link" href="studio-rental.html">Rent the studio</a>. Mixing or mastering of a track? <a class="inline-link" href="mixing.html#order">Request it here</a>.</p>
   </div>
 </section>
 
 <section class="section section--tight section--line" aria-labelledby="form-title">
   <div class="container request-layout">
-    <form class="form booking-form" id="bookingRequestForm" action="/api/contact" method="post" novalidate>
+    <form class="form booking-form" id="bookingRequestForm" method="post" novalidate>
       <h2 id="form-title" class="h3">Your project</h2>
 
       <div class="form-grid">
@@ -122,7 +122,7 @@
         </div>
         <div class="field span-2">
           <label for="bf-message">Project details</label>
-          <textarea id="bf-message" name="message" rows="6" placeholder="Tell us about the music, your goals, references and timing." minlength="10" maxlength="2900" required></textarea>
+          <textarea id="bf-message" name="message" rows="6" placeholder="Tell us about the music, your goals, references and timing." minlength="10" maxlength="1000" required></textarea>
         </div>
       </div>
 
@@ -133,19 +133,23 @@
       </div>
 
       <div class="form-actions">
-        <button type="submit" class="btn btn--primary">Send request</button>
+        <button type="submit" class="btn btn--primary btn--whatsapp" data-wa-request>Request Confirmation on WhatsApp</button>
         <p class="form-note">We only use your details to answer this request.</p>
       </div>
       <p class="form-status" id="bookingFormStatus" role="status" aria-live="polite"></p>
+      <details class="wa-preview" data-whatsapp-preview>
+        <summary>Preview your WhatsApp message</summary>
+        <pre class="wa-preview-text"></pre>
+      </details>
     </form>
 
     <aside class="aside-card" aria-labelledby="next-title">
       <p class="eyebrow">What happens next</p>
       <h2 id="next-title" class="h3">A personal reply, not an automated quote.</h2>
       <ol class="steps">
-        <li class="step"><p><strong>We read your request.</strong> Every request is reviewed personally by our team.</p></li>
-        <li class="step"><p><strong>We agree the details.</strong> Scope, files, dates and price are confirmed with you.</p></li>
-        <li class="step"><p><strong>Nothing to pay now.</strong> No payment is required at this stage.</p></li>
+        <li class="step"><p><strong>You send it on WhatsApp.</strong> Your request opens in WhatsApp Business (+34 644 136 936): press Send there.</p></li>
+        <li class="step"><p><strong>We agree the details.</strong> Scope, files, dates and price are confirmed with you on WhatsApp. Nothing is reserved until we confirm it.</p></li>
+        <li class="step"><p><strong>Nothing to pay online.</strong> No payment is taken on this website.</p></li>
       </ol>
       <p class="small">Prefer email? Write to <a class="inline-link" href="mailto:contact@mrkll.com">contact@mrkll.com</a>.</p>
     </aside>
@@ -223,6 +227,7 @@
 
 <script src="js/site-config.js"></script>
 <script src="js/main.js"></script>
+<script src="js/whatsapp.js"></script>
 <script src="js/booking-form.js"></script>
 </body>
 </html>

@@ -1,14 +1,14 @@
 <!--{
   "title": "Book Your Session | MRKLL",
-  "description": "Choose a date and time for your MRKLL Studios recording session and pay securely online.",
+  "description": "Choose a date and time for your MRKLL Studios recording session and request confirmation on WhatsApp.",
   "robots": "noindex, nofollow",
-  "scripts": ["js/booking-core.js", "js/booking.js"]
+  "scripts": ["js/booking-core.js", "js/whatsapp.js", "js/booking.js"]
 }-->
 <section class="hero hero--compact checkout-hero">
   <div class="container hero-content">
     <p class="eyebrow">Studios · Recording</p>
     <h1>Book your <span class="accent">session.</span></h1>
-    <p class="lead">Choose a package, then an available date and time. Payment is handled securely by Stripe.</p>
+    <p class="lead">Choose a package, then an available date and time, add your details and request confirmation on WhatsApp. Nothing is paid online.</p>
   </div>
 </section>
 
@@ -57,9 +57,9 @@
       </div>
     </section>
 
-    <aside class="summary-panel panel" aria-label="Your booking">
-      <div class="summary-card">
-        <span class="section-tag">Your booking</span>
+    <aside class="summary-panel panel" aria-label="Your booking request">
+      <form class="summary-card rental-form" id="recordingRequestForm" method="post" novalidate>
+        <span class="section-tag">Your booking request</span>
 
         <div class="package-switch" role="group" aria-label="Session package">
           <button type="button" class="slot" data-package="starter">STARTER</button>
@@ -79,9 +79,43 @@
 
         <p id="bookingMessage" class="booking-message" role="status" aria-live="polite" hidden></p>
 
-        <button type="button" id="continueBtn" class="btn btn--primary" disabled>CONTINUE →</button>
-        <p class="summary-trust">Secure payment with Stripe. Your time slot is held for you while you pay.</p>
-      </div>
+        <div class="form-grid form-grid--compact">
+          <div class="field">
+            <label for="rq-name">Full name</label>
+            <input type="text" id="rq-name" name="name" autocomplete="name" required minlength="2" maxlength="100">
+          </div>
+          <div class="field">
+            <label for="rq-email">Email</label>
+            <input type="email" id="rq-email" name="email" autocomplete="email" required maxlength="254">
+          </div>
+          <div class="field">
+            <label for="rq-phone">Phone <span class="optional">(optional)</span></label>
+            <input type="tel" id="rq-phone" name="phone" autocomplete="tel" pattern="[0-9\+\(\)\. \-]{6,30}" maxlength="30">
+          </div>
+          <div class="field">
+            <label for="rq-notes">Notes <span class="optional">(optional)</span></label>
+            <textarea id="rq-notes" name="notes" maxlength="1000" placeholder="Artist name, what you'll record, anything we should know."></textarea>
+          </div>
+          <div class="form-trap" aria-hidden="true">
+            <label for="rq-website">Website</label>
+            <input type="text" id="rq-website" name="website" tabindex="-1" autocomplete="off">
+          </div>
+        </div>
+
+        <button type="submit" id="continueBtn" class="btn btn--primary btn--whatsapp" data-wa-request disabled>Request Confirmation on WhatsApp</button>
+        <p id="requestStatus" class="form-status" role="status" aria-live="polite"></p>
+        <details class="wa-preview" data-whatsapp-preview>
+          <summary>Preview your WhatsApp message</summary>
+          <pre class="wa-preview-text"></pre>
+        </details>
+        <ol class="request-states">
+          <li><strong>Prepared</strong> Your request is written out in WhatsApp. Nothing is reserved.</li>
+          <li><strong>Sent</strong> You pressed Send in WhatsApp. Awaiting our confirmation; the time is not reserved yet.</li>
+          <li><strong>Confirmed</strong> We confirm the session on WhatsApp. Only then is the time yours.</li>
+          <li><strong>Declined</strong> If the time is no longer free, or the request is cancelled, we tell you. Nothing is owed.</li>
+        </ol>
+        <p class="summary-trust">Your request opens in WhatsApp Business ({{whatsapp}}) and is sent when you press Send there. No payment is taken on this website and the time is not held until we confirm it. We only use your details to reply to this request.</p>
+      </form>
     </aside>
 
   </div>

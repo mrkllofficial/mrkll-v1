@@ -3,7 +3,8 @@
 // Public API of the Mixing & Mastering orders, as ONE Vercel Function (a
 // deployment on the Hobby plan may hold at most 12 functions):
 //
-//   POST /api/mix-orders?op=create                 order + Stripe Checkout
+//   POST /api/mix-orders?op=create                 order + Stripe Checkout (off unless
+//                                                  ONLINE_PAYMENTS=enabled: 403)
 //   GET  /api/mix-orders?op=status&session_id=…    state after the payment
 //   POST /api/mix-orders?op=upload                 private upload portal
 //
