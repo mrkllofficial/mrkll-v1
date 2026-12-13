@@ -65,7 +65,7 @@ create temp table t (k text primary key, id uuid);
 insert into t values ('bv', pg_temp.new_order('mix-bv', 'ip1')), ('stems', pg_temp.new_order('mixmaster-stems')), ('m', pg_temp.new_order('master'));
 
 select pg_temp.ok((select net_cents = 8900 and vat_cents = 1869 and total_cents = 10769 and status = 'pending_payment'
-                          and production_status = 'awaiting_files' and customer_email = 'ana@example.com' and reference ~ '^MIX-[0-9A-F]{8}$'
+                          and production_status = 'awaiting_files' and customer_email = 'ana@example.com' and reference ~ '^(MIX|MRK-O)-[0-9A-F]{8}$'
                      from public.mix_orders where id = (select id from t where k = 'bv')),
                   'order: €89 + €18.69 VAT = €107.69, unpaid, e-mail lowercased');
 select pg_temp.ok((select string_agg(service_id || ':' || total_cents, ',' order by total_cents) from public.mix_orders)

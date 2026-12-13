@@ -96,7 +96,7 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
   let bv;
   await t.test("order: VAT-exclusive price + 21 % VAT shown as two Stripe lines, unpaid until the webhook", async () => {
     bv = await order("mix-bv");
-    assert.match(bv.reference, /^MIX-[0-9A-F]{8}$/);
+    assert.match(bv.reference, /^MRK-O-[0-9A-F]{8}$/);
     const items = bv.params.line_items.map((l) => [l.price_data.unit_amount, l.price_data.product_data.name]);
     assert.deepEqual(items, [[8900, "MRKLL Mix — Beat + Vocals"], [1869, "VAT (IVA) 21 %"]]);
     assert.equal(bv.params.payment_method_types.join(), "card");
