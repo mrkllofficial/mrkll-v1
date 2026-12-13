@@ -16,7 +16,9 @@ function createPool(connectionString) {
 function createPgRepository(pool) {
   const orders = orderMethods(async (fn, params, values) => {
     const placeholders = params.map(([, cast], i) => `$${i + 1}::${cast}`).join(", ");
-    const { rows } = await pool.query(`select public.${fn}(${placeholders}) as r`, values);
+    // node-postgres turns JS arrays into PostgreSQL arrays: jsonb goes as JSON text.
+    const args = values.map((v, i) => (params[i][1] === "jsonb" && v !== null ? JSON.stringify(v) : v));
+    const { rows } = await pool.query(`select public.${fn}(${placeholders}) as r`, args);
     return rows[0].r;
   });
   return {

@@ -118,7 +118,7 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
           getSecret: linkSecret, getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: {} }),
       }),
       "/api/admin/orders": createAdminOrdersHandler({ env: adminEnv, getSite: site, getRepository: () => repository, getSecret: linkSecret,
-        getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send }),
+        getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, getDrive: () => orders.drive }),
     });
   }
   // Stripe → webhook for a mix order paid on the fake Checkout page.

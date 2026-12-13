@@ -487,9 +487,8 @@
   // -> { category, family, confidence, margin, alternatives, decision, reasons, model, calibrated }
   function classifyStem(features, header, opts) {
     var calibrated = Boolean(opts && opts.calibrated);
-    if (!features || !header || !header.sampleRate) {
-      return decide([], { calibrated: calibrated, quality: "unreadable" });
-    }
+    if (!header || !header.sampleRate) return decide([], { calibrated: calibrated, quality: "unreadable" });
+    if (!features) return decide([], { calibrated: calibrated, quality: "not_measured" });
     if (features.silent) return decide([], { calibrated: calibrated, quality: "silent" });
     var s = stemScores(features, header);
     var keys = Object.keys(s);
@@ -509,7 +508,7 @@
     var top = candidates[0], second = candidates[1];
     var model = opts.model || MODEL;
     if (!top) {
-      reasons.push(opts.quality === "silent" ? "silent" : opts.quality === "unreadable" ? "unreadable" : "no_match");
+      reasons.push(/^(silent|unreadable|not_measured)$/.test(opts.quality || "") ? opts.quality : "no_match");
       return { category: "unclassified", family: "other", confidence: 0, margin: 0, alternatives: [], decision: "unclassified",
         reasons: reasons, model: model, calibrated: Boolean(opts.calibrated) };
     }

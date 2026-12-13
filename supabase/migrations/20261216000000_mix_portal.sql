@@ -530,6 +530,31 @@ begin
   return jsonb_build_object('id', v_row.id, 'orderId', v_row.order_id, 'driveFileId', v_row.drive_file_id, 'before', v_row.dest_name, 'destName', p_name);
 end $$;
 
+-- After a correction the organised copy follows the new category: it is
+-- moved (not deleted) to the new folder and renamed. Audited.
+create function public.mix_relocate_copy(p_copy bigint, p_folder_key text, p_name text, p_actor text)
+returns jsonb language plpgsql volatile set search_path = public as $$
+declare
+  v_row public.mix_organized_copies;
+begin
+  if p_name is null or p_name !~ '^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,150}$' then
+    raise exception 'INVALID_NAME' using errcode = 'P0001';
+  end if;
+  select * into v_row from public.mix_organized_copies where id = p_copy for update;
+  if not found then
+    raise exception 'COPY_NOT_FOUND' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from public.mix_organized_copies where file_id = v_row.file_id and folder_key = p_folder_key and id <> p_copy) then
+    raise exception 'COPY_EXISTS' using errcode = 'P0001';
+  end if;
+  update public.mix_organized_copies set folder_key = p_folder_key, dest_name = p_name, renamed_at = now() where id = p_copy;
+  insert into public.mix_review_decisions (order_id, file_id, actor, action, before, after)
+  values (v_row.order_id, v_row.file_id, left(p_actor, 80), 'rename',
+          jsonb_build_object('folder', v_row.folder_key, 'name', v_row.dest_name), jsonb_build_object('folder', p_folder_key, 'name', p_name));
+  return jsonb_build_object('id', v_row.id, 'orderId', v_row.order_id, 'driveFileId', v_row.drive_file_id,
+                            'beforeFolder', v_row.folder_key, 'folderKey', p_folder_key, 'destName', p_name);
+end $$;
+
 -- ---------------------------------------------------------------------
 -- Analysis queue
 -- ---------------------------------------------------------------------
@@ -807,6 +832,7 @@ begin
     'public.mix_next_copy_index(uuid, text)',
     'public.mix_register_copy(uuid, uuid, text, text, text, text)',
     'public.mix_rename_copy(bigint, text, text)',
+    'public.mix_relocate_copy(bigint, text, text, text)',
     'public.mix_enqueue_analysis(uuid, text)',
     'public.mix_claim_job(text, int, bigint)',
     'public.mix_finish_job(bigint, text, boolean, jsonb, text)',

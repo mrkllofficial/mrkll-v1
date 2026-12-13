@@ -2,16 +2,31 @@
 
 // /api/admin/orders — Mixing & Mastering orders for staff (session required).
 //
-//   GET                      -> { orders: [...] }   newest first
-//   GET  ?id=<uuid>          -> { order, events, driveFolderUrl }
+//   GET                      -> { orders: [...] }   newest first (?archived=1 includes archived)
+//   GET  ?id=<uuid>          -> { order, extras, events, driveFolderUrl }
 //   POST { action: "check_file", fileId, accept, note? }
+//            accepting a Beat + Vocals / Mastering / reference file makes
+//            its organised copy (INSTRUMENTAL_01, FINAL_MIX_01, …)
 //        { action: "set_status", id, status, deliveryUrl? }
 //            files_received | in_production | completed (needs an https
 //            delivery link; the customer is e-mailed) | awaiting_files
 //        { action: "link", id, mode: "renew" | "revoke", days? }
 //            renew returns a NEW upload link (older links stop working) and
 //            e-mails it to the customer
-//        -> { order, uploadUrl? }
+//        { action: "classify", classificationId, decision: "approve" | "correct", category? }
+//            Full Stems: approve or correct a suggestion (manual override,
+//            audited); the copy goes to (or moves to) its folder
+//        { action: "rename_copy", copyId, name }
+//        { action: "reprocess", id, inline? }      analysis again
+//        { action: "role", id, fileId, slot }      change a file's type (audited)
+//        { action: "organize", id, fileId }        retry a copy that failed
+//        { action: "archive", id }                 finished orders only; deletes nothing
+//        -> { order, extras, ... }
+//
+//   Studio analysis worker (worker/audio-worker.js), Authorization: Bearer
+//   AUDIO_WORKER_TOKEN (disabled when unset):
+//   POST { action: "worker_claim", worker }  -> { job } | { job: null }
+//   POST { action: "worker_finish", worker, jobId, orderId, ok, error?, files: [...] }
 //
 // Production never starts by itself: the technician checks the files,
 // then moves the order on. Every action is recorded with the staff name.
@@ -27,6 +42,10 @@ const { templates, longDate } = require("../_lib/emails");
 const { deliverOnce } = require("../_lib/notify");
 const { sendBrevoEmail } = require("../_lib/brevo");
 const { slotLines } = require("../_lib/order-webhook");
+const drive = require("../_lib/google-drive");
+const portal = require("../_lib/order-portal");
+const audio = require("../../js/audio-analysis.js");
+const crypto = require("crypto");
 
 const ERRORS = {
   ORDER_NOT_FOUND: [404, "Order not found."],
@@ -37,6 +56,16 @@ const ERRORS = {
   ORDER_FILES_NOT_CHECKED: [409, "Accept every required file before marking the files as received."],
   ORDER_DELIVERY_URL_REQUIRED: [400, "Enter the https delivery link before completing the order."],
   INVALID_ACTION: [400, "Unknown action."],
+  CLASSIFICATION_NOT_FOUND: [404, "This suggestion was replaced or does not exist. Reload the order."],
+  INVALID_CATEGORY: [400, "Unknown category."],
+  ORDER_INVALID_SLOT: [400, "This file type does not belong to the order."],
+  ORDER_NOT_FINISHED: [409, "Only completed, refunded or cancelled orders can be archived."],
+  ORDER_FILES_NOT_SUBMITTED: [409, "The customer has not submitted the files yet."],
+  COPY_NOT_FOUND: [404, "Copy not found."],
+  COPY_EXISTS: [409, "This file already has a copy in that folder."],
+  INVALID_NAME: [400, "Use letters, numbers, spaces, dots, dashes, underscores or brackets (max 150)."],
+  JOB_NOT_LEASED: [409, "This analysis job is not held by this worker any more."],
+  JOB_NOT_FOUND: [404, "Analysis job not found."],
 };
 const STATUSES = new Set(["files_received", "in_production", "completed", "awaiting_files"]);
 
@@ -45,13 +74,99 @@ function orderError(res, error) {
   if (known) {
     return sendError(res, known[0], error.message, known[1], error.detail ? { detail: String(error.detail) } : {});
   }
-  // Migration 6 not applied yet: say so instead of a generic failure.
+  // Migrations 6/7 not applied yet: say so instead of a generic failure.
   if (error && (error.code === "42883" || error.code === "42P01" || error.code === "PGRST202")) {
     log("warn", "admin_orders_not_installed", { code: error.code });
-    return sendError(res, 503, "ORDERS_NOT_INSTALLED", "Mixing & Mastering orders need database migration 6, which has not been applied yet.");
+    return sendError(res, 503, "ORDERS_NOT_INSTALLED", "Mixing & Mastering orders need database migrations 6 and 7, which have not been applied yet.");
   }
   log("error", "admin_orders_failed", { message: error && error.message, code: error && error.code });
   return sendError(res, 503, "SERVICE_UNAVAILABLE", "Orders are temporarily unavailable. Nothing was changed.");
+}
+
+const TAXONOMY_LIST = Object.entries(audio.TAXONOMY).map(([code, [family, label]]) => ({ code, family, label }));
+const folderUrl = (id) => `https://drive.google.com/drive/folders/${encodeURIComponent(id)}`;
+const fileUrl = (id) => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
+
+// Staff view of the portal data: Drive links (staff only, the files stay
+// private in the studio's Drive) instead of raw ids where useful.
+function staffExtras(extras) {
+  if (!extras) return null;
+  const sub = extras.driveSubfolders || {};
+  return {
+    ...extras,
+    originalsFolderUrl: extras.originalsFolderId ? folderUrl(extras.originalsFolderId) : null,
+    folders: Object.entries(sub).filter(([k]) => /^\d{2}_/.test(k)).map(([key, id]) => ({ key, url: folderUrl(id) })).sort((a, b) => a.key.localeCompare(b.key)),
+    notesFileUrl: sub.notes_file ? fileUrl(sub.notes_file) : null,
+    copies: (extras.copies || []).map((c) => ({ ...c, url: fileUrl(c.driveFileId) })),
+  };
+}
+
+function safeEqual(a, b) {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+async function workerRequest(req, res, { env, getRepository }) {
+  const expected = String(env.AUDIO_WORKER_TOKEN || "");
+  const given = String(req.headers.authorization || "").slice(7).trim();
+  if (expected.length < 32 || !safeEqual(given, expected)) {
+    log("warn", "worker_auth_refused", {});
+    return sendError(res, 401, "NOT_AUTHENTICATED", "Not allowed.");
+  }
+  let body, repository;
+  try {
+    body = await readJsonBody(req, { maxBytes: 256 * 1024 });
+    repository = getRepository();
+  } catch (error) {
+    if (error instanceof BodyError) return sendError(res, error.status, error.code, error.message);
+    return sendError(res, 400, "INVALID_JSON", "Invalid JSON body.");
+  }
+  const worker = typeof body.worker === "string" && /^[A-Za-z0-9_.-]{1,40}$/.test(body.worker) ? `worker:${body.worker}` : null;
+  if (!worker) return sendError(res, 400, "INVALID_INPUT", "Worker name required.");
+  try {
+    if (body.action === "worker_claim") {
+      return sendJson(res, 200, { job: await repository.mixClaimJob(worker, 900, null) });
+    }
+    if (body.action === "worker_finish") {
+      const jobId = Number(body.jobId);
+      if (!Number.isSafeInteger(jobId) || !security.isUuid(body.orderId)) return sendError(res, 400, "INVALID_INPUT", "Unknown job.");
+      if (body.ok !== true) {
+        return sendJson(res, 200, { job: await repository.mixFinishJob(jobId, worker, false, null, String(body.error || "worker error").slice(0, 300)) });
+      }
+      const order = await repository.mixGetOrder(body.orderId);
+      const extras = order && (await repository.mixOrderExtras(order.id));
+      const known = extras && (extras.jobs || []).find((j) => Number(j.id) === jobId && j.status === "running");
+      if (!known) return sendError(res, 409, "JOB_NOT_LEASED", ERRORS.JOB_NOT_LEASED[1]);
+      const files = (order.files || []).filter((f) => f.status === "received" || f.status === "accepted");
+      const overrides = {};
+      for (const item of Array.isArray(body.files) ? body.files.slice(0, 200) : []) {
+        const f = files.find((x) => x.id === item.fileId);
+        if (!f) continue;
+        const clean = audio.sanitizeMeasurement(item);
+        if (!clean) continue;
+        const header = clean.header.sampleRate ? clean.header : null;
+        const warnings = portal.warningsFor(order, f.slot, f.fileName, header || clean.header, header ? clean.features : null);
+        await repository.mixSaveFileAnalysis(order.id, f.id, "worker", String(item.analyzer || "worker").replace(/[^\w.-]/g, "").slice(0, 60) || "worker",
+          { header: clean.header, features: clean.features }, warnings);
+        overrides[f.id] = {
+          header, features: header ? clean.features : null,
+          candidates: Array.isArray(item.candidates) ? item.candidates.slice(0, 10).map((c) => ({ category: String(c.category), score: Number(c.score) })) : null,
+          model: typeof item.model === "string" ? item.model.replace(/[^\w.:-]/g, "").slice(0, 60) : undefined,
+          calibrated: item.calibrated === true,
+        };
+      }
+      const job = { id: jobId, fileProfile: order.fileProfile, files: files.map((f) => ({ id: f.id, slot: f.slot, fileName: f.fileName, analysis: {} })) };
+      // Files the worker did not measure keep the stored measurements.
+      for (const f of job.files) {
+        for (const a of (extras.analysis || []).filter((x) => x.fileId === f.id)) f.analysis[a.source] = { metadata: a.metadata, warnings: a.warnings };
+      }
+      return sendJson(res, 200, { job: await portal.completeJob(repository, job, worker, overrides) });
+    }
+    return sendError(res, 400, "INVALID_INPUT", "Unknown action.");
+  } catch (error) {
+    return orderError(res, error);
+  }
 }
 
 function createAdminOrdersHandler({
@@ -62,12 +177,18 @@ function createAdminOrdersHandler({
   getSecret = () => orders.getLinkSecret(env),
   getEmail = () => getEmailConfig(env),
   sendEmail = sendBrevoEmail,
+  getDrive = drive.getDrive,
   now = () => Date.now(),
 } = {}) {
   return async function adminOrders(req, res) {
     if (!allowMethods(req, res, ["GET", "POST"])) return;
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     res.setHeader("Cache-Control", "no-store");
+
+    // The studio's analysis worker: its own bearer token, two actions only.
+    if (req.method === "POST" && /^Bearer /.test(String(req.headers.authorization || ""))) {
+      return workerRequest(req, res, { env, getRepository });
+    }
 
     let config, site;
     try {
@@ -88,19 +209,27 @@ function createAdminOrdersHandler({
       return sendError(res, 503, "SERVICE_UNAVAILABLE", "Orders are temporarily unavailable.");
     }
 
+    const full = async (order) => {
+      const extras = await repository.mixOrderExtras(order.id);
+      return { order: { ...order, missingRequired: orders.missingRequired(order) }, extras: staffExtras(extras) };
+    };
+
     if (req.method === "GET") {
-      const id = getQuery(req).id;
+      const q = getQuery(req);
+      const id = q.id;
       try {
-        if (id === undefined) return sendJson(res, 200, { staff: session.name, orders: await repository.mixAdminList(200) });
+        if (id === undefined) return sendJson(res, 200, { staff: session.name, orders: await repository.mixAdminList2(200, q.archived === "1") });
         if (!security.isUuid(id)) return sendError(res, 400, "INVALID_INPUT", "Unknown order.");
         const order = await repository.mixGetOrder(id);
         if (!order) return sendError(res, 404, "ORDER_NOT_FOUND", ERRORS.ORDER_NOT_FOUND[1]);
         const events = await repository.mixAdminEvents(id);
         return sendJson(res, 200, {
           staff: session.name,
-          order: { ...order, missingRequired: orders.missingRequired(order) },
+          ...(await full(order)),
           events,
-          driveFolderUrl: order.driveFolderId ? `https://drive.google.com/drive/folders/${encodeURIComponent(order.driveFolderId)}` : null,
+          workerEnabled: portal.workerEnabled(env),
+          taxonomy: TAXONOMY_LIST,
+          driveFolderUrl: order.driveFolderId ? folderUrl(order.driveFolderId) : null,
         });
       } catch (error) {
         return orderError(res, error);
@@ -127,6 +256,28 @@ function createAdminOrdersHandler({
       }
     };
 
+    // Organised copies never block a decision: a Drive failure is reported
+    // ("failed") and can be retried with action "organize".
+    const safeOrganize = async (order, fn) => {
+      try {
+        const extras = await repository.mixOrderExtras(order.id);
+        const r = await fn(extras);
+        return r ? "done" : null;
+      } catch (error) {
+        log("error", "admin_organize_failed", { orderId: order.id, status: error && error.status, reason: error && error.reason, message: error && error.message });
+        return "failed";
+      }
+    };
+    // Beat + Vocals, Mastering and references: the type decides the copy.
+    // Full Stems instrument/vocal files are organised by classification.
+    const organizeAccepted = async (order, fileId) => {
+      const file = (order.files || []).find((f) => f.id === fileId);
+      if (!file || file.status !== "accepted") return null;
+      const target = portal.targetOf(file, null);
+      if (!target) return null;
+      return safeOrganize(order, (extras) => portal.organizeCopy(repository, getDrive(), order, extras, file, target, session.name));
+    };
+
     try {
       switch (body.action) {
         case "check_file": {
@@ -135,12 +286,14 @@ function createAdminOrdersHandler({
           if (!body.accept && note.length < 3) return sendError(res, 400, "INVALID_INPUT", "Say what is wrong with the file (the customer sees this note).");
           const order = await repository.mixAdminCheckFile(body.fileId, body.accept, note, session.name);
           let emailed = null;
+          let organized = null;
+          if (body.accept) organized = await organizeAccepted(order, body.fileId);
           if (!body.accept) {
             const f = (order.files || []).find((x) => x.id === body.fileId) || {};
             let link = null;
             try {
               if (!orders.linkProblem(order, order.linkVersion, Date.now())) {
-                link = orders.uploadUrl(site.siteUrl, orders.signUploadToken(order.id, order.linkVersion, getSecret()));
+                link = await orders.issueUploadUrl(repository, site.siteUrl, order.id, getSecret());
               }
             } catch (error) {
               log("error", "order_link_unavailable", { orderId: order.id, message: error && error.message });
@@ -148,7 +301,7 @@ function createAdminOrdersHandler({
             emailed = await emailCustomer(`order:${order.id}:rejected:${body.fileId}`, "order_file_rejected_customer",
               templates.order_file_rejected_customer(order, { fileName: f.fileName || "file", slotLabel: orders.SLOT_LABELS[f.slot] || f.slot || "File", note, link }), order);
           }
-          return sendJson(res, 200, { order: { ...order, missingRequired: orders.missingRequired(order) }, emailed });
+          return sendJson(res, 200, { ...(await full(order)), emailed, organized });
         }
         case "set_status": {
           if (!security.isUuid(body.id) || !STATUSES.has(body.status)) return sendError(res, 400, "INVALID_INPUT", "Unknown order or status.");
@@ -160,17 +313,80 @@ function createAdminOrdersHandler({
           } else if (body.status === "in_production") {
             emailed = await emailCustomer(`order:${order.id}:production`, "order_production_customer", templates.order_production_customer(order), order);
           }
-          return sendJson(res, 200, { order: { ...order, missingRequired: orders.missingRequired(order) }, emailed });
+          return sendJson(res, 200, { ...(await full(order)), emailed });
         }
         case "link": {
           if (!security.isUuid(body.id) || !["renew", "revoke"].includes(body.mode)) return sendError(res, 400, "INVALID_INPUT", "Unknown order or action.");
           const days = Number.isInteger(body.days) ? body.days : 30;
           const order = await repository.mixAdminLink(body.id, body.mode, days, session.name);
           if (body.mode === "revoke") return sendJson(res, 200, { order });
-          const link = orders.uploadUrl(site.siteUrl, orders.signUploadToken(order.id, order.linkVersion, getSecret()));
+          const link = await orders.issueUploadUrl(repository, site.siteUrl, order.id, getSecret());
           const emailed = await emailCustomer(`order:${order.id}:link:v${order.linkVersion}`, "order_paid_customer",
             templates.order_paid_customer(order, { link, slotLines: slotLines(order), expires: longDate(order.linkExpiresAt, "Europe/Madrid") }), order);
           return sendJson(res, 200, { order, uploadUrl: link, emailed });
+        }
+        case "classify": {
+          const cid = Number(body.classificationId);
+          const category = typeof body.category === "string" ? body.category : null;
+          if (!Number.isSafeInteger(cid) || cid < 1 || !["approve", "correct"].includes(body.decision)
+            || (body.decision === "correct" && !audio.TAXONOMY[category])) {
+            return sendError(res, 400, "INVALID_INPUT", "Unknown suggestion or category.");
+          }
+          const family = body.decision === "correct" ? audio.TAXONOMY[category][0] : null;
+          const r = await repository.mixDecideClassification(cid, body.decision, category, family, session.name);
+          const order = await repository.mixGetOrder(r.orderId);
+          let organized = null;
+          const file = (order.files || []).find((f) => f.id === r.fileId);
+          if (file && ["received", "accepted"].includes(file.status)) {
+            organized = await safeOrganize(order, async (extras) =>
+              portal.placeClassifiedCopy(repository, getDrive(), order, extras, file, r.category, session.name));
+          }
+          return sendJson(res, 200, { ...(await full(order)), organized });
+        }
+        case "rename_copy": {
+          const copyId = Number(body.copyId);
+          const name = typeof body.name === "string" ? body.name.trim() : "";
+          if (!Number.isSafeInteger(copyId) || copyId < 1) return sendError(res, 400, "INVALID_INPUT", "Unknown copy.");
+          const r = await repository.mixRenameCopy(copyId, name, session.name);
+          let renamedOnDrive = true;
+          try {
+            await getDrive().updateFile(r.driveFileId, { name });
+          } catch (error) {
+            renamedOnDrive = false;
+            log("error", "admin_copy_rename_failed", { orderId: r.orderId, status: error && error.status, reason: error && error.reason });
+          }
+          return sendJson(res, 200, { ...(await full(await repository.mixGetOrder(r.orderId))), renamedOnDrive });
+        }
+        case "reprocess": {
+          if (!security.isUuid(body.id)) return sendError(res, 400, "INVALID_INPUT", "Unknown order.");
+          const job = await repository.mixEnqueueAnalysis(body.id, session.name);
+          let ran = false;
+          if (!portal.workerEnabled(env) || body.inline === true) ran = await portal.runInline(repository, job.id);
+          return sendJson(res, 200, { ...(await full(await repository.mixGetOrder(body.id))), job, ran });
+        }
+        case "role": {
+          if (!security.isUuid(body.id) || !security.isUuid(body.fileId) || typeof body.slot !== "string") {
+            return sendError(res, 400, "INVALID_INPUT", "Unknown file or type.");
+          }
+          const order = await repository.mixSetFileRole(body.id, body.fileId, body.slot, session.name, true);
+          return sendJson(res, 200, await full(order));
+        }
+        case "organize": {
+          if (!security.isUuid(body.id) || !security.isUuid(body.fileId)) return sendError(res, 400, "INVALID_INPUT", "Unknown file.");
+          const order = await repository.mixGetOrder(body.id);
+          if (!order) return sendError(res, 404, "ORDER_NOT_FOUND", ERRORS.ORDER_NOT_FOUND[1]);
+          const extras = await repository.mixOrderExtras(order.id);
+          const c = (extras.classifications || []).find((x) => x.fileId === body.fileId && x.status !== "pending");
+          const file = (order.files || []).find((f) => f.id === body.fileId);
+          if (!file || !["received", "accepted"].includes(file.status)) return sendError(res, 404, "ORDER_FILE_NOT_FOUND", ERRORS.ORDER_FILE_NOT_FOUND[1]);
+          const organized = c
+            ? await safeOrganize(order, async (ex) => portal.placeClassifiedCopy(repository, getDrive(), order, ex, file, c.finalCategory, session.name))
+            : file.status === "accepted" ? await organizeAccepted(order, file.id) : null;
+          return sendJson(res, 200, { ...(await full(order)), organized });
+        }
+        case "archive": {
+          if (!security.isUuid(body.id)) return sendError(res, 400, "INVALID_INPUT", "Unknown order.");
+          return sendJson(res, 200, await full(await repository.mixAdminArchive(body.id, session.name)));
         }
         default:
           return sendError(res, 400, "INVALID_INPUT", "Unknown action.");

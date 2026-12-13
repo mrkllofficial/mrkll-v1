@@ -1,7 +1,7 @@
 "use strict";
 
 // POST /api/mix-orders?op=create — buy one Mixing & Mastering service.
-// Body: { serviceId, name, email, phone?, trackTitle?, terms: true, website (honeypot), elapsedMs }
+// Body: { serviceId, name, email, phone?, trackTitle?, artistName?, terms: true, website (honeypot), elapsedMs }
 //
 // 1. validates the customer data;
 // 2. creates an UNPAID order in the database with the current price
@@ -40,6 +40,7 @@ function validateOrder(body) {
     email: str(body.email).toLowerCase(),
     phone: str(body.phone),
     trackTitle: str(body.trackTitle).replace(/\s+/g, " "),
+    artistName: str(body.artistName).replace(/\s+/g, " "),
   };
   const fields = [];
   if (!Object.prototype.hasOwnProperty.call(SERVICES, data.serviceId)) fields.push("serviceId");
@@ -47,6 +48,7 @@ function validateOrder(body) {
   if (data.email.length > 254 || !EMAIL_RE.test(data.email)) fields.push("email");
   if (data.phone && !/^[+()0-9 .-]{6,30}$/.test(data.phone)) fields.push("phone");
   if (data.trackTitle.length > 120 || !singleLine(data.trackTitle)) fields.push("trackTitle");
+  if (data.artistName.length > 100 || !singleLine(data.artistName) || /[<>]/.test(data.artistName)) fields.push("artistName");
   if (body.terms !== true) fields.push("terms");
   return fields.length ? { fields } : { data };
 }
@@ -144,13 +146,14 @@ function createMixOrderHandler({
     try {
       order = await repository.mixCreateOrder(d.serviceId, d.name, d.email, d.phone, d.trackTitle,
         security.hashIp(security.getClientIp(req), salt));
+      if (d.artistName) await repository.mixSetDetails(order.id, d.artistName, null);
     } catch (error) {
       const known = KNOWN_DB_ERRORS[error && error.message];
       if (known) return sendError(res, known[0], known[1], known[2]);
       log("error", "order_create_failed", { message: error && error.message, code: error && error.code });
       return sendError(res, 503, "SERVICE_UNAVAILABLE", "Ordering is temporarily unavailable. Please try again.",
         previewDetail(NOT_INSTALLED_CODES.has(error && error.code)
-          ? { reason: "orders_not_installed", hint: "Database migration 6 (Mixing & Mastering orders) has not been applied", detail: `code ${error.code}` }
+          ? { reason: "orders_not_installed", hint: "Database migrations 6 and 7 (Mixing & Mastering orders and portal) have not been applied", detail: `code ${error.code}` }
           : { reason: "database", detail: error && error.code ? `code ${error.code}` : undefined }, env));
     }
 

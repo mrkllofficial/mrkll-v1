@@ -66,7 +66,7 @@ function createMixOrderStatusHandler({
       const fresh = order.linkVersion === 1 && order.paidAt && now() - new Date(order.paidAt).getTime() < LINK_WINDOW_MS;
       if (fresh && !orders.linkProblem(order, order.linkVersion, now())) {
         try {
-          uploadUrl = orders.uploadUrl(site.siteUrl, orders.signUploadToken(order.id, order.linkVersion, getSecret()));
+          uploadUrl = await orders.issueUploadUrl(repository, site.siteUrl, order.id, getSecret());
         } catch (error) {
           log("error", "order_link_unavailable", { message: error && error.message });
         }

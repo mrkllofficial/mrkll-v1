@@ -1,6 +1,6 @@
 "use strict";
 
-// Mixing & Mastering orders end to end against the real SQL (migration 6):
+// Mixing & Mastering orders end to end against the real SQL (migrations 6 + 7):
 // order → Stripe Checkout params → signed webhook → paid → private link →
 // uploads (verified size + MD5) → submission → technician steps.
 // Stripe: real SDK signature verification, no network. Google Drive:
@@ -58,7 +58,7 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
   const adminCfg = { ADMIN_PASSWORD_HASH: await auth.hashPassword("staff password", { N: 16384 }), ADMIN_SESSION_SECRET: "a".repeat(40) };
   const admin = createAdminOrdersHandler({
     env: adminCfg, getSite: site, getRepository: () => repo, getSecret: () => LINK_SECRET,
-    getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send,
+    getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, getDrive: () => drive,
   });
   const staffCookie = `__Host-mrkll_admin=${auth.createSessionToken("Tech", auth.getAdminConfig(adminCfg))}`;
   const staffGet = (query) => invoke(admin, { method: "GET", query, headers: { cookie: staffCookie } });
@@ -128,7 +128,7 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     assert.equal(processing.json.status, "processing");
     assert.equal(processing.json.uploadUrl, undefined);
     // an unpaid order cannot upload, even with an authentic link
-    const early = await call(orders.signUploadToken(bv.id, 1, LINK_SECRET), "get");
+    const early = await call(await orders.issueUploadToken(repo, bv.id, LINK_SECRET), "get");
     assert.equal(early.status, 403);
     assert.equal(early.json.error.code, "ORDER_NOT_PAID");
 
@@ -137,7 +137,7 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     assert.equal(r.json.result, "order_paid");
     const paid = await invoke(status, { query: { session_id: bv.sessionId } });
     assert.equal(paid.json.status, "paid");
-    assert.match(paid.json.uploadUrl, new RegExp(`^${SITE}/upload\\.html#t=[A-Za-z0-9_-]{51}$`));
+    assert.match(paid.json.uploadUrl, new RegExp(`^${SITE}/upload\\.html#t=[A-Za-z0-9_-]{43}$`));
     const row = (await pool.query("select status, production_status from mix_orders where id = $1", [bv.id])).rows[0];
     assert.deepEqual(row, { status: "paid", production_status: "awaiting_files" }, "payment does not start production");
   });
@@ -164,7 +164,8 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     const r = await call(token, "get");
     assert.equal(r.status, 200);
     assert.deepEqual(r.json.order.slots.map((s) => [s.slot, s.required, s.received]), [
-      ["beat", true, false], ["lead_vocals", true, false], ["backing_vocals", false, false], ["adlibs", false, false], ["reference_mix", false, false],
+      ["beat", true, false], ["lead_vocals", true, false], ["backing_vocals", false, false], ["doubles", false, false], ["adlibs", false, false],
+      ["reference_mix", false, false],
     ]);
     assert.equal(r.json.order.totalCents, 10769);
     assert.doesNotMatch(r.body, /driveFolderId|checkoutSession|customerEmail|pi_|ip_hash/i, "no internal ids or e-mail in the portal");
@@ -182,8 +183,12 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     assert.deepEqual(good.done.json.order.slots.find((s) => s.slot === "beat").received, true);
     const session = drive.state.sessions.get(good.start.uploadUrl);
     assert.equal(session.origin, SITE, "the server passed the site Origin to Google (CORS)");
-    assert.equal(session.parentId, (await pool.query("select drive_folder_id from mix_orders where id = $1", [bv.id])).rows[0].drive_folder_id,
-      "file goes to the order's own folder");
+    const folders = (await pool.query("select drive_folder_id, originals_folder_id from mix_orders where id = $1", [bv.id])).rows[0];
+    assert.equal(session.parentId, folders.originals_folder_id, "file goes to the order's 01_ORIGINALS folder");
+    assert.equal(drive.state.folders.get(folders.originals_folder_id).name, "01_ORIGINALS");
+    assert.equal(drive.state.folders.get(folders.originals_folder_id).parentId, folders.drive_folder_id);
+    assert.equal(drive.state.folders.get(folders.drive_folder_id).name, bv.reference, "order folder named by reference");
+    assert.equal(session.name, "beat.wav", "the original keeps the customer's file name");
   });
 
   await t.test("upload: completing with another file of the order is refused and never trashes a received file", async () => {
@@ -268,7 +273,7 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     assert.equal(r.json.result, "order_needs_review");
     assert.deepEqual(mailer.kinds().slice(before), ["order_review_studio"]);
     assert.equal((await invoke(status, { query: { session_id: o.sessionId } })).json.status, "review");
-    assert.equal((await call(orders.signUploadToken(o.id, 1, LINK_SECRET), "get")).json.error.code, "ORDER_UNDER_REVIEW");
+    assert.equal((await call(await orders.issueUploadToken(repo, o.id, LINK_SECRET), "get")).json.error.code, "ORDER_UNDER_REVIEW");
   });
 
   await t.test("technician: check files, received, in production, completed with delivery e-mail", async () => {
@@ -357,7 +362,7 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     assert.equal(r.json.result, "order_refunded");
     assert.equal(mailer.sent.length, before, "no confirmation or upload link e-mailed");
     assert.equal((await invoke(status, { query: { session_id: o.sessionId } })).json.status, "refunded");
-    assert.equal((await call(orders.signUploadToken(o.id, 1, LINK_SECRET), "get")).json.error.code, "ORDER_REFUNDED");
+    assert.equal((await call(await orders.issueUploadToken(repo, o.id, LINK_SECRET), "get")).json.error.code, "ORDER_REFUNDED");
   });
 
   await t.test("refund: a temporary database error is retried (500), never skipped", async () => {

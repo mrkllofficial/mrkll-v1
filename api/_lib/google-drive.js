@@ -126,13 +126,15 @@ function createDriveClient(cfg, { fetchImpl = globalThis.fetch, now = () => Date
     return res.json();
   }
 
-  // A sub-folder (one per order) inside the root folder.
-  async function createFolder(name, appProperties = {}) {
+  // A sub-folder inside the root folder (one per order) or inside a folder
+  // this app created (01_ORIGINALS, 02_DRUMS, …).
+  async function createFolder(name, appProperties = {}, parentId = cfg.folderId) {
+    if (!FOLDER_ID_RE.test(String(parentId))) throw new DriveError("Unknown folder", 400, "bad_folder_id");
     const token = await accessToken();
     const res = await fetchImpl(`${FILES_URL}?fields=id`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json; charset=UTF-8" },
-      body: JSON.stringify({ name, mimeType: "application/vnd.google-apps.folder", parents: [cfg.folderId], appProperties }),
+      body: JSON.stringify({ name, mimeType: "application/vnd.google-apps.folder", parents: [parentId], appProperties }),
     });
     if (!res.ok) throw new DriveError("Could not create the folder", res.status, await reasonOf(res));
     const j = await res.json();
@@ -153,7 +155,82 @@ function createDriveClient(cfg, { fetchImpl = globalThis.fetch, now = () => Date
     return true;
   }
 
-  return { folderId: cfg.folderId, accessToken, createUploadSession, sessionOffset, getFile, createFolder, trashFile };
+  // Server-side copy (no bytes through Vercel). The original is untouched.
+  async function copyFile(fileId, { name, parentId, appProperties = {} }) {
+    if (!FILE_ID_RE.test(String(fileId)) || !FOLDER_ID_RE.test(String(parentId))) throw new DriveError("Unknown file", 400, "bad_file_id");
+    const token = await accessToken();
+    const res = await fetchImpl(`${FILES_URL}/${encodeURIComponent(fileId)}/copy?fields=id,name,size,md5Checksum`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json; charset=UTF-8" },
+      body: JSON.stringify({ name, parents: [parentId], appProperties }),
+    });
+    if (!res.ok) throw new DriveError("Could not copy the file", res.status, await reasonOf(res));
+    const j = await res.json();
+    if (!j || !FILE_ID_RE.test(String(j.id))) throw new DriveError("Could not copy the file", 502, "bad_copy");
+    return j;
+  }
+
+  // Rename and/or move a file (copies only: originals are never changed).
+  async function updateFile(fileId, { name, addParent, removeParent } = {}) {
+    if (!FILE_ID_RE.test(String(fileId))) throw new DriveError("Unknown file", 400, "bad_file_id");
+    const q = new URLSearchParams({ fields: "id,name,parents" });
+    if (addParent) q.set("addParents", addParent);
+    if (removeParent) q.set("removeParents", removeParent);
+    const token = await accessToken();
+    const res = await fetchImpl(`${FILES_URL}/${encodeURIComponent(fileId)}?${q}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json; charset=UTF-8" },
+      body: JSON.stringify(name ? { name } : {}),
+    });
+    if (!res.ok) throw new DriveError("Could not update the file", res.status, await reasonOf(res));
+    return res.json();
+  }
+
+  // First bytes of a file (header check). Returns a Buffer.
+  async function readRange(fileId, start, end) {
+    if (!FILE_ID_RE.test(String(fileId))) throw new DriveError("Unknown file", 400, "bad_file_id");
+    const token = await accessToken();
+    const res = await fetchImpl(`${FILES_URL}/${encodeURIComponent(fileId)}?alt=media`, {
+      headers: { Authorization: `Bearer ${token}`, Range: `bytes=${start}-${end}` },
+    });
+    if (res.status !== 206 && res.status !== 200) throw new DriveError("Could not read the file", res.status, await reasonOf(res));
+    const buf = Buffer.from(await res.arrayBuffer());
+    return buf.subarray(0, end - start + 1);
+  }
+
+  // { limit, usage } in bytes; limit null = no limit reported.
+  async function storageQuota() {
+    const token = await accessToken();
+    const res = await fetchImpl("https://www.googleapis.com/drive/v3/about?fields=storageQuota", { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new DriveError("Could not read the storage quota", res.status, await reasonOf(res));
+    const q = ((await res.json()) || {}).storageQuota || {};
+    return { limit: q.limit == null ? null : Number(q.limit), usage: Number(q.usage || 0) };
+  }
+
+  // Small text file (customer notes). Creates it, or replaces its content.
+  async function writeTextFile({ fileId = null, name, parentId, text, appProperties = {} }) {
+    const token = await accessToken();
+    const boundary = `mrkll${Date.now().toString(36)}`;
+    const meta = fileId ? {} : { name, parents: [parentId], appProperties, mimeType: "text/plain" };
+    const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n`
+      + `--${boundary}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${text}\r\n--${boundary}--`;
+    if (fileId && !FILE_ID_RE.test(String(fileId))) throw new DriveError("Unknown file", 400, "bad_file_id");
+    if (!fileId && !FOLDER_ID_RE.test(String(parentId))) throw new DriveError("Unknown folder", 400, "bad_folder_id");
+    const url = fileId ? `${UPLOAD_URL}/${encodeURIComponent(fileId)}?uploadType=multipart&fields=id` : `${UPLOAD_URL}?uploadType=multipart&fields=id`;
+    const res = await fetchImpl(url, {
+      method: fileId ? "PATCH" : "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": `multipart/related; boundary=${boundary}` },
+      body,
+    });
+    if (!res.ok) throw new DriveError("Could not write the file", res.status, await reasonOf(res));
+    const j = await res.json();
+    return j.id;
+  }
+
+  return {
+    folderId: cfg.folderId, accessToken, createUploadSession, sessionOffset, getFile, createFolder, trashFile,
+    copyFile, updateFile, readRange, storageQuota, writeTextFile,
+  };
 }
 
 // Only Google Drive resumable session URLs (prevents the server from being

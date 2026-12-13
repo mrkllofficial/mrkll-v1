@@ -252,6 +252,14 @@ select pg_temp.fails(format($$select public.mix_rename_copy(%s, '../x', 'Tech')$
                      'INVALID_NAME', 'unsafe names refused');
 select pg_temp.ok(exists (select 1 from public.mix_review_decisions where action = 'rename' and before->>'name' = 'KICK_01.wav' and after->>'name' = 'KICK_MAIN.wav'),
                   'rename audited');
+select public.mix_register_copy((select id from t where k = 'st'), (select id from t where k = 'gtr'), '04_MELODIC', 'GUITAR_ELECTRIC_01.wav', 'copy-g', 'Tech');
+select pg_temp.ok((public.mix_relocate_copy((select id from public.mix_organized_copies where drive_file_id = 'copy-g'), '04_MELODIC', 'SYNTH_LEAD_01.wav', 'Tech')->>'destName') = 'SYNTH_LEAD_01.wav',
+                  'corrected copy renamed in place');
+select public.mix_register_copy((select id from t where k = 'st'), (select id from t where k = 'gtr'), '10_REVIEW', 'OTHER_01.wav', 'copy-r', 'Tech');
+select pg_temp.fails(format($$select public.mix_relocate_copy(%s, '10_REVIEW', 'X.wav', 'Tech')$$, (select id from public.mix_organized_copies where drive_file_id = 'copy-g')),
+                     'COPY_EXISTS', 'a file keeps one copy per folder when moved');
+select pg_temp.ok(exists (select 1 from public.mix_review_decisions where action = 'rename' and before->>'name' = 'GUITAR_ELECTRIC_01.wav' and after->>'folder' = '04_MELODIC'),
+                  'move / rename audited with folder');
 select pg_temp.ok(public.mix_set_subfolder((select id from t where k = 'st'), '02_DRUMS', 'folder-a') = 'folder-a'
               and public.mix_set_subfolder((select id from t where k = 'st'), '02_DRUMS', 'folder-b') = 'folder-a', 'first folder id wins');
 select pg_temp.fails(format($$select public.mix_set_subfolder(%L, 'x', 'f')$$, (select id from t where k = 'st')), 'INVALID_FOLDER', 'folder keys checked');
@@ -273,7 +281,7 @@ select pg_temp.fails(format($$select public.mix_save_file_analysis(%L, %L, 'brow
 select pg_temp.fails(format($$select public.mix_save_file_analysis(%L, %L, 'browser', 'a', %L::jsonb, '{}')$$, (select id from t where k = 'st'), (select id from t where k = 'kick'),
                             jsonb_build_object('x', repeat('y', 20000))), 'violates check constraint', 'analysis metadata size limited');
 select pg_temp.ok((select e ? 'lifecycle' and e ? 'classifications' and e ? 'copies' and e ? 'jobs' and e ? 'decisions'
-                          and jsonb_array_length(e->'copies') = 1 and jsonb_array_length(e->'analysis') = 1
+                          and jsonb_array_length(e->'copies') = 3 and jsonb_array_length(e->'analysis') = 1
                      from (select public.mix_order_extras((select id from t where k = 'st')) e) x), 'staff extras');
 
 -- ---------- 8. Mastering and packages ------------------------------------------------------------

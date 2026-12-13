@@ -15,10 +15,11 @@
   var SLOT_HINTS = {
     beat: "The stereo beat without vocals — one WAV or AIFF file.",
     lead_vocals: "Each lead vocal track as its own dry file.",
-    backing_vocals: "Doubles, harmonies and stacks, one file per track.",
+    backing_vocals: "Harmonies and stacks, one file per track.",
+    doubles: "Double tracks of the lead vocal, one file per track.",
     adlibs: "Adlib tracks, one file per track.",
     reference_mix: "Your rough mix or a song with the sound you're after.",
-    instrument_stems: "Every drum, bass, instrument and FX track as its own file (or a ZIP of them).",
+    instrument_stems: "Every drum, bass, instrument and FX track as its own file — no ZIP needed.",
     vocal_stems: "Lead, backing and adlib vocals, one dry file per track.",
     stereo_mix: "One stereo WAV or AIFF of the finished mix, without a loudness limiter.",
     reference_track: "A released song with the loudness and tone you're after.",

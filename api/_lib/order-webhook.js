@@ -29,8 +29,7 @@ function slotLines(order) {
 
 async function sendPaidEmails(ctx, order) {
   const { repository, send, email, getLinkSecret, siteUrl } = ctx;
-  const token = orders.signUploadToken(order.id, order.linkVersion, getLinkSecret());
-  const link = orders.uploadUrl(siteUrl, token);
+  const link = await orders.issueUploadUrl(repository, siteUrl, order.id, getLinkSecret());
   await deliverOnce({
     repository, send, key: `order:${order.id}:paid_customer`, kind: "order_paid_customer",
     message: templates.order_paid_customer(order, { link, slotLines: slotLines(order), expires: longDate(order.linkExpiresAt, TIME_ZONE) }),

@@ -8,8 +8,8 @@
 const crypto = require("crypto");
 const { DriveError } = require("../../api/_lib/google-drive");
 
-function createFakeDrive({ folderId = "ROOTFOLDER_test_000001" } = {}) {
-  const state = { folders: new Map(), sessions: new Map(), files: new Map(), trashed: [], calls: [] };
+function createFakeDrive({ folderId = "ROOTFOLDER_test_000001", quota = { limit: null, usage: 0 } } = {}) {
+  const state = { folders: new Map(), sessions: new Map(), files: new Map(), trashed: [], calls: [], bytes: new Map(), quota, texts: new Map() };
   let n = 0;
   const id = (prefix) => `${prefix}${++n}_${crypto.randomBytes(6).toString("hex")}`;
 
@@ -21,16 +21,53 @@ function createFakeDrive({ folderId = "ROOTFOLDER_test_000001" } = {}) {
       parents: [s.parentId], mimeType: s.mimeType, appProperties: s.appProperties,
     });
     s.fileId = fileId;
+    state.bytes.set(fileId, s.stored);
     return state.files.get(fileId);
   }
 
   return {
     state,
     folderId,
-    async createFolder(name, appProperties) {
+    async createFolder(name, appProperties, parentId = folderId) {
       state.calls.push(["createFolder", name]);
       const fid = id("FOLDER");
-      state.folders.set(fid, { name, appProperties });
+      state.folders.set(fid, { name, appProperties, parentId });
+      return fid;
+    },
+    async copyFile(fileId, { name, parentId, appProperties }) {
+      state.calls.push(["copyFile", fileId, name]);
+      const f = state.files.get(fileId);
+      if (!f) throw new DriveError("Could not copy the file", 404, "notFound");
+      const cid = id("COPY");
+      state.files.set(cid, { ...f, id: cid, name, parents: [parentId], appProperties: { ...appProperties }, copyOf: fileId });
+      state.bytes.set(cid, state.bytes.get(fileId));
+      return { id: cid, name, size: f.size, md5Checksum: f.md5Checksum };
+    },
+    async updateFile(fileId, { name, addParent, removeParent } = {}) {
+      state.calls.push(["updateFile", fileId, name || null, addParent || null]);
+      const f = state.files.get(fileId);
+      if (!f) throw new DriveError("Could not update the file", 404, "notFound");
+      if (f.copyOf === undefined) throw new Error("TEST: an original must never be changed");
+      if (name) f.name = name;
+      if (addParent) f.parents = f.parents.filter((p) => p !== removeParent).concat(addParent);
+      return { id: fileId, name: f.name, parents: f.parents };
+    },
+    async readRange(fileId, start, end) {
+      state.calls.push(["readRange", fileId, start, end]);
+      const b = state.bytes.get(fileId);
+      if (!b) throw new DriveError("Could not read the file", 404, "notFound");
+      return Buffer.from(b.subarray(start, end + 1));
+    },
+    async storageQuota() {
+      state.calls.push(["storageQuota"]);
+      if (state.quota instanceof Error) throw state.quota;
+      return { ...state.quota };
+    },
+    async writeTextFile({ fileId = null, name, parentId, text }) {
+      state.calls.push(["writeTextFile", fileId ? "update" : "create", name || null]);
+      const fid = fileId || id("TEXT");
+      const prev = state.texts.get(fid) || {};
+      state.texts.set(fid, { name: name || prev.name, parentId: parentId || prev.parentId, text });
       return fid;
     },
     async createUploadSession({ name, size, mimeType, origin, parentId, appProperties }) {

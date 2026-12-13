@@ -5,24 +5,31 @@
 //   { token, action, ... }
 //
 //   get                                  -> { order, chunkBytes, maxFileBytes }
-//   start    { slot, name, size, mimeType, md5 }
-//                                        -> { fileId, uploadUrl, chunkBytes }
-//            The server creates a Google Drive resumable session in the
-//            order's folder; the browser then sends the bytes DIRECTLY to
-//            Google (no file data through Vercel). The browser never gets a
-//            Google token: only this one session URL.
+//   start    { slot, name, size, mimeType, md5, analysis? }
+//                                        -> { fileId, uploadUrl, chunkBytes, warnings }
+//            The server checks the Drive has room, then creates a Google
+//            Drive resumable session in the order's 01_ORIGINALS folder; the
+//            browser sends the bytes DIRECTLY to Google (no file data through
+//            Vercel). The browser never gets a Google token: only this one
+//            session URL. `analysis` = header and measurements computed in
+//            the browser (js/audio-analysis.js): informative only.
 //   offset   { uploadUrl, size }         -> { complete, offset }   (resume)
 //   complete { fileId, driveFileId, md5 } -> { order }  after checking on
 //            Drive: right folder, not trashed, same size, same MD5 as the
 //            browser computed. Otherwise the Drive file is trashed and the
-//            customer is asked to upload it again.
+//            customer is asked to upload it again. Then the server reads the
+//            first 256 KB back from Drive and checks the audio header itself.
 //   remove   { fileId }                  -> { order }   (wrong file)
+//   role     { fileId, slot }            -> { order }   (wrong file type)
+//   details  { artistName, trackTitle }  -> { order }
 //   notes    { notes }                   -> { order }
 //   submit                               -> { order, changed }  when every
-//            required file is received; e-mails the studio and the customer.
+//            required file is received; writes 09_NOTES/PROJECT_NOTES.txt,
+//            queues the analysis, e-mails the studio and the customer.
 //
 // 400 INVALID_INPUT  403 LINK_INVALID/LINK_REVOKED/ORDER_NOT_PAID/…  409 …
 // 410 LINK_EXPIRED  429  503 UPLOADS_NOT_CONFIGURED / SERVICE_UNAVAILABLE
+// 507 STORAGE_FULL (the studio is alerted; nothing is bought automatically)
 
 const crypto = require("crypto");
 const { sendJson, sendError, allowMethods, log } = require("./http");
@@ -37,6 +44,7 @@ const { previewDetail } = require("./diagnostics");
 const { templates } = require("./emails");
 const { deliverOnce } = require("./notify");
 const { sendBrevoEmail } = require("./brevo");
+const portal = require("./order-portal");
 
 const CHUNK_BYTES = 8 * 1024 * 1024;     // multiple of 256 KiB
 const MAX_FILE_BYTES = 5 * 1024 ** 3;    // 5 GiB (also enforced in SQL)
@@ -63,6 +71,7 @@ const DB_ERRORS = {
   ORDER_FILES_MISSING: [409, "Some required files are still missing."],
   ORDER_UPLOADS_RUNNING: [409, "Wait until every upload has finished, then confirm."],
 };
+const STORAGE_FULL = "Our file storage is full right now, so this file cannot be uploaded. The studio has been told — please try again later, or reply to your order e-mail.";
 
 const str = (v) => (typeof v === "string" ? v.trim() : "");
 const sha256 = (v) => crypto.createHash("sha256").update(String(v)).digest("hex");
@@ -112,25 +121,47 @@ function createOrderUploadHandler({
       return sendError(res, 400, "INVALID_JSON", "Invalid JSON body.");
     }
 
-    // 1. The link: authentic, current version, not revoked, not expired, order paid.
-    const link = orders.readUploadToken(body.token, secret);
+    // 1. The link: known token hash of the current version, not revoked, not
+    //    expired, order paid. (`secret` is only checked to be configured.)
     let order = null;
-    if (link) {
-      try {
-        order = await repository.mixGetOrder(link.orderId);
-      } catch (error) {
-        log("error", "upload_order_read_failed", { message: error && error.message });
-        return sendError(res, 503, "SERVICE_UNAVAILABLE", "Uploads are temporarily unavailable. Please try again.");
-      }
+    try {
+      order = await orders.orderByToken(repository, body.token);
+    } catch (error) {
+      log("error", "upload_order_read_failed", { message: error && error.message, code: error && error.code });
+      return sendError(res, 503, "SERVICE_UNAVAILABLE", "Uploads are temporarily unavailable. Please try again.");
     }
-    const problem = orders.linkProblem(order, link && link.version, now());
+    const problem = orders.linkProblem(order, order && order.linkVersion, now());
     if (problem) {
       if (problem === "LINK_INVALID") log("info", "upload_link_refused", {});
       const [status, message] = LINK_ERRORS[problem];
       return sendError(res, status, problem, message);
     }
 
-    const reply = (o, extra = {}) => sendJson(res, 200, { order: orders.publicOrder(o), ...extra }, { "Cache-Control": "no-store" });
+    const extrasOf = async (o) => {
+      try {
+        return await repository.mixOrderExtras(o.id);
+      } catch (error) {
+        log("error", "upload_extras_failed", { orderId: o.id, message: error && error.message });
+        return null;
+      }
+    };
+    const reply = async (o, extra = {}) =>
+      sendJson(res, 200, { order: orders.publicOrder(o, await extrasOf(o)), ...extra }, { "Cache-Control": "no-store" });
+    const studioMail = async (key, kind, message) => {
+      try {
+        const email = getEmail();
+        const send = (m) => sendEmail({ apiKey: email.apiKey, sender: email.sender, ...m });
+        await deliverOnce({ repository, send, key, kind, message, to: email.studio });
+      } catch (error) {
+        log("error", "upload_studio_email_failed", { orderId: order.id, kind, message: error && error.message });
+      }
+    };
+    const storageFull = async (freeBytes, size) => {
+      log("error", "upload_storage_full", { orderId: order.id, size });
+      await studioMail(`drive_quota:${new Date(now()).toISOString().slice(0, 10)}`, "drive_quota_studio",
+        templates.drive_quota_studio({ reference: order.reference, freeBytes, neededBytes: size }));
+      return sendError(res, 507, "STORAGE_FULL", STORAGE_FULL);
+    };
     const dbFail = (error, what) => {
       const known = DB_ERRORS[error && error.message];
       if (known) {
@@ -168,30 +199,38 @@ function createOrderUploadHandler({
           return sendError(res, 409, "ORDER_FILES_LOCKED", DB_ERRORS.ORDER_FILES_LOCKED[1]);
         }
         let client, folderId, uploadUrl;
+        const name = cleanName(body.name);
         try {
           client = getDrive();
-          folderId = order.driveFolderId;
-          if (!folderId) {
-            const created = await client.createFolder(`${order.reference} — ${order.serviceName}`, { mrkll_order: order.id });
-            folderId = await repository.mixSetFolder(order.id, created);
-          }
-          const name = cleanName(body.name);
+          await portal.assertStorage(client, size);
+          folderId = await portal.ensureOriginalsFolder(repository, client, order, await repository.mixOrderExtras(order.id));
+          // The original keeps the customer's file name; the type is in its properties.
           uploadUrl = await client.createUploadSession({
-            name: `${orders.SLOT_LABELS[slot] || slot} — ${name}`, size, mimeType, origin: req.headers.origin,
+            name, size, mimeType, origin: req.headers.origin,
             parentId: folderId, appProperties: { mrkll_order: order.id, slot },
           });
         } catch (error) {
+          if (error instanceof portal.StorageFullError) return storageFull(error.freeBytes, size);
+          if (portal.isQuotaError(error)) return storageFull(null, size);
           if (error instanceof drive.DriveError || error instanceof drive.DriveConfigError) return driveFail(error, "start");
           return dbFail(error, "folder");
         }
         let fileId;
         try {
-          fileId = await repository.mixStartFile(order.id, slot, cleanName(body.name), size, mimeType, md5, sha256(uploadUrl));
+          fileId = await repository.mixStartFile(order.id, slot, name, size, mimeType, md5, sha256(uploadUrl));
         } catch (error) {
           return dbFail(error, "start");
         }
+        let warnings = [];
+        if (body.analysis) {
+          try {
+            warnings = await portal.saveBrowserAnalysis(repository, order, fileId, slot, name, body.analysis);
+          } catch (error) {
+            log("warn", "upload_browser_analysis_not_saved", { orderId: order.id, message: error && error.message });
+          }
+        }
         log("info", "upload_started", { orderId: order.id, slot, size });
-        return sendJson(res, 200, { fileId, uploadUrl, chunkBytes: CHUNK_BYTES }, { "Cache-Control": "no-store" });
+        return sendJson(res, 200, { fileId, uploadUrl, chunkBytes: CHUNK_BYTES, warnings }, { "Cache-Control": "no-store" });
       }
 
       case "offset": {
@@ -225,6 +264,8 @@ function createOrderUploadHandler({
           return sendError(res, 400, "INVALID_INPUT", "Invalid upload.");
         }
         if (row.status === "received" || row.status === "accepted") return reply(order);
+        const extras = await extrasOf(order);
+        const originals = extras && extras.originalsFolderId;
         // Only a running upload can be completed, only while uploads are open,
         // and only with a Drive file that no other file of the order uses:
         // the mismatch clean-up below must never trash a file already received.
@@ -243,7 +284,8 @@ function createOrderUploadHandler({
           return driveFail(error, "verify");
         }
         const checks = {
-          inFolder: Array.isArray(f.parents) && f.parents.includes(order.driveFolderId),
+          // 01_ORIGINALS (or the order folder, for uploads started before it existed)
+          inFolder: Array.isArray(f.parents) && f.parents.some((p) => p && (p === originals || p === order.driveFolderId)),
           sameOrder: Boolean(f.appProperties && f.appProperties.mrkll_order === order.id),
           sameSlot: Boolean(f.appProperties && f.appProperties.slot === row.slot),
           notTrashed: f.trashed !== true,
@@ -262,12 +304,46 @@ function createOrderUploadHandler({
           return sendError(res, 409, "UPLOAD_VERIFY_FAILED",
             "The file that arrived does not match your file (size or checksum). Please upload it again.", { checks });
         }
+        let updated;
         try {
-          const updated = await repository.mixCompleteFile(order.id, fileId, driveFileId, md5);
+          updated = await repository.mixCompleteFile(order.id, fileId, driveFileId, md5);
           log("info", "upload_received", { orderId: order.id, slot: row.slot, size: Number(row.sizeBytes) });
-          return reply(updated);
         } catch (error) {
           return dbFail(error, "complete");
+        }
+        try {
+          await portal.checkHeaderOnDrive(repository, getDrive(), order, row, driveFileId, extras);
+          // A file added after submission: analyse the order again.
+          if (updated.productionStatus === "files_submitted") await portal.enqueueAnalysis(repository, order.id, "customer", env);
+        } catch (error) {
+          log("error", "upload_check_failed", { orderId: order.id, message: error && error.message });
+        }
+        return reply(updated);
+      }
+
+      case "role": {
+        const fileId = str(body.fileId);
+        const slot = str(body.slot);
+        if (!orders.UUID_RE.test(fileId) || !(order.slots || []).some((s) => s.slot === slot)) {
+          return sendError(res, 400, "INVALID_INPUT", "This file type does not belong to your order.");
+        }
+        try {
+          return reply(await repository.mixSetFileRole(order.id, fileId, slot, "customer", false));
+        } catch (error) {
+          return dbFail(error, "role");
+        }
+      }
+
+      case "details": {
+        const artist = typeof body.artistName === "string" ? body.artistName.replace(/\s+/g, " ").trim() : "";
+        const track = typeof body.trackTitle === "string" ? body.trackTitle.replace(/\s+/g, " ").trim() : "";
+        if (artist.length > 100 || track.length > 120 || /[\u0000-\u001f\u007f<>]/.test(artist + track)) {
+          return sendError(res, 400, "INVALID_INPUT", "Artist name up to 100 characters, track title up to 120.");
+        }
+        try {
+          return reply(await repository.mixSetDetails(order.id, artist, track));
+        } catch (error) {
+          return dbFail(error, "details");
         }
       }
 
@@ -310,6 +386,19 @@ function createOrderUploadHandler({
           return dbFail(error, "submit");
         }
         if (r.changed) {
+          try {
+            const client = getDrive();
+            const extras = await repository.mixOrderExtras(order.id);
+            if (r.order.customerNotes || (extras && extras.artistName)) await portal.writeNotesFile(repository, client, r.order, extras);
+          } catch (error) {
+            log("error", "upload_notes_file_failed", { orderId: order.id, status: error && error.status, message: error && error.message });
+          }
+          try {
+            await portal.enqueueAnalysis(repository, order.id, "customer", env);
+          } catch (error) {
+            // The submission stands; staff can queue the analysis again.
+            log("error", "upload_analysis_queue_failed", { orderId: order.id, message: error && error.message });
+          }
           try {
             const email = getEmail();
             const send = (m) => sendEmail({ apiKey: email.apiKey, sender: email.sender, ...m });

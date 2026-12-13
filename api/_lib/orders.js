@@ -3,11 +3,15 @@
 // Mixing & Mastering orders: catalogue (mirror of migration 6, checked by
 // tests), file types, private upload links and their verification.
 //
-// Upload link: https://<site>/upload.html#t=<token>. The token is NOT
-// stored anywhere: it is base64url(order uuid ‖ link version ‖ HMAC-SHA256
-// (ORDER_LINK_SECRET, order id + version)[0..20]). The fragment (#) is never
-// sent to a server, so it does not appear in access logs or Referer headers;
-// the page sends it in the body of POST /api/mix-orders?op=upload. Revoking or
+// Upload link: https://<site>/upload.html#t=<token> (43 characters).
+//   token = base64url(HMAC-SHA256(ORDER_LINK_SECRET, order id ‖ link version ‖ nonce))
+// The nonce is 256 random bits stored per link version (migration 7); the
+// database stores only SHA-256(token) and finds the order by that hash. The
+// token itself is never stored: a copy of the database alone, or the secret
+// alone, cannot rebuild a link, and the same version always gives the same
+// link (e-mails can be re-sent). The fragment (#) is never sent to a
+// server, so it does not appear in access logs or Referer headers; the page
+// sends it in the body of POST /api/mix-orders?op=upload. Revoking or
 // renewing a link bumps link_version: every older link stops working.
 
 const crypto = require("crypto");
@@ -25,7 +29,7 @@ const VAT_BPS = 2100;
 // File types per profile, in display order (required first).
 const SLOTS = {
   beat_vocals: [
-    ["beat", true], ["lead_vocals", true], ["backing_vocals", false], ["adlibs", false], ["reference_mix", false],
+    ["beat", true], ["lead_vocals", true], ["backing_vocals", false], ["doubles", false], ["adlibs", false], ["reference_mix", false],
   ],
   stems: [["instrument_stems", true], ["vocal_stems", true], ["reference_mix", false]],
   stereo: [["stereo_mix", true], ["reference_track", false]],
@@ -34,6 +38,7 @@ const SLOT_LABELS = {
   beat: "Instrumental / beat",
   lead_vocals: "Lead vocals",
   backing_vocals: "Backing vocals",
+  doubles: "Doubles",
   adlibs: "Adlibs",
   reference_mix: "Reference mix",
   instrument_stems: "Instrumental stems",
@@ -61,30 +66,36 @@ function getLinkSecret(env = process.env) {
   return secret;
 }
 
-function mac(secret, orderId, version) {
-  return crypto.createHmac("sha256", secret).update(`mrkll-upload-link:${orderId}:${version}`).digest().subarray(0, 20);
+const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
+
+function deriveUploadToken(secret, orderId, version, nonce) {
+  if (!UUID_RE.test(orderId) || !Number.isInteger(version) || version < 1 || !/^[0-9a-f]{64}$/.test(String(nonce))) {
+    throw new Error("bad token input");
+  }
+  return crypto.createHmac("sha256", secret).update(`mrkll-upload-link:v2:${orderId}:${version}:${nonce}`).digest("base64url");
 }
 
-function signUploadToken(orderId, version, secret) {
-  if (!UUID_RE.test(orderId) || !Number.isInteger(version) || version < 1 || version > 65535) throw new Error("bad token input");
-  const id = Buffer.from(orderId.replace(/-/g, ""), "hex");
-  const v = Buffer.alloc(2);
-  v.writeUInt16BE(version);
-  return Buffer.concat([id, v, mac(secret, orderId, version)]).toString("base64url");
+function hashToken(token) {
+  return crypto.createHash("sha256").update(String(token)).digest("hex");
 }
 
-// { orderId, version } when the token is authentic (signature only: the
-// caller still checks version, revocation, expiry and payment in the DB).
-function readUploadToken(token, secret) {
-  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{51}$/.test(token)) return null;
-  const buf = Buffer.from(token, "base64url");
-  if (buf.length !== 38) return null;
-  const hex = buf.subarray(0, 16).toString("hex");
-  const orderId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-  const version = buf.readUInt16BE(16);
-  const expected = mac(secret, orderId, version);
-  if (!crypto.timingSafeEqual(expected, buf.subarray(18))) return null;
-  return { orderId, version };
+// Token of the CURRENT link version of an order (database: nonce + hash).
+async function issueUploadToken(repository, orderId, secret) {
+  const { version, nonce } = await repository.mixLinkNonce(orderId);
+  const token = deriveUploadToken(secret, orderId, Number(version), nonce);
+  await repository.mixRegisterToken(orderId, Number(version), hashToken(token));
+  return token;
+}
+
+async function issueUploadUrl(repository, siteUrl, orderId, secret) {
+  return uploadUrl(siteUrl, await issueUploadToken(repository, orderId, secret));
+}
+
+// The order of a token (current link version only), or null. The caller
+// still checks payment, revocation and expiry with linkProblem().
+async function orderByToken(repository, token) {
+  if (typeof token !== "string" || !TOKEN_RE.test(token)) return null;
+  return repository.mixOrderByToken(hashToken(token));
 }
 
 function uploadUrl(siteUrl, token) {
@@ -101,9 +112,50 @@ function linkProblem(order, version, now = Date.now()) {
   return null;
 }
 
+// What the customer sees of the order lifecycle (migration 7).
+const CUSTOMER_STATUS = {
+  pending_payment: "awaiting_payment",
+  payment_review: "payment_review",
+  paid_awaiting_files: "awaiting_files",
+  upload_in_progress: "uploading",
+  awaiting_analysis: "awaiting_technical_review",
+  analysis_in_progress: "awaiting_technical_review",
+  awaiting_technician_review: "awaiting_technical_review",
+  files_received: "awaiting_technical_review",
+  ready_for_production: "ready_for_production",
+  in_production: "in_production",
+  completed: "completed",
+  cancelled: "cancelled",
+  refunded: "refunded",
+  archived: "completed",
+};
+
+// Warnings of a file for the customer: the latest technical source, plus
+// the role check of the latest analysis job. Only codes, never metadata.
+function fileWarnings(extras, fileId) {
+  if (!extras) return [];
+  const rows = (extras.analysis || []).filter((a) => a.fileId === fileId);
+  const pick = ["worker", "server_header", "browser"].map((src) => rows.find((a) => a.source === src)).find(Boolean);
+  const out = new Set(pick ? pick.warnings || [] : []);
+  const job = (extras.jobs || []).find((j) => j.status === "done" && j.result);
+  const entry = job && Array.isArray(job.result.files) ? job.result.files.find((f) => f.fileId === fileId) : null;
+  if (entry) for (const w of entry.warnings || []) if (/^looks_like_/.test(w)) out.add(w);
+  return [...out].filter((w) => /^[a-z_]{2,40}$/.test(w));
+}
+
+function fileFormat(extras, fileId) {
+  if (!extras) return null;
+  const rows = (extras.analysis || []).filter((a) => a.fileId === fileId);
+  const pick = ["worker", "server_header", "browser"].map((src) => rows.find((a) => a.source === src)).find(Boolean);
+  const h = pick && pick.metadata && pick.metadata.header;
+  if (!h || !h.sampleRate) return null;
+  return { sampleRate: h.sampleRate, bitDepth: h.bitDepth, channels: h.channels, durationSec: h.durationSec == null ? null : h.durationSec };
+}
+
 // What the customer may see of their own order (no Drive ids, no history,
-// no payment ids).
-function publicOrder(o) {
+// no payment ids, no analysis internals).
+function publicOrder(o, extras = null) {
+  const lifecycle = extras && extras.lifecycle ? extras.lifecycle : null;
   return {
     reference: o.reference,
     serviceId: o.serviceId,
@@ -116,6 +168,9 @@ function publicOrder(o) {
     totalCents: o.totalCents,
     currency: o.currency,
     productionStatus: o.productionStatus,
+    lifecycle,
+    customerStatus: lifecycle ? CUSTOMER_STATUS[lifecycle] || null : null,
+    artistName: extras && extras.artistName ? extras.artistName : "",
     linkExpiresAt: o.linkExpiresAt,
     notes: o.customerNotes || "",
     filesSubmittedAt: o.filesSubmittedAt,
@@ -124,6 +179,8 @@ function publicOrder(o) {
     files: (o.files || []).map((f) => ({
       id: f.id, slot: f.slot, fileName: f.fileName, sizeBytes: Number(f.sizeBytes), status: f.status,
       checkNote: f.status === "rejected" ? f.checkNote || "" : "",
+      warnings: fileWarnings(extras, f.id),
+      format: fileFormat(extras, f.id),
     })),
   };
 }
@@ -134,5 +191,7 @@ function missingRequired(order) {
 
 module.exports = {
   SERVICES, VAT_BPS, SLOTS, SLOT_LABELS, UUID_RE,
-  vatOf, priceOf, getLinkSecret, signUploadToken, readUploadToken, uploadUrl, linkProblem, publicOrder, missingRequired,
+  TOKEN_RE, CUSTOMER_STATUS,
+  vatOf, priceOf, getLinkSecret, deriveUploadToken, hashToken, issueUploadToken, issueUploadUrl, orderByToken, uploadUrl,
+  linkProblem, publicOrder, missingRequired, fileWarnings,
 };

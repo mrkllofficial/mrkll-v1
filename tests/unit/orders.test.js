@@ -8,6 +8,8 @@ const orders = require("../../api/_lib/orders");
 const { validateOrder, buildOrderSessionParams } = require("../../api/_lib/mix-order-create");
 
 const SQL = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261215000000_mix_orders.sql"), "utf8");
+// Migration 7 replaces mix_slots (adds "doubles"); its list is the current one.
+const SQL7 = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261216000000_mix_portal.sql"), "utf8");
 const SECRET = "x".repeat(40);
 const ID = "3f2b9c1e-8d4a-4b6f-9a1c-2e5d7f8a9b0c";
 
@@ -22,7 +24,8 @@ test("catalogue: JS mirror = migration 6 (prices, VAT, file profiles)", () => {
     assert.equal(s.profile, profile, id);
     assert.equal(s.mastering, mastering === "true", id);
   }
-  const slots = [...SQL.matchAll(/\('(beat_vocals|stems|stereo)',\s*'(\w+)',\s*(true|false),\s*(\d)\)/g)];
+  const slots = [...SQL7.matchAll(/\('(beat_vocals|stems|stereo)',\s*'(\w+)',\s*(true|false),\s*(\d)\)/g)];
+  assert.equal(slots.length, 11);
   for (const profile of Object.keys(orders.SLOTS)) {
     const fromSql = slots.filter((m) => m[1] === profile).sort((a, b) => a[4] - b[4]).map((m) => [m[2], m[3] === "true"]);
     assert.deepEqual(orders.SLOTS[profile], fromSql, profile);
@@ -39,18 +42,33 @@ test("prices: approved VAT-exclusive prices, 21 % VAT, totals", () => {
   assert.equal(orders.priceOf("nope"), null);
 });
 
-test("upload link: authentic round trip; tampering, other secret or other version refused", () => {
-  const token = orders.signUploadToken(ID, 3, SECRET);
-  assert.match(token, /^[A-Za-z0-9_-]{51}$/);
-  assert.deepEqual(orders.readUploadToken(token, SECRET), { orderId: ID, version: 3 });
-  assert.equal(orders.readUploadToken(token, "y".repeat(40)), null);
-  const chars = token.split("");
-  chars[30] = chars[30] === "A" ? "B" : "A";
-  assert.equal(orders.readUploadToken(chars.join(""), SECRET), null);
-  assert.equal(orders.readUploadToken(token + "A", SECRET), null);
-  assert.equal(orders.readUploadToken(null, SECRET), null);
-  assert.notEqual(orders.signUploadToken(ID, 4, SECRET), token);
+test("upload link: secret + random nonce, only the SHA-256 is stored, lookup by hash", async () => {
+  const NONCE = "ab".repeat(32);
+  const token = orders.deriveUploadToken(SECRET, ID, 3, NONCE);
+  assert.match(token, orders.TOKEN_RE);
+  assert.equal(orders.deriveUploadToken(SECRET, ID, 3, NONCE), token, "same version, same link (e-mails can be re-sent)");
+  assert.notEqual(orders.deriveUploadToken("y".repeat(40), ID, 3, NONCE), token, "the nonce alone is not enough");
+  assert.notEqual(orders.deriveUploadToken(SECRET, ID, 3, "cd".repeat(32)), token, "the secret alone is not enough");
+  assert.notEqual(orders.deriveUploadToken(SECRET, ID, 4, NONCE), token);
+  assert.throws(() => orders.deriveUploadToken(SECRET, ID, 3, "short"));
+  assert.match(orders.hashToken(token), /^[0-9a-f]{64}$/);
+  assert.notEqual(orders.hashToken(token), token);
+  // issue: nonce from the database, hash registered, token never stored
+  const stored = [];
+  const repo = {
+    async mixLinkNonce() { return { version: 3, nonce: NONCE }; },
+    async mixRegisterToken(id, v, hash) { stored.push([id, v, hash]); return true; },
+    async mixOrderByToken(hash) { return stored.some((r) => r[2] === hash) ? { id: ID } : null; },
+  };
+  assert.equal(await orders.issueUploadToken(repo, ID, SECRET), token);
+  assert.deepEqual(stored, [[ID, 3, orders.hashToken(token)]]);
+  assert.doesNotMatch(JSON.stringify(stored), new RegExp(token));
+  assert.deepEqual(await orders.orderByToken(repo, token), { id: ID });
+  assert.equal(await orders.orderByToken(repo, token.slice(0, -1) + (token.endsWith("A") ? "B" : "A")), null);
+  assert.equal(await orders.orderByToken(repo, token + "A"), null, "wrong length: no database lookup");
+  assert.equal(await orders.orderByToken(repo, null), null);
   assert.equal(orders.uploadUrl("https://mrkll.com", token), `https://mrkll.com/upload.html#t=${token}`);
+  assert.equal(await orders.issueUploadUrl(repo, "https://mrkll.com", ID, SECRET), `https://mrkll.com/upload.html#t=${token}`);
   assert.throws(() => orders.getLinkSecret({ ORDER_LINK_SECRET: "short" }), /at least 32/);
   assert.throws(() => orders.getLinkSecret({}), /ORDER_LINK_SECRET/);
 });
@@ -81,13 +99,35 @@ test("portal view: no e-mail, phone, payment or Drive ids; delivery link only wh
   assert.equal(p.files[0].checkNote, "Clipping");
   assert.equal(p.slots[0].label, "Final stereo mix");
   assert.equal(orders.publicOrder({ ...o, productionStatus: "completed" }).deliveryUrl, "https://x");
+  // with the portal extras: lifecycle, artist, warnings and format, never analysis internals
+  const extras = {
+    lifecycle: "awaiting_technician_review", artistName: "Lil Test", originalsFolderId: "ORIG", driveSubfolders: { "02_DRUMS": "SUB" },
+    analysis: [
+      { fileId: "f", source: "browser", warnings: ["clipping"], metadata: { header: { sampleRate: 48000, bitDepth: 24, channels: 2, durationSec: 10 } } },
+      { fileId: "f", source: "server_header", warnings: ["clipping", "mono_content"], metadata: { header: { sampleRate: 44100, bitDepth: 24, channels: 2, durationSec: 10 } } },
+    ],
+    classifications: [{ fileId: "f", category: "kick", confidence: 0.9 }],
+    copies: [{ driveFileId: "COPY" }],
+    jobs: [{ status: "done", result: { files: [{ fileId: "f", warnings: ["looks_like_vocal", "x y"] }] } }],
+  };
+  const q = orders.publicOrder(o, extras);
+  assert.equal(q.customerStatus, "awaiting_technical_review");
+  assert.equal(q.artistName, "Lil Test");
+  assert.deepEqual(q.files[0].warnings, ["clipping", "mono_content", "looks_like_vocal"]);
+  assert.deepEqual(q.files[0].format, { sampleRate: 44100, bitDepth: 24, channels: 2, durationSec: 10 }, "server header wins over the browser");
+  assert.doesNotMatch(JSON.stringify(q), /ORIG|SUB|COPY|kick|0\.9/);
+  for (const l of ["pending_payment", "paid_awaiting_files", "upload_in_progress", "awaiting_analysis", "analysis_in_progress",
+    "awaiting_technician_review", "files_received", "ready_for_production", "in_production", "completed", "cancelled", "refunded", "archived", "payment_review"]) {
+    assert.ok(orders.CUSTOMER_STATUS[l], l);
+  }
 });
 
 test("order form validation", () => {
   const ok = validateOrder({ serviceId: "mix-bv", name: "  Ana   García ", email: "ANA@EXAMPLE.COM", phone: "", trackTitle: "Night", terms: true });
-  assert.deepEqual(ok.data, { serviceId: "mix-bv", name: "Ana García", email: "ana@example.com", phone: "", trackTitle: "Night" });
-  assert.deepEqual(validateOrder({ serviceId: "x", name: "A", email: "a@", phone: "abc", trackTitle: "t".repeat(121), terms: "yes" }).fields.sort(),
-    ["email", "name", "phone", "serviceId", "terms", "trackTitle"]);
+  assert.deepEqual(ok.data, { serviceId: "mix-bv", name: "Ana García", email: "ana@example.com", phone: "", trackTitle: "Night", artistName: "" });
+  assert.equal(validateOrder({ serviceId: "mix-bv", name: "Ana", email: "a@b.co", artistName: "  Lil   Test ", terms: true }).data.artistName, "Lil Test");
+  assert.deepEqual(validateOrder({ serviceId: "x", name: "A", email: "a@", phone: "abc", trackTitle: "t".repeat(121), artistName: "<b>", terms: "yes" }).fields.sort(),
+    ["artistName", "email", "name", "phone", "serviceId", "terms", "trackTitle"]);
 });
 
 test("Stripe session: amounts from the order, tagged as an order, card only", () => {

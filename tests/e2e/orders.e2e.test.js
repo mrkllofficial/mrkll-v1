@@ -145,7 +145,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
 
     const hook = await server.payMixOrder(sessionId);
     assert.equal(hook.status, 200, JSON.stringify(hook.json));
-    await page.waitForURL(/upload\.html#t=[A-Za-z0-9_-]{51}$/, { timeout: 20000 });
+    await page.waitForURL(/upload\.html#t=[A-Za-z0-9_-]{43}$/, { timeout: 20000 });
     uploadUrl = page.url();
     await page.waitForSelector('[data-slot="beat"]');
     assert.match(await page.textContent("#portalLead"), /Hi Ana García/);
@@ -153,7 +153,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     assert.equal(await page.isDisabled("#portalSubmit"), true);
     assert.match(await page.textContent("#portalMissing"), /Missing: Instrumental \/ beat.*Missing: Lead vocals/);
     const tags = await page.$$eval(".slot-card", (cards) => cards.map((c) => [c.dataset.slot, c.querySelector(".tag").textContent]));
-    assert.deepEqual(tags, [["beat", "Required"], ["lead_vocals", "Required"], ["backing_vocals", "Optional"], ["adlibs", "Optional"], ["reference_mix", "Optional"]]);
+    assert.deepEqual(tags, [["beat", "Required"], ["lead_vocals", "Required"], ["backing_vocals", "Optional"], ["doubles", "Optional"], ["adlibs", "Optional"], ["reference_mix", "Optional"]]);
     const kinds = orders.mailer.kinds();
     assert.ok(kinds.includes("order_paid_customer") && kinds.includes("order_paid_studio"), kinds.join());
     assert.ok(orders.mailer.sent.find((m) => m.tags[1] === "order_paid_customer").text.includes(uploadUrl.replace("localhost", "127.0.0.1")) ||

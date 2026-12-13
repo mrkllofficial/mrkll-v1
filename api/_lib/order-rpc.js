@@ -1,6 +1,6 @@
 "use strict";
 
-// Repository methods for Mixing & Mastering orders (migration 6). One spec,
+// Repository methods for Mixing & Mastering orders (migrations 6 and 7). One spec,
 // two implementations: Supabase RPC (api/_lib/db.js) and direct PostgreSQL
 // in tests (tests/helpers/pg-repository.js). Every SQL function returns one
 // value (jsonb, uuid, boolean or text).
@@ -25,6 +25,31 @@ const ORDER_METHODS = {
   mixAdminCheckFile: ["mix_admin_check_file", [["p_file", "uuid"], ["p_accept", "boolean"], ["p_note", "text"], ["p_actor", "text"]]],
   mixAdminSetStatus: ["mix_admin_set_status", [["p_order", "uuid"], ["p_status", "text"], ["p_delivery_url", "text"], ["p_actor", "text"]]],
   mixAdminLink: ["mix_admin_link", [["p_order", "uuid"], ["p_action", "text"], ["p_days", "int"], ["p_actor", "text"]]],
+  // migration 7 (portal)
+  mixLinkNonce: ["mix_link_nonce", [["p_order", "uuid"]]],
+  mixRegisterToken: ["mix_register_token", [["p_order", "uuid"], ["p_version", "int"], ["p_hash", "text"]]],
+  mixOrderByToken: ["mix_order_by_token", [["p_hash", "text"]]],
+  mixLifecycle: ["mix_lifecycle", [["p_order", "uuid"]]],
+  mixOrderExtras: ["mix_order_extras", [["p_order", "uuid"]]],
+  mixSetDetails: ["mix_set_details", [["p_order", "uuid"], ["p_artist", "text"], ["p_track", "text"]]],
+  mixSetFileRole: ["mix_set_file_role", [["p_order", "uuid"], ["p_file", "uuid"], ["p_slot", "text"], ["p_actor", "text"], ["p_staff", "boolean"]]],
+  mixSaveFileAnalysis: ["mix_save_file_analysis", [["p_order", "uuid"], ["p_file", "uuid"], ["p_source", "text"], ["p_analyzer", "text"], ["p_metadata", "jsonb"], ["p_warnings", "text[]"]]],
+  mixSetOriginalsFolder: ["mix_set_originals_folder", [["p_order", "uuid"], ["p_folder", "text"]]],
+  mixSetSubfolder: ["mix_set_subfolder", [["p_order", "uuid"], ["p_key", "text"], ["p_folder", "text"]]],
+  mixFindCopy: ["mix_find_copy", [["p_file", "uuid"], ["p_folder_key", "text"]]],
+  mixNextCopyIndex: ["mix_next_copy_index", [["p_order", "uuid"], ["p_prefix", "text"]]],
+  mixRegisterCopy: ["mix_register_copy", [["p_order", "uuid"], ["p_file", "uuid"], ["p_folder_key", "text"], ["p_dest_name", "text"], ["p_drive_file", "text"], ["p_actor", "text"]]],
+  mixRenameCopy: ["mix_rename_copy", [["p_copy", "bigint"], ["p_name", "text"], ["p_actor", "text"]]],
+  mixRelocateCopy: ["mix_relocate_copy", [["p_copy", "bigint"], ["p_folder_key", "text"], ["p_name", "text"], ["p_actor", "text"]]],
+  mixEnqueueAnalysis: ["mix_enqueue_analysis", [["p_order", "uuid"], ["p_actor", "text"]]],
+  mixClaimJob: ["mix_claim_job", [["p_worker", "text"], ["p_lease_seconds", "int"], ["p_job", "bigint"]]],
+  mixFinishJob: ["mix_finish_job", [["p_job", "bigint"], ["p_worker", "text"], ["p_ok", "boolean"], ["p_result", "jsonb"], ["p_error", "text"]]],
+  mixRecordClassification: ["mix_record_classification", [["p_file", "uuid"], ["p_job", "bigint"], ["p_category", "text"], ["p_family", "text"],
+    ["p_confidence", "numeric"], ["p_margin", "numeric"], ["p_alternatives", "jsonb"], ["p_model", "text"], ["p_calibrated", "boolean"],
+    ["p_decision", "text"], ["p_reasons", "text[]"]]],
+  mixDecideClassification: ["mix_decide_classification", [["p_id", "bigint"], ["p_action", "text"], ["p_category", "text"], ["p_family", "text"], ["p_actor", "text"]]],
+  mixAdminArchive: ["mix_admin_archive", [["p_order", "uuid"], ["p_actor", "text"]]],
+  mixAdminList2: ["mix_admin_list2", [["p_limit", "int"], ["p_include_archived", "boolean"]]],
 };
 
 // Positional arguments of a method, in spec order.

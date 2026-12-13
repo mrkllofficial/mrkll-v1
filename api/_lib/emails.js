@@ -353,6 +353,18 @@ const templates = {
     };
   },
 
+  // Google Drive is (nearly) full: uploads are blocked until space is freed.
+  // No paid storage is ever enabled automatically.
+  drive_quota_studio({ reference, freeBytes, neededBytes }) {
+    const gb = (n) => `${(Number(n) / 1073741824).toFixed(2)} GB`;
+    return {
+      subject: oneLine(`Google Drive is full — uploads blocked${reference ? ` (${reference})` : ""}`),
+      ...studioLayout("Upload blocked: Drive storage", [
+        ["Order", reference || "—"], ["Free space", freeBytes == null ? "unknown" : gb(freeBytes)], ["File size", gb(neededBytes || 0)],
+      ], "A customer could not upload because the MRKLL Google Drive has no space left. Free up space (or decide on more storage yourself); nothing was bought or changed automatically. The customer was asked to try again later."),
+    };
+  },
+
   order_completed_customer(o) {
     return {
       subject: oneLine(`MRKLL Studios — your ${o.serviceName.includes("Mastering") || o.serviceName.includes("Master") ? "master" : "mix"} is ready (${o.reference})`),
