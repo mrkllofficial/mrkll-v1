@@ -5,7 +5,10 @@
 // Used by order-success.html after Stripe Checkout. Only the webhook can
 // mark an order paid; this endpoint reads. When the order IS paid it also
 // returns the private upload link (the Checkout session id is a long random
-// value only the paying browser receives from Stripe).
+// value only the paying browser receives from Stripe) — but only during the
+// first 24 hours after the payment and only the ORIGINAL link: once staff
+// revoke or renew it, the session id (kept in browser history) no longer
+// reveals the new link; the customer uses the e-mailed one.
 //
 // 200 { status, reference, serviceName, trackTitle, netCents, vatCents, totalCents, currency, uploadUrl?, testMode }
 //     status: paid | processing (Stripe says paid, webhook not processed yet)
@@ -19,6 +22,7 @@ const stripeLib = require("./stripe");
 const orders = require("./orders");
 
 const SESSION_ID_RE = /^cs_(test|live)_[A-Za-z0-9_]{8,250}$/;
+const LINK_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 function createMixOrderStatusHandler({
   getRepository = db.getRepository,
@@ -59,7 +63,8 @@ function createMixOrderStatusHandler({
 
     if (order.status === "paid") {
       let uploadUrl = null;
-      if (!orders.linkProblem(order, order.linkVersion, now())) {
+      const fresh = order.linkVersion === 1 && order.paidAt && now() - new Date(order.paidAt).getTime() < LINK_WINDOW_MS;
+      if (fresh && !orders.linkProblem(order, order.linkVersion, now())) {
         try {
           uploadUrl = orders.uploadUrl(site.siteUrl, orders.signUploadToken(order.id, order.linkVersion, getSecret()));
         } catch (error) {

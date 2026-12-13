@@ -52,6 +52,8 @@ const LINK_ERRORS = {
 
 const DB_ERRORS = {
   ORDER_NOT_PAID: [403, "This order is not paid, so files cannot be uploaded."],
+  ORDER_LINK_REVOKED: [403, "This upload link has been replaced. Please use the latest link we sent you, or contact us."],
+  ORDER_LINK_EXPIRED: [410, "This upload link has expired. Contact us and we will send you a new one."],
   ORDER_FILES_LOCKED: [409, "Your files have been checked and production has started: uploads are closed. Contact us if you need to change something."],
   ORDER_INVALID_SLOT: [400, "This file type does not belong to your order."],
   ORDER_TOO_MANY_FILES: [409, "This order already has the maximum number of files (100). Contact us if you need more."],
@@ -223,6 +225,17 @@ function createOrderUploadHandler({
           return sendError(res, 400, "INVALID_INPUT", "Invalid upload.");
         }
         if (row.status === "received" || row.status === "accepted") return reply(order);
+        // Only a running upload can be completed, only while uploads are open,
+        // and only with a Drive file that no other file of the order uses:
+        // the mismatch clean-up below must never trash a file already received.
+        if (row.status !== "uploading") return sendError(res, 409, "ORDER_FILE_NOT_UPLOADING", DB_ERRORS.ORDER_FILE_NOT_UPLOADING[1]);
+        if (!["awaiting_files", "files_submitted"].includes(order.productionStatus)) {
+          return sendError(res, 409, "ORDER_FILES_LOCKED", DB_ERRORS.ORDER_FILES_LOCKED[1]);
+        }
+        if ((order.files || []).some((x) => x.id !== fileId && x.driveFileId === driveFileId)) {
+          log("error", "upload_drive_file_reused", { orderId: order.id, slot: row.slot });
+          return sendError(res, 409, "UPLOAD_VERIFY_FAILED", "This upload does not match your file. Please upload it again.");
+        }
         let f;
         try {
           f = await getDrive().getFile(driveFileId);
@@ -232,6 +245,7 @@ function createOrderUploadHandler({
         const checks = {
           inFolder: Array.isArray(f.parents) && f.parents.includes(order.driveFolderId),
           sameOrder: Boolean(f.appProperties && f.appProperties.mrkll_order === order.id),
+          sameSlot: Boolean(f.appProperties && f.appProperties.slot === row.slot),
           notTrashed: f.trashed !== true,
           size: Number(f.size) === Number(row.sizeBytes),
           md5: String(f.md5Checksum || "").toLowerCase() === md5 && md5 === String(row.clientMd5 || "").toLowerCase(),
@@ -239,6 +253,7 @@ function createOrderUploadHandler({
         if (!Object.values(checks).every(Boolean)) {
           log("error", "upload_verify_mismatch", { orderId: order.id, slot: row.slot, checks });
           try {
+            // trash only a file of this order's folder that no row references
             if (checks.inFolder && checks.sameOrder) await getDrive().trashFile(driveFileId);
             await repository.mixRemoveFile(order.id, fileId);
           } catch (error) {

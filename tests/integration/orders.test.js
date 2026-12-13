@@ -158,7 +158,7 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     assert.equal(mailer.sent.length, count, "a repeated webhook sends nothing new");
   });
 
-  let token;
+  let token, goodBeat;
   await t.test("portal: required and optional file types for Beat + Vocals", async () => {
     token = await tokenOf(bv);
     const r = await call(token, "get");
@@ -178,11 +178,30 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     assert.ok(drive.state.trashed.includes(bad.file.id), "the corrupted copy is moved to the trash");
     const good = await sendFile(token, "beat", crypto.randomBytes(5000));
     assert.equal(good.done.status, 200, good.done.body);
+    goodBeat = good.file.id;
     assert.deepEqual(good.done.json.order.slots.find((s) => s.slot === "beat").received, true);
     const session = drive.state.sessions.get(good.start.uploadUrl);
     assert.equal(session.origin, SITE, "the server passed the site Origin to Google (CORS)");
     assert.equal(session.parentId, (await pool.query("select drive_folder_id from mix_orders where id = $1", [bv.id])).rows[0].drive_folder_id,
       "file goes to the order's own folder");
+  });
+
+  await t.test("upload: completing with another file of the order is refused and never trashes a received file", async () => {
+    const bytes = crypto.randomBytes(1200);
+    const s = await call(token, "start", { slot: "backing_vocals", name: "bv.wav", size: bytes.length, mimeType: "audio/wav", md5: md5(bytes) });
+    assert.equal(s.status, 200);
+    const trashedBefore = drive.state.trashed.length;
+    const r = await call(token, "complete", { fileId: s.json.fileId, driveFileId: goodBeat, md5: md5(bytes) });
+    assert.equal(r.status, 409);
+    assert.equal(r.json.error.code, "UPLOAD_VERIFY_FAILED");
+    assert.equal(drive.state.trashed.length, trashedBefore, "nothing trashed");
+    assert.equal(drive.state.files.get(goodBeat).trashed, false, "the received beat is intact");
+    assert.equal((await call(token, "get")).json.order.slots.find((x) => x.slot === "beat").received, true);
+    // a removed upload can no longer be completed
+    assert.equal((await call(token, "remove", { fileId: s.json.fileId })).status, 200);
+    const gone = await call(token, "complete", { fileId: s.json.fileId, driveFileId: goodBeat, md5: md5(bytes) });
+    assert.equal(gone.status, 400);
+    assert.equal(drive.state.trashed.length, trashedBefore);
   });
 
   await t.test("resume: the offset of an interrupted upload, only for this order's sessions", async () => {
@@ -234,6 +253,7 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     const renewed = await staffPost({ action: "link", id: other.id, mode: "renew", days: 5 });
     const newToken = renewed.json.uploadUrl.split("#t=")[1];
     assert.equal((await call(newToken, "get")).status, 200);
+    assert.equal(await tokenOf(other), null, "the success page (Checkout session id) never reveals a renewed link");
     assert.equal((await call(otherToken, "get")).status, 403, "older links stay invalid after renewal");
     await pool.query("update mix_orders set link_expires_at = now() - interval '1 minute' where id = $1", [other.id]);
     const expired = await call(newToken, "get");
@@ -295,6 +315,9 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     assert.match(mailer.sent[before].text, /https:\/\/drive\.google\.com\/drive\/folders\/DELIVERY/);
     const portal = await call(token, "get");
     assert.equal(portal.json.order.deliveryUrl, "https://drive.google.com/drive/folders/DELIVERY");
+    const late = await staffPost({ action: "check_file", fileId: received[0].id, accept: false, note: "too late now" });
+    assert.equal(late.status, 409, "files of a completed order cannot be re-checked");
+    assert.equal(late.json.error.code, "ORDER_FILES_LOCKED");
     const audit = (await staffGet({ id: bv.id })).json.events.filter((e) => e.actor === "Tech").map((e) => e.action);
     assert.deepEqual(audit.slice(-3), ["status_files_received", "status_in_production", "status_completed"]);
   });
@@ -311,6 +334,47 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     const r = await ev.deliver(webhook, ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: `pi_${o.id.slice(0, 8)}`, amount: 5929 })));
     assert.equal(r.json.result, "order_refunded");
     assert.equal((await call(tk, "get")).json.error.code, "ORDER_REFUNDED");
+  });
+
+  await t.test("success page: the upload link only during the first 24 hours", async () => {
+    const o = await order("master");
+    await pay(o);
+    assert.ok(await tokenOf(o));
+    await pool.query("update mix_orders set paid_at = now() - interval '25 hours' where id = $1", [o.id]);
+    const later = await invoke(status, { query: { session_id: o.sessionId } });
+    assert.equal(later.json.status, "paid");
+    assert.equal(later.json.uploadUrl, null, "after 24 h the customer uses the e-mailed link");
+  });
+
+  await t.test("refund delivered BEFORE the payment confirmation: order refunded, no link, no paid e-mails", async () => {
+    const o = await order("master");
+    const pi = `pi_${o.id.slice(0, 8)}`;
+    const early = await ev.deliver(webhook, ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: pi, amount: 5929 })));
+    assert.equal(early.status, 200);
+    const before = mailer.sent.length;
+    const r = await pay(o);
+    assert.equal(r.status, 200, r.body);
+    assert.equal(r.json.result, "order_refunded");
+    assert.equal(mailer.sent.length, before, "no confirmation or upload link e-mailed");
+    assert.equal((await invoke(status, { query: { session_id: o.sessionId } })).json.status, "refunded");
+    assert.equal((await call(orders.signUploadToken(o.id, 1, LINK_SECRET), "get")).json.error.code, "ORDER_REFUNDED");
+  });
+
+  await t.test("refund: a temporary database error is retried (500), never skipped", async () => {
+    const o = await order("master");
+    await pay(o);
+    const failing = Object.create(repo);
+    failing.mixRecordRefund = async () => { throw Object.assign(new Error("connection reset"), { code: "ECONNRESET" }); };
+    const flaky = createWebhookHandler({
+      getRepository: () => failing, getStripe: () => sdk, getSecret: () => ev.WEBHOOK_SECRET, getEmail: () => ev.EMAIL_CONFIG,
+      getLivemode: () => false, sendEmail: mailer.send, getSiteHost: () => new URL(SITE).host,
+      getOrderLinkSecret: () => LINK_SECRET, getSiteUrl: () => SITE,
+    });
+    const event = ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: `pi_${o.id.slice(0, 8)}`, amount: 5929 }));
+    assert.equal((await ev.deliver(flaky, event)).status, 500, "Stripe will retry");
+    assert.equal((await pool.query("select status from mix_orders where id = $1", [o.id])).rows[0].status, "paid", "nothing recorded wrongly");
+    const retry = await ev.deliver(webhook, event);
+    assert.equal(retry.json.result, "order_refunded", "the retry applies the refund");
   });
 
   await t.test("checkout expired: unpaid order closed, no e-mail", async () => {

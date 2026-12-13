@@ -32,6 +32,7 @@ const ERRORS = {
   ORDER_NOT_FOUND: [404, "Order not found."],
   ORDER_FILE_NOT_FOUND: [404, "File not found or not checkable."],
   ORDER_NOT_PAID: [409, "This order is not paid."],
+  ORDER_FILES_LOCKED: [409, "Files can no longer be checked: production has started or the order is closed. Move it back to \"awaiting files\" first."],
   ORDER_BAD_TRANSITION: [409, "This step is not possible from the current status."],
   ORDER_FILES_NOT_CHECKED: [409, "Accept every required file before marking the files as received."],
   ORDER_DELIVERY_URL_REQUIRED: [400, "Enter the https delivery link before completing the order."],

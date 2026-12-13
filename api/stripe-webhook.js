@@ -38,6 +38,9 @@ const stripeLib = require("./_lib/stripe");
 const orderWebhook = require("./_lib/order-webhook");
 const { getLinkSecret } = require("./_lib/orders");
 
+// "function / table does not exist" (Postgres, PostgREST): migration 6 not applied.
+const ORDERS_NOT_INSTALLED = new Set(["42883", "42P01", "PGRST202", "PGRST205"]);
+
 const HANDLED = new Set([
   "checkout.session.completed",
   "checkout.session.async_payment_succeeded",
@@ -306,14 +309,17 @@ async function handleReleased(ctx, session, bookingId, reason) {
 async function handleRefund(ctx, charge) {
   const paymentIntent = idOf(charge.payment_intent);
   if (!paymentIntent) return "ignored";
-  // Mixing & Mastering order? (Before migration 6 is applied the function
-  // does not exist: bookings must keep working, so errors fall through.)
+  // Mixing & Mastering order? Before migration 6 is applied the function
+  // does not exist: bookings must keep working, so ONLY that error falls
+  // through. Any other failure is retried (500): a refund must never be
+  // lost while the order stays paid with an open upload link.
   if (typeof ctx.repository.mixRecordRefund === "function") {
     let order = null;
     try {
       order = await ctx.repository.mixRecordRefund(paymentIntent, Number(charge.amount_refunded) >= Number(charge.amount));
     } catch (error) {
-      log("info", "order_refund_check_skipped", { message: error && error.message });
+      if (!ORDERS_NOT_INSTALLED.has(error && error.code)) throw error;
+      log("info", "order_refund_check_skipped", { code: error.code });
     }
     if (order) return order.status === "refunded" ? "order_refunded" : "order_partial_refund";
   }

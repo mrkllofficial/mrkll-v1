@@ -55,7 +55,7 @@
         var attention = o.status === "needs_review" || o.productionStatus === "files_submitted";
         tr.setAttribute("data-attention", String(attention));
         var c1 = el("td"); c1.appendChild(el("strong", null, o.reference)); c1.appendChild(el("small", null, o.serviceName + (o.trackTitle ? " · " + o.trackTitle : ""))); c1.appendChild(el("small", null, when(o.createdAt)));
-        var c2 = el("td"); c2.appendChild(el("span", null, o.customerName)); c2.appendChild(el("small", null, o.customerEmail));
+        var c2 = el("td"); c2.appendChild(el("span", null, o.customerName || "(personal data removed)")); c2.appendChild(el("small", null, o.customerEmail || ""));
         var c3 = el("td"); c3.appendChild(el("span", null, PAY[o.status] || o.status)); c3.appendChild(el("small", null, euros(o.totalCents)));
         var c4 = el("td", null, o.filesReceived + " received" + (o.missingRequired ? " · " + o.missingRequired + " required missing" : ""));
         var c5 = el("td", null, o.status === "paid" ? PROD[o.productionStatus] || o.productionStatus : "—");
@@ -90,7 +90,7 @@
     $("or-detail-title").textContent = o.reference + " · " + o.serviceName;
     var facts = $("orFacts");
     facts.textContent = "";
-    [["Customer", o.customerName], ["E-mail", o.customerEmail], ["Phone", o.customerPhone || "—"], ["Track", o.trackTitle || "—"],
+    [["Customer", o.customerName || "(personal data removed)"], ["E-mail", o.customerEmail || "—"], ["Phone", o.customerPhone || "—"], ["Track", o.trackTitle || "—"],
       ["Payment", (PAY[o.status] || o.status) + " · " + euros(o.amountPaidCents || 0) + " of " + euros(o.totalCents) + " (VAT " + euros(o.vatCents) + ")" + (o.paidAt ? " · " + when(o.paidAt) : "")],
       ["Production", PROD[o.productionStatus] || o.productionStatus], ["Files submitted", when(o.filesSubmittedAt)],
       ["Upload link", o.linkRevokedAt ? "Revoked " + when(o.linkRevokedAt) : "Valid until " + when(o.linkExpiresAt) + " (version " + o.linkVersion + ")"],
