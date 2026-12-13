@@ -20,7 +20,7 @@ Ordine consigliato: **1 → 2 → 3 → 4 → 5**, poi i test del punto 6.
 
 ---
 
-## 0a. Deploy della Preview fallito (risolto nel codice, da confermare)
+## 0a. Deploy della Preview fallito (risolto)
 
 I deploy Vercel dei commit da `e30c78d` a `82ad552` risultano **falliti** su
 GitHub. L'ultimo riuscito (`3e1a21d`) aveva 10 funzioni in `/api`; con gli
@@ -29,9 +29,9 @@ ammette al massimo **12** per deployment. Le tre funzioni pubbliche degli
 ordini sono ora una sola (`/api/mix-orders?op=create|status|upload`): il totale
 è 12, e un test automatico impedisce di superarlo di nuovo.
 
-Non posso leggere i log di Vercel da qui: se anche il prossimo deploy fallisce,
-apri **Vercel → Deployments → il deploy fallito → Build Logs** e mandami lo
-screenshot dell'errore (non contiene segreti).
+Confermato: il deploy di `7cb7b64` (12 funzioni) è riuscito. Se un deploy
+futuro fallisce, apri **Vercel → Deployments → il deploy fallito → Build Logs**
+e mandami lo screenshot dell'errore (non contiene segreti).
 
 ## 0. Il controllo che fai dal browser
 
