@@ -163,11 +163,12 @@
         <h2 id="orders-title" class="h3">Mixing &amp; Mastering orders</h2>
         <button type="button" class="btn btn--secondary btn--small" id="orRefresh">Refresh</button>
       </div>
-      <p class="admin-hint">Paid online. Production never starts by itself: check the files, then move the order forward. Files are in the order's Google Drive folder.</p>
+      <p class="admin-hint">Paid online. Production never starts by itself: check the files, then move the order forward. Originals are in the order's Google Drive folder (01_ORIGINALS, never changed); organised copies appear when you accept or classify a file.</p>
+      <label class="admin-hint or-archived"><input type="checkbox" id="orArchived"> Show archived orders</label>
       <p class="form-status" id="orStatus" role="status" aria-live="polite"></p>
       <div class="or-table-wrap">
         <table class="or-table">
-          <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Payment</th><th scope="col">Files</th><th scope="col">Production</th><th scope="col"><span class="visually-hidden">Open</span></th></tr></thead>
+          <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Payment</th><th scope="col">Files</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Open</span></th></tr></thead>
           <tbody id="orList"></tbody>
         </table>
       </div>
@@ -179,6 +180,8 @@
         <button type="button" class="btn btn--secondary btn--small" id="orClose">Close</button>
       </div>
       <dl class="ag-summary" id="orFacts"></dl>
+      <h3 class="h4">Audio analysis</h3>
+      <div id="orAnalysis" class="ag-list"></div>
       <h3 class="h4">Files</h3>
       <div id="orFiles" class="ag-list"></div>
       <h3 class="h4">Customer notes</h3>
@@ -194,8 +197,13 @@
         <button type="button" class="btn btn--secondary btn--small" id="orRenew">Send a new link (old one stops working)</button>
         <button type="button" class="btn btn--secondary btn--small" id="orRevoke">Revoke link</button>
       </div>
+      <h3 class="h4">Review decisions</h3>
+      <ol id="orDecisions" class="ag-audit"></ol>
       <h3 class="h4">History</h3>
       <ol id="orEvents" class="ag-audit"></ol>
+      <div class="form-actions">
+        <button type="button" class="btn btn--secondary btn--small" id="orArchive" hidden>Archive order (deletes nothing)</button>
+      </div>
     </section>
 
     <section class="admin-card" aria-labelledby="audit-title">
@@ -215,6 +223,7 @@
 <script src="js/site-config.js"></script>
 <script src="js/main.js"></script>
 <script src="js/admin.js"></script>
+<script src="js/audio-analysis.js"></script>
 <script src="js/admin-orders.js"></script>
 </body>
 </html>

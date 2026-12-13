@@ -2,7 +2,9 @@
  *
  * The link token stays in the URL fragment and is only sent in the body of
  * POST /api/mix-orders?op=upload. For each file the page
- *   1. computes the MD5 locally,
+ *   1. computes the MD5 locally and, in the same pass, measures the audio
+ *      (js/audio-analysis.js: format, peak, clipping, silence, mono…);
+ *      only these numbers are sent, as information for the engineer,
  *   2. asks the server for a one-file Google Drive upload session,
  *   3. sends the bytes DIRECTLY to Google in 8 MiB chunks (nothing passes
  *      through our servers), resuming from the offset Google confirms after
@@ -17,17 +19,38 @@
 
   var core = window.MrkllUpload;
   var cfg = window.MrkllOrders || { SLOT_HINTS: {} };
+  var A = window.MrkllAudio || null;
   var $ = function (id) { return document.getElementById(id); };
-  var m = /[#&]t=([A-Za-z0-9_-]{51})(?:&|$)/.exec(window.location.hash || "");
+  var m = /[#&]t=([A-Za-z0-9_-]{43})(?:&|$)/.exec(window.location.hash || "");
   var token = m ? m[1] : null;
 
+  // What the customer sees of the order lifecycle (customerStatus from the API).
   var STATUS = {
-    awaiting_files: "Waiting for your files",
-    files_submitted: "Files sent — being checked",
-    files_received: "Files checked — production starts soon",
+    awaiting_files: "Awaiting your files",
+    uploading: "Uploading",
+    awaiting_technical_review: "Awaiting technical review",
+    ready_for_production: "Ready for production",
     in_production: "In production",
     completed: "Completed",
+    payment_review: "Payment being checked",
+    cancelled: "Cancelled",
+    refunded: "Refunded",
   };
+  var LEGACY = { awaiting_files: "awaiting_files", files_submitted: "awaiting_technical_review", files_received: "ready_for_production",
+    in_production: "in_production", completed: "completed" };
+  function warningText(code) {
+    return (A && A.WARNING_TEXT[code]) || code.replace(/_/g, " ");
+  }
+  function formatLine(f) {
+    if (!f) return "";
+    var parts = [(f.sampleRate / 1000).toString().replace(/\.0+$/, "") + " kHz", f.bitDepth + "-bit",
+      f.channels === 1 ? "mono" : f.channels === 2 ? "stereo" : f.channels + " channels"];
+    if (f.durationSec != null) {
+      var sec = Math.round(f.durationSec);
+      parts.push(Math.floor(sec / 60) + ":" + ("0" + (sec % 60)).slice(-2));
+    }
+    return parts.join(" · ");
+  }
 
   var state = { order: null, chunk: 8 * 1048576, max: 5 * 1073741824, jobs: [], running: false, seq: 0 };
 
@@ -109,13 +132,34 @@
     }, function () { return { status: 0, range: null, json: null }; });
   }
 
+  // One read of the file: MD5 for the integrity check and, for WAV/AIFF,
+  // the audio measurements. A measurement problem never stops the upload.
   function md5Of(file, onProgress) {
     var h = new core.Md5();
     var step = 16 * 1048576;
+    var analyzer = null, header = null, analysisFailed = !A;
+    function feed(bytes, pos) {
+      if (analysisFailed) return;
+      try {
+        if (pos === 0) {
+          header = A.parseHeader(bytes.subarray(0, Math.min(bytes.length, 1048576)), file.size);
+          if (header.sampleRate) analyzer = A.createAnalyzer(header);
+        }
+        if (analyzer && !analyzer.done) analyzer.push(bytes);
+      } catch (e) { analysisFailed = true; analyzer = null; }
+    }
     function next(pos) {
-      if (pos >= file.size) return Promise.resolve(h.hex());
+      if (pos >= file.size) {
+        var analysis = null;
+        if (!analysisFailed && header) {
+          try { analysis = { header: A.publicHeader(header), features: analyzer ? analyzer.result() : null }; } catch (e) { analysis = null; }
+        }
+        return Promise.resolve({ md5: h.hex(), analysis: analysis });
+      }
       return file.slice(pos, Math.min(pos + step, file.size)).arrayBuffer().then(function (buf) {
-        h.update(new Uint8Array(buf));
+        var bytes = new Uint8Array(buf);
+        h.update(bytes);
+        feed(bytes, pos);
         onProgress(Math.min(pos + step, file.size));
         return next(pos + step);
       });
@@ -174,13 +218,16 @@
           job.progress = done / job.size;
           setJob(job, "hashing", "Preparing (checksum)… " + Math.floor(job.progress * 100) + " %");
         });
-      }).then(function (md5) {
-        job.md5 = md5;
+      }).then(function (out) {
+        job.md5 = out.md5;
         setJob(job, "starting", "Starting the upload…");
-        return api("start", { slot: job.slot, name: job.name, size: job.size, mimeType: job.file.type || "application/octet-stream", md5: md5 });
+        var body = { slot: job.slot, name: job.name, size: job.size, mimeType: job.file.type || "application/octet-stream", md5: out.md5 };
+        if (out.analysis) body.analysis = out.analysis;
+        return api("start", body);
       }).then(function (r) {
         if (linkFailure(r)) throw new Error("link");
         if (r.status !== 200) { job.fatal = true; setJob(job, "error", errorText(r, "The upload could not start."), "error"); throw new Error("start"); }
+        job.warnings = r.json.warnings || [];
         job.fileId = r.json.fileId;
         job.uploadUrl = r.json.uploadUrl;
         job.chunk = r.json.chunkBytes || state.chunk;
@@ -353,8 +400,37 @@
     var bar = el("progress");
     bar.max = 100;
     row.appendChild(bar);
+    if (job.warnings && job.warnings.length) row.appendChild(warningList(job.warnings));
     fillJob(row, job);
     return row;
+  }
+  function warningList(codes) {
+    var ul = el("ul", "slot-file-warnings");
+    codes.forEach(function (c) { ul.appendChild(el("li", null, warningText(c))); });
+    return ul;
+  }
+  function roleSelect(f) {
+    var wrap = el("label", "slot-file-role");
+    wrap.appendChild(el("span", null, "File type"));
+    var sel = el("select");
+    (state.order.slots || []).forEach(function (s) {
+      var opt = el("option", null, s.label);
+      opt.value = s.slot;
+      if (s.slot === f.slot) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    sel.addEventListener("change", function () {
+      sel.disabled = true;
+      api("role", { fileId: f.id, slot: sel.value }).then(function (r) {
+        if (linkFailure(r)) return;
+        if (r.status !== 200) { notice(errorText(r), "error"); sel.disabled = false; return; }
+        state.order = r.json.order;
+        notice("File type changed.", "ok");
+        render();
+      });
+    });
+    wrap.appendChild(sel);
+    return wrap;
   }
   function fillJob(row, job) {
     var stateText = row.querySelector(".slot-file-state");
@@ -401,6 +477,10 @@
       if (canEdit) actions.appendChild(picker("Continue", false, function (files) { reattach(f, files[0]); }));
     }
     if (canEdit && f.status !== "accepted") actions.appendChild(button("Remove", null, function () { removeFile(f.id, f.fileName); }));
+    var meta = formatLine(f.format);
+    if (meta) row.appendChild(el("p", "slot-file-meta", meta));
+    if (f.warnings && f.warnings.length) row.appendChild(warningList(f.warnings));
+    if (canEdit && (f.status === "received" || f.status === "rejected") && (state.order.slots || []).length > 1) row.appendChild(roleSelect(f));
     return row;
   }
 
@@ -411,7 +491,10 @@
     $("po-title").textContent = o.serviceName;
     $("poRef").textContent = o.reference;
     $("poTrack").textContent = o.trackTitle || "—";
-    $("poStatus").textContent = STATUS[o.productionStatus] || o.productionStatus;
+    $("poArtist").textContent = o.artistName || "—";
+    var cs = o.customerStatus || LEGACY[o.productionStatus];
+    if (busy() && (cs === "awaiting_files" || cs === "awaiting_technical_review")) cs = "uploading";
+    $("poStatus").textContent = STATUS[cs] || cs || "—";
     $("poExpires").textContent = o.linkExpiresAt ? new Date(o.linkExpiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "—";
     $("poDelivery").hidden = !o.deliveryUrl;
     if (o.deliveryUrl) $("poDelivery").href = o.deliveryUrl;
@@ -443,6 +526,12 @@
     });
 
     $("portalNotesBox").hidden = !canEdit;
+    $("portalDetailsBox").hidden = !canEdit;
+    $("portalGuide").hidden = !canEdit;
+    if (canEdit && !$("portalDetailsBox").dataset.dirty && document.activeElement !== $("portalArtist") && document.activeElement !== $("portalTrack")) {
+      $("portalArtist").value = o.artistName || "";
+      $("portalTrack").value = o.trackTitle || "";
+    }
     if (canEdit && document.activeElement !== $("portalNotes") && !$("portalNotes").dataset.dirty) $("portalNotes").value = o.notes || "";
     paintSubmit();
   }
@@ -469,6 +558,20 @@
 
   /* ---------- events ---------- */
 
+  ["portalArtist", "portalTrack"].forEach(function (id) {
+    $(id).addEventListener("input", function () { $("portalDetailsBox").dataset.dirty = "1"; $("portalDetailsState").textContent = "Not saved yet."; });
+  });
+  $("portalDetailsSave").addEventListener("click", function () {
+    $("portalDetailsState").textContent = "Saving…";
+    api("details", { artistName: $("portalArtist").value, trackTitle: $("portalTrack").value }).then(function (r) {
+      if (linkFailure(r)) return;
+      if (r.status !== 200) { $("portalDetailsState").textContent = errorText(r); return; }
+      delete $("portalDetailsBox").dataset.dirty;
+      state.order = r.json.order;
+      $("portalDetailsState").textContent = "Details saved.";
+      render();
+    });
+  });
   $("portalNotes").addEventListener("input", function () { $("portalNotes").dataset.dirty = "1"; $("portalNotesState").textContent = "Not saved yet."; });
   $("portalNotesSave").addEventListener("click", function () {
     $("portalNotesState").textContent = "Saving…";

@@ -50,7 +50,7 @@
   $("orderPay").disabled = false;
   if (params.get("cancelled")) notice("Payment cancelled — nothing was charged. You can try again whenever you like.");
 
-  var LABELS = { name: "your name", email: "a valid e-mail", phone: "a valid phone number", trackTitle: "a shorter track title", terms: "to confirm the order conditions", serviceId: "a service" };
+  var LABELS = { name: "your name", email: "a valid e-mail", phone: "a valid phone number", trackTitle: "a shorter track title", artistName: "a shorter artist name", terms: "to confirm the order conditions", serviceId: "a service" };
 
   function mark(fields) {
     Array.prototype.forEach.call(form.elements, function (el) {
@@ -94,6 +94,7 @@
         email: form.elements.email.value,
         phone: form.elements.phone.value,
         trackTitle: form.elements.trackTitle.value,
+        artistName: form.elements.artistName ? form.elements.artistName.value : "",
         terms: form.elements.terms.checked,
         website: form.elements.website.value,
         elapsedMs: Date.now() - startedAt,

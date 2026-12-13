@@ -19,6 +19,8 @@ const { createPool, createPgRepository } = require("../helpers/pg-repository");
 const { startTestServer } = require("../helpers/test-server");
 const { createFakeDrive } = require("../helpers/fake-drive");
 const auth = require("../../api/_lib/admin-auth");
+const ordersLib = require("../../api/_lib/orders");
+const { wav, signals } = require("../helpers/synth-audio");
 
 const DB_URL = process.env.TEST_DATABASE_URL;
 let chromium = null;
@@ -123,6 +125,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     await page.fill("#of-name", "Ana García");
     await page.fill("#of-email", "ana@example.com");
     await page.fill("#of-track", "Night Drive");
+    await page.fill("#of-artist", "Lil Test");
     await page.click("#orderPay");
     assert.match(await page.textContent("#orderStatus"), /confirm the order conditions/, "terms are required");
     await page.check("#of-terms");
@@ -208,7 +211,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     assert.equal(await page.isDisabled("#portalSubmit"), false);
     await page.click("#portalSubmit");
     await page.waitForFunction(() => /your files are confirmed/.test(document.getElementById("portalNotice").textContent));
-    assert.equal(await page.textContent("#poStatus"), "Files sent — being checked");
+    assert.equal(await page.textContent("#poStatus"), "Awaiting technical review");
     const row = await orderRow(sessionId);
     assert.equal(row.production_status, "files_submitted");
     assert.equal(row.customer_notes, "BPM 92, key F minor. Keep the delay on the hook.");
@@ -229,7 +232,8 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     await page.waitForSelector("#orList tr");
     const row = await orderRow(sessionId);
     const listed = await page.textContent("#orList");
-    assert.ok(listed.includes(row.reference) && listed.includes("Files submitted — check them"), listed);
+    // the test files are random bytes named .wav: the analysis flags them for the technician
+    assert.ok(listed.includes(row.reference) && listed.includes("REVIEW NEEDED"), listed);
     await page.click(`#orList tr:has-text("${row.reference}") button`);
     await page.waitForSelector("#orDetail:not([hidden])");
     assert.match(await page.textContent("#orFacts"), /Paid · €107\.69 of €107\.69 \(VAT €18\.69\)/);
@@ -253,6 +257,80 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     assert.equal((await orderRow(sessionId)).production_status, "in_production");
     assert.deepEqual(page.errors, []);
     await page.context().close();
+  });
+
+  await t.test("portal + staff: WAV measured in the browser, warnings, file type, stem suggestion approved / corrected", async () => {
+    // A paid Full Stems order (payment path covered above).
+    const o = await repo.mixCreateOrder("mix-stems", "Bo Test", "bo@example.com", null, "Loops", "e2e-ip-stems");
+    created.push(o.id);
+    await repo.mixAttachSession(o.id, `cs_test_e2e_stems_${o.id.slice(0, 8)}`);
+    await repo.mixMarkPaid(o.id, `cs_test_e2e_stems_${o.id.slice(0, 8)}`, `pi_e2e_${o.id.slice(0, 8)}`, o.totalCents, "eur", 30);
+    const token = await ordersLib.issueUploadToken(repo, o.id, LINK_SECRET);
+    const kickPath = path.join(dir, "Kick 01.wav");
+    const voxPath = path.join(dir, "vox lead.wav");
+    const clipPath = path.join(dir, "bass clipped.wav");
+    fs.writeFileSync(kickPath, wav(signals.kick(4), { bits: 24 }));
+    fs.writeFileSync(voxPath, wav(signals.vocal(6), { bits: 24 }));
+    fs.writeFileSync(clipPath, wav(signals.clipped(3)));
+
+    const page = await open({ width: 390, height: 844 });
+    await page.goto(`${page.base}/upload.html#t=${token}`);
+    await page.waitForSelector('[data-slot="instrument_stems"]');
+    assert.match(await page.textContent("#portalGuide"), /No ZIP needed/);
+    assert.equal(await page.textContent("#poStatus"), "Awaiting your files");
+    await page.setInputFiles('[data-slot="instrument_stems"] > .file-pick input', [kickPath, clipPath]);
+    await page.waitForFunction(() => (document.querySelector('[data-slot="instrument_stems"] .slot-files').textContent.match(/Received/g) || []).length === 2, null, { timeout: 30000 });
+    const stemsText = await page.textContent('[data-slot="instrument_stems"]');
+    assert.match(stemsText, /44\.1 kHz · 24-bit · mono · 0:04/, "format measured and checked");
+    assert.match(stemsText, /Clipping detected/, "clipping shown to the customer");
+    // the vocal lands in the wrong type, the customer fixes it
+    await page.setInputFiles('[data-slot="instrument_stems"] > .file-pick input', voxPath);
+    await page.waitForFunction(() => /vox lead\.wav[\s\S]*Received/.test(document.querySelector('[data-slot="instrument_stems"]').textContent), null, { timeout: 30000 });
+    const vox = (await repo.mixGetOrder(o.id)).files.find((f) => f.fileName === "vox lead.wav");
+    await page.selectOption(`[data-slot="instrument_stems"] .slot-file:has-text("vox lead.wav") select`, "vocal_stems");
+    await page.waitForFunction(() => /vox lead\.wav/.test(document.querySelector('[data-slot="vocal_stems"]').textContent));
+    assert.equal((await repo.mixGetOrder(o.id)).files.find((f) => f.id === vox.id).slot, "vocal_stems");
+    await page.fill("#portalArtist", "Bo");
+    await page.click("#portalDetailsSave");
+    await page.waitForFunction(() => document.getElementById("portalDetailsState").textContent === "Details saved.");
+    assert.equal(await page.textContent("#poArtist"), "Bo");
+    await page.click("#portalSubmit");
+    await page.waitForFunction(() => /your files are confirmed/.test(document.getElementById("portalNotice").textContent));
+    assert.equal(await page.textContent("#poStatus"), "Awaiting technical review");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflow <= 0, `no horizontal overflow (${overflow}px)`);
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+
+    const staff = await open();
+    staff.on("dialog", (d) => d.accept());
+    await staff.goto(`${staff.base}/studio-admin.html`);
+    await staff.waitForSelector("#adminLogin:not([hidden])");
+    await staff.fill("#al-name", "Tech");
+    await staff.fill("#al-password", PASSWORD);
+    await staff.click("#adminLoginForm button[type=submit]");
+    await staff.waitForSelector(`#orList tr:has-text("${o.reference}")`);
+    assert.match(await staff.textContent(`#orList tr:has-text("${o.reference}")`), /REVIEW NEEDED[\s\S]*|3 to review/);
+    await staff.click(`#orList tr:has-text("${o.reference}") button`);
+    await staff.waitForSelector("#orDetail:not([hidden])");
+    assert.match(await staff.textContent("#orAnalysis"), /Stem classification[\s\S]*No model is calibrated/);
+    const kickBox = `#orFiles .or-file:has-text("Kick 01.wav")`;
+    assert.match(await staff.textContent(kickBox), /Suggestion: Kick \(Drums\)[\s\S]*model not calibrated/);
+    await staff.click(`${kickBox} button:has-text("Approve Kick")`);
+    await staff.waitForFunction(() => /Suggestion approved/.test(document.getElementById("orStatus").textContent));
+    const boxHas = (name, re) => staff.waitForFunction(([n, src]) => {
+      const box = [...document.querySelectorAll("#orFiles .or-file")].find((b) => b.textContent.includes(n));
+      return box && new RegExp(src).test(box.textContent);
+    }, [name, re.source]);
+    await boxHas("Kick 01.wav", /Copy: 02_DRUMS\/KICK_01\.wav/);
+    const bassBox = `#orFiles .or-file:has-text("bass clipped.wav")`;
+    await staff.selectOption(`${bassBox} .or-class select`, "synth_bass");
+    await staff.click(`${bassBox} button:has-text("Correct")`);
+    await boxHas("bass clipped.wav", /Corrected: Synth Bass[\s\S]*Copy: 03_BASS\/SYNTH_BASS_01\.wav/);
+    assert.match(await staff.textContent("#orDecisions"), /Tech · correct[\s\S]*Tech · approve/);
+    assert.match(await staff.textContent(bassBox), /Clipping detected/);
+    assert.deepEqual(staff.errors, []);
+    await staff.context().close();
   });
 
   await t.test("security: tampered or missing link shows nothing of the order; private headers", async () => {

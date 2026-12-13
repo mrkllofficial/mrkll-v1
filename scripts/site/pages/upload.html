@@ -3,12 +3,14 @@
   "description": "Private upload page for a MRKLL Mixing & Mastering order.",
   "robots": "noindex, nofollow",
   "referrer": "no-referrer",
-  "scripts": ["js/order-config.js", "js/drive-upload-core.js", "js/upload-portal.js"]
+  "scripts": ["js/order-config.js", "js/drive-upload-core.js", "js/audio-analysis.js", "js/upload-portal.js"]
 }-->
 <!-- Private page. The link token is in the URL fragment (#t=…), which the
      browser never sends to a server; js/upload-portal.js posts it to
      /api/mix-orders?op=upload. Files go directly from the browser to Google Drive
-     through one-file upload sessions created by the server. -->
+     through one-file upload sessions created by the server. While the
+     checksum is computed, js/audio-analysis.js measures the audio locally
+     (format, peak, clipping, silence, mono) — only those numbers are sent. -->
 <section class="hero hero--compact">
   <div class="container hero-content">
     <p class="eyebrow">Studios · Your order</p>
@@ -22,6 +24,34 @@
   <div class="container order-layout">
     <div class="portal">
       <p class="notice" id="portalNotice" role="status" aria-live="polite" hidden></p>
+
+      <details class="portal-guide" id="portalGuide">
+        <summary>How to export your files</summary>
+        <ul>
+          <li>WAV or AIFF. Keep the session's sample rate and bit depth (e.g. 48 kHz / 24-bit) — do not convert.</li>
+          <li>Upload each track as its own file. No ZIP needed.</li>
+          <li>Export every track from the same start point (bar 1), so they line up.</li>
+          <li>No clipping: leave headroom. No limiter or mastering on mix files.</li>
+          <li>Mastering: one stereo WAV/AIFF of the final mix, plus an optional reference.</li>
+        </ul>
+        <p class="small">We check each file when it arrives (format, length, clipping, silence) and tell you here if something looks wrong. Your audio stays private: it goes straight to our studio storage and is never sent to third-party AI services.</p>
+      </details>
+
+      <div class="field-grid" id="portalDetailsBox" hidden>
+        <div class="field">
+          <label for="portalArtist">Artist name <span class="optional">(optional)</span></label>
+          <input id="portalArtist" maxlength="100" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="portalTrack">Track title</label>
+          <input id="portalTrack" maxlength="120" autocomplete="off">
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn--secondary btn--small" id="portalDetailsSave">Save details</button>
+          <p class="form-note" id="portalDetailsState" aria-live="polite"></p>
+        </div>
+      </div>
+
       <div id="portalSlots" class="portal"></div>
 
       <div class="field" id="portalNotesBox" hidden>
@@ -47,6 +77,7 @@
       <h2 id="po-title" class="summary-title">—</h2>
       <div>
         <div class="summary-row"><span>Reference</span><strong id="poRef">—</strong></div>
+        <div class="summary-row"><span>Artist</span><strong id="poArtist">—</strong></div>
         <div class="summary-row"><span>Track</span><strong id="poTrack">—</strong></div>
         <div class="summary-row"><span>Status</span><strong id="poStatus">—</strong></div>
         <div class="summary-row"><span>Link valid until</span><strong id="poExpires">—</strong></div>
