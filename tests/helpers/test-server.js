@@ -83,13 +83,19 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
   });
   const release = createReleaseHoldHandler({ getRepository: () => repository, getStripe: () => fakeStripe, getSite: site });
   const bookingStatus = createBookingStatusHandler({ getRepository: () => repository, getStripe: () => fakeStripe });
+  // Studio notifications and customer acknowledgements are logged apart.
   const contactSent = [];
+  const contactAcks = [];
   const contact = createContactHandler({
     getSite: site,
     getEmail: () => ({ apiKey: "test", sender: { email: "studios@mrkll.test", name: "MRKLL" }, studio: { email: "studios@mrkll.test", name: "MRKLL" } }),
-    sendEmail: contactMailer || (async (m) => { contactSent.push(m); return { messageId: "test" }; }),
+    sendEmail: contactMailer || (async (m) => {
+      (/^MRKLL Studios — we received your /.test(m.subject) ? contactAcks : contactSent).push(m);
+      return { messageId: "test" };
+    }),
   });
   log.contact = contactSent;
+  log.contactAck = contactAcks;
   const adminEnv = admin ? { ADMIN_PASSWORD_HASH: admin.passwordHash, ADMIN_SESSION_SECRET: admin.secret } : {};
   const orderRoutes = {};
   let webhook = null;

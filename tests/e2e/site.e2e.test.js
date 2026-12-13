@@ -145,6 +145,10 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     assert.equal(mail.subject, "Website request — Recording — Ana García");
     assert.deepEqual(mail.replyTo, { email: "ana@example.com", name: "Ana García" });
     assert.ok(mail.text.includes("EP") && mail.text.includes("/booking.html"));
+    const ack = server.log.contactAck[server.log.contactAck.length - 1];
+    assert.equal(ack.subject, "MRKLL Studios — we received your Recording request");
+    assert.ok(JSON.stringify(ack.to).includes("ana@example.com"), "acknowledgement goes to the customer");
+    assert.ok(!ack.text.includes("five-track EP"), "the acknowledgement does not repeat the message");
     assert.equal(await page.inputValue("#bf-name"), "", "form reset after success");
 
     // The honeypot field is invisible and out of the tab order.
@@ -154,21 +158,20 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await context.close();
   });
 
-  await t.test("Mix & Master order: the chosen option travels with the request", async () => {
+  await t.test("old Mix & Master request links open the product pages (online purchase)", async () => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();
-    await page.goto(`${server.base}/booking.html?service=mixmaster&offer=stems#bookingRequestForm`);
-    const before = server.log.contact.length;
-    await page.fill("#bf-name", "Ana García");
-    await page.fill("#bf-email", "ana@example.com");
-    await page.fill("#bf-message", "Twelve stems, 120 BPM, reference attached later.");
-    await page.waitForTimeout(2600);
-    await page.click("#bookingRequestForm button[type=submit]");
-    await page.waitForFunction(() => document.getElementById("bookingFormStatus").getAttribute("data-tone") === "ok");
-    assert.equal(server.log.contact.length, before + 1);
-    const mail = server.log.contact[server.log.contact.length - 1];
-    assert.equal(mail.subject, "Website request — Mixing + Mastering — Ana García");
-    assert.match(mail.text, /Option: .*stems/i);
+    for (const [query, target] of [
+      ["service=mixmaster&offer=stems", "/mixing-full-stems.html#buy"],
+      ["service=mixmaster&offer=beat-vocals", "/mixing-beat-vocals.html#buy"],
+      ["service=mastering&offer=standard", "/mastering.html#buy"],
+    ]) {
+      await page.goto(`${server.base}/booking.html?${query}#bookingRequestForm`);
+      await page.waitForURL((u) => u.pathname + u.hash === target);
+    }
+    // The request form keeps one option for larger mixing projects.
+    await page.goto(`${server.base}/booking.html`);
+    assert.equal(await page.locator("#bf-service option[value=mixing]").textContent(), "Mixing / mastering — EP, album or special request");
     await context.close();
   });
 
@@ -597,7 +600,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await context.close();
   });
 
-  await t.test("service page CTAs: Recording packages → checkout, Mix & Master and Mastering → order form with the option preselected", async () => {
+  await t.test("service page CTAs: Recording packages → checkout; Mixing and Mastering → product page → order review with VAT and total", async () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await page.route("**/api/availability**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
@@ -612,31 +615,31 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       const target = (await page.getAttribute(sel, "href")).slice(1);
       assert.equal(await page.locator(`#${target}`).count(), 1, `${sel} target exists`);
     }
-    await page.goto(`${server.base}/mastering.html`);
-    await page.click(".hero a.btn:has-text('Order mastering')");
-    await page.waitForURL(/\/booking\.html\?service=mastering&offer=standard#bookingRequestForm$/);
-    assert.equal(await page.inputValue("#bf-service"), "mastering", "service preselected");
-    assert.equal(await page.inputValue("#bf-offer"), "standard", "standard mastering preselected");
-    assert.equal(await page.isVisible("#bf-offer-field"), true);
+    // Mixing & Mastering are bought online: overview → product page → order review (net, VAT, total).
     const MIX_CTAS = [
-      ["Mix beat + vocals · €89", "mixing", "beat-vocals", ["beat-vocals", "stems"]],
-      ["Mix full stems · €119", "mixing", "stems", ["beat-vocals", "stems"]],
-      ["Beat + vocals + master · €138", "mixmaster", "beat-vocals", ["beat-vocals", "stems"]],
-      ["Stems + master · €168", "mixmaster", "stems", ["beat-vocals", "stems"]],
-      ["Order mastering · €49", "mastering", "standard", ["standard"]],
+      ["#order a.btn:has-text('Beat + vocals · €89')", "mixing-beat-vocals.html", "Order mix · €107.69", "mix-bv", ["€89.00", "€18.69", "€107.69"]],
+      ["#order a.btn:has-text('Full stems · €119')", "mixing-full-stems.html", "Order mix · €143.99", "mix-stems", ["€119.00", "€24.99", "€143.99"]],
+      ["#order a.btn:has-text('Beat + vocals + master · €138')", "mixing-beat-vocals.html", "Order mix + master · €166.98", "mixmaster-bv", ["€138.00", "€28.98", "€166.98"]],
+      ["#order a.btn:has-text('Stems + master · €168')", "mixing-full-stems.html", "Order mix + master · €203.28", "mixmaster-stems", ["€168.00", "€35.28", "€203.28"]],
+      ["#order a.btn:has-text('Mastering · €49')", "mastering.html", "Order mastering · €59.29", "master", ["€49.00", "€10.29", "€59.29"]],
     ];
-    for (const [text, service, offer, offers] of MIX_CTAS) {
+    for (const [cta, product, buy, service, [net, vat, total]] of MIX_CTAS) {
       await page.goto(`${server.base}/mixing.html`);
       assert.match(await page.getAttribute("a.btn:has-text('Email us')", "href"), /^mailto:/);
-      await page.click(`#order a.btn:has-text('${text}')`);
-      await page.waitForURL(new RegExp(`/booking\\.html\\?service=${service}&offer=${offer}#bookingRequestForm$`));
-      assert.equal(await page.inputValue("#bf-service"), service, `${text}: service preselected`);
-      assert.equal(await page.inputValue("#bf-offer"), offer, `${text}: option preselected`);
-      const selected = await page.$eval("#bf-offer", (el) => el.options[el.selectedIndex].textContent);
-      assert.ok(selected.includes(text.split("· ")[1]), `${text}: same price in the form (${selected})`);
-      // Only the options of the chosen service are offered.
-      assert.deepEqual(await page.$$eval("#bf-offer option", (os) => os.filter((o) => !o.hidden && !o.disabled && o.value).map((o) => o.value)), offers);
+      await page.click(cta);
+      await page.waitForURL((u) => u.pathname === `/${product}`);
+      await page.click(`#buy a.btn:has-text('${buy}')`);
+      await page.waitForURL((u) => u.pathname === "/order.html" && u.searchParams.get("service") === service);
+      assert.equal(await page.textContent("#sumNet"), net, `${service}: price excl. VAT`);
+      assert.equal(await page.textContent("#sumVat"), vat, `${service}: VAT shown`);
+      assert.equal(await page.textContent("#sumTotal"), total, `${service}: total shown before payment`);
+      assert.equal(await page.textContent("#orderPay"), `Continue to payment · ${total}`);
     }
+    await page.goto(`${server.base}/mastering.html`);
+    await page.click(".hero a.btn:has-text('Order mastering')");
+    await page.waitForURL((u) => u.pathname === "/mastering.html" && u.hash === "#buy");
+    // Larger projects (EP, album) still go through the request form.
+    await page.goto(`${server.base}/booking.html`);
     await page.selectOption("#bf-service", "recording");
     assert.deepEqual(await page.$$eval("#bf-offer option", (os) => os.filter((o) => !o.hidden && !o.disabled && o.value).map((o) => o.value)),
       ["starter", "pro", "legend", "custom"], "recording sessions can be requested for every package");
@@ -678,11 +681,13 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       "studios.html": ["EXPLORE STUDIOS", "studios.html#ways"],
       "recording.html": ["BOOK A SESSION", "recording.html#packages"],
       "mixing.html": ["ORDER YOUR MIX", "mixing.html#order"],
-      "mastering.html": ["ORDER MASTERING", "booking.html?service=mastering&offer=standard#bookingRequestForm"],
+      "mastering.html": ["ORDER MASTERING", "mastering.html#buy"],
+      "mixing-beat-vocals.html": ["ORDER THIS MIX", "mixing-beat-vocals.html#buy"],
+      "mixing-full-stems.html": ["ORDER THIS MIX", "mixing-full-stems.html#buy"],
       "records.html": ["SUBMIT YOUR PROJECT", "records.html#submit"],
       "clothing.html": ["EXPLORE COLLECTION", "clothing.html#collection"],
       "studio-rental.html": ["REQUEST THE ROOM", "studio-rental.html#rentalCalendar"],
-      "live.html": ["BOOK A SESSION", "recording.html#packages"],
+      "live.html": ["BRING MRKLL LIVE", "live.html#bring"],
       "contact.html": ["BOOK A SESSION", "recording.html#packages"],
     };
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });

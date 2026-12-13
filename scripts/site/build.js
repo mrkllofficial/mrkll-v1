@@ -192,6 +192,7 @@ const CTA = {
   records: ["SUBMIT YOUR PROJECT", "records.html#submit", false],
   clothing: ["EXPLORE COLLECTION", "clothing.html#collection", false],
   "studio-rental": ["REQUEST THE ROOM", "studio-rental.html#rentalCalendar", false],
+  live: ["BRING MRKLL LIVE", "live.html#bring", false],
 };
 const ctaFor = (name) => CTA[name] || CTA_DEFAULT;
 
