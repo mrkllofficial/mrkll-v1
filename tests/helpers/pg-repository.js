@@ -134,6 +134,10 @@ function createPgRepository(pool) {
       ]);
       return rows[0].r === true;
     },
+    async notificationStatus(key) {
+      const { rows } = await pool.query("select status from public.email_notifications where key = $1", [key]);
+      return rows[0] ? rows[0].status : null;
+    },
   };
 }
 

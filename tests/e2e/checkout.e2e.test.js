@@ -108,7 +108,8 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     assert.equal(await page.isDisabled("#prevMonth"), true, "cannot go before the current month");
     assert.equal((await page.textContent("#package-name")).trim(), "Recording Pro");
     assert.equal((await page.textContent("#package-duration")).trim(), "4 Hours");
-    assert.equal((await page.textContent("#package-price")).trim(), "€200");
+    assert.equal((await page.textContent("#package-price")).trim(), "€129.90");
+    assert.equal((await page.textContent("#package-vat")).trim(), "VAT included (21 %: €22.54)", "the VAT inside the final price");
     assert.equal(await page.getAttribute('[data-package="pro"]', "aria-pressed"), "true");
     assert.equal((await page.textContent("#selected-date")).trim(), "Not selected");
     assert.equal(await page.isDisabled("#continueBtn"), true);
@@ -176,7 +177,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     assert.equal((await page.textContent("#session-time")).trim(), "Not selected");
     assert.equal(await page.isDisabled("#continueBtn"), true);
 
-    for (const [pkg, name, duration, price] of [["starter", "Recording Starter", "2 Hours", "€120"], ["legend", "Recording Legend", "6 Hours", "€280"], ["pro", "Recording Pro", "4 Hours", "€200"]]) {
+    for (const [pkg, name, duration, price] of [["starter", "Recording Starter", "2 Hours", "€69.90"], ["legend", "Recording Legend", "6 Hours", "€189.90"], ["pro", "Recording Pro", "4 Hours", "€129.90"]]) {
       await page.click(`[data-package="${pkg}"]`);
       await idle(page);
       assert.equal(new URL(page.url()).searchParams.get("package"), pkg);
@@ -201,7 +202,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await page.waitForURL(/__stripe\//);
     assert.equal(posts.length, 1, "exactly one checkout request");
     assert.deepEqual(posts[0], { packageId: "legend", date, startTime: start }, "only package, date and time are sent");
-    assert.equal((await page.textContent("#amount")).trim(), "28000", "price decided by the server");
+    assert.equal((await page.textContent("#amount")).trim(), "18990", "price decided by the server");
     const rows = await bookingFor(date, start);
     assert.equal(rows.length, 1);
     assert.equal(rows[0].status, "pending_payment");
@@ -371,7 +372,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     assert.equal(await visible(page, "#calendarStatus"), false);
     assert.equal(await visible(page, ".calendar-weekdays"), true);
     assert.ok(await page.$$eval("#calendarDays [data-date]:not([disabled])", (e) => e.length) > 0);
-    assert.equal((await page.textContent("#package-price")).trim(), "€200");
+    assert.equal((await page.textContent("#package-price")).trim(), "€129.90");
     assert.deepEqual(page.errors, []);
     await page.context().close();
   });
@@ -462,11 +463,35 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await page.context().close();
   });
 
+  await t.test("stored price different from the published one: no payment offered, a request instead", async () => {
+    const context = await newCustomer({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+    await page.route("**/api/availability**", async (route) => {
+      const real = await route.fetch();
+      const json = await real.json();
+      json.package.bookableOnline = false;
+      json.priceCheck = { reason: "price_config_mismatch", detail: "Package pro: price differs from catalogue" };
+      await route.fulfill({ response: real, json });
+    });
+    const created = server.log.create.length;
+    await page.goto(`${server.base}/checkout.html?package=pro`);
+    await page.waitForFunction(() => document.querySelector(".calendar-panel").getAttribute("data-state") === "config");
+    assert.match(await page.textContent("#calendarStatusText"), /paused while we update our prices/);
+    assert.equal(await page.isVisible("#calendarContact"), true);
+    assert.equal((await page.textContent("#calendarContact")).trim(), "REQUEST A SESSION");
+    assert.match(await page.getAttribute("#calendarContact", "href"), /booking\.html\?service=recording&offer=pro#bookingRequestForm/);
+    assert.equal(await page.isDisabled("#continueBtn"), true, "no way to pay");
+    assert.equal((await page.textContent("#package-price")).trim(), "—", "no price the server has not confirmed");
+    assert.equal(server.log.create.length, created, "no Stripe session");
+    await context.close();
+  });
+
   await t.test("Starter, Pro and Legend: package from the URL, real price, duration and start times", async () => {
     const expected = {
-      starter: { name: "Recording Starter", duration: "2 Hours", price: "€120" },
-      pro: { name: "Recording Pro", duration: "4 Hours", price: "€200" },
-      legend: { name: "Recording Legend", duration: "6 Hours", price: "€280" },
+      starter: { name: "Recording Starter", duration: "2 Hours", price: "€69.90" },
+      pro: { name: "Recording Pro", duration: "4 Hours", price: "€129.90" },
+      legend: { name: "Recording Legend", duration: "6 Hours", price: "€189.90" },
     };
     for (const [pkg, want] of Object.entries(expected)) {
       const page = await openPage({ pkg });
@@ -505,13 +530,13 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await page.waitForURL(/\/checkout\.html\?package=pro$/);
     await idle(page);
     assert.equal(await page.getAttribute(".calendar-panel", "data-state"), "ready");
-    assert.equal((await page.textContent("#package-price")).trim(), "€200");
+    assert.equal((await page.textContent("#package-price")).trim(), "€129.90");
     const { date, start } = await pickSlot(page);                         // calendar + time
     assert.equal((await page.textContent("#selected-date")).trim(), core.dateLabel(date));
     assert.ok((await page.textContent("#session-time")).includes(start));
     await page.click("#continueBtn");                                     // → Stripe Checkout
     await page.waitForURL(/\/__stripe\/cs_test_e2e_/);
-    assert.equal((await page.textContent("#amount")).trim(), "20000", "price set by the server");
+    assert.equal((await page.textContent("#amount")).trim(), "12990", "price set by the server");
     assert.equal((await bookingFor(date, start)).length, 1, "slot held while paying");
     await page.click("#cancel");                                          // leave the slot free for other tests
     await page.waitForURL(/\/checkout\.html/);
@@ -556,9 +581,9 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     }, { date, start });
     assert.ok(result.url);
     const params = server.log.create[server.log.create.length - 1];
-    assert.equal(params.line_items[0].price_data.unit_amount, 20000);
+    assert.equal(params.line_items[0].price_data.unit_amount, 12990);
     const b = (await bookingFor(date, start))[0];
-    assert.equal(b.price_cents, 20000);
+    assert.equal(b.price_cents, 12990);
     assert.equal((new Date(b.ends_at) - new Date(b.starts_at)) / 60000, 240);
     await page.context().close();
   });

@@ -50,11 +50,24 @@ const HANDLED = new Set([
 ]);
 
 // Packages of sessions created before the booking system (no booking_id).
+// The price in their e-mails is the amount Stripe actually charged
+// (session.amount_total), never a hard-coded list price.
 const LEGACY_PACKAGES = {
-  starter: { name: "Recording Starter", duration: "2 Hours", price: "€120" },
-  pro: { name: "Recording Pro", duration: "4 Hours", price: "€200" },
-  legend: { name: "Recording Legend", duration: "6 Hours", price: "€280" },
+  starter: { name: "Recording Starter", duration: "2 Hours" },
+  pro: { name: "Recording Pro", duration: "4 Hours" },
+  legend: { name: "Recording Legend", duration: "6 Hours" },
 };
+
+function legacyPrice(session) {
+  const cents = Number(session && session.amount_total);
+  if (!Number.isSafeInteger(cents) || cents < 0) return "—";
+  const currency = String((session && session.currency) || "eur").toUpperCase();
+  try {
+    return new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(cents / 100);
+  } catch (_) {
+    return `${(cents / 100).toFixed(2)} ${currency}`;
+  }
+}
 
 // A session of the previous checkout: known package and the date/time it sent.
 function isLegacyBookingSession(session) {
@@ -427,7 +440,7 @@ async function handleLegacy(ctx, session) {
     duration: pkg.duration,
     date: meta.date || "",
     time: meta.time || "",
-    price: pkg.price,
+    price: legacyPrice(session),
     sessionId: session.id,
   };
   const to = validEmail(details.email);

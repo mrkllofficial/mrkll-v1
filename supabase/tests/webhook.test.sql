@@ -40,27 +40,27 @@ select pg_temp.ok((select booking_id is null from stripe_events where id = 'evt_
 create temp table t (name text primary key, id uuid);
 insert into t values ('a', pg_temp.hold('pro', pg_temp.next_day(2, 7), '10:00', 1));
 select attach_checkout_session((select id from t where name = 'a'), 'cs_a');
-select pg_temp.ok(confirm_booking((select id from t where name = 'a'), 'cs_a', 'pi_a', 20000, 'eur', 'Ana', 'ana@example.com', null) = 'confirmed', 'payment confirms the booking');
-select pg_temp.ok(confirm_booking((select id from t where name = 'a'), 'cs_a', 'pi_a', 20000, 'eur', 'Ana', 'ana@example.com', null) = 'already_confirmed', 'duplicate confirmation is a no-op');
+select pg_temp.ok(confirm_booking((select id from t where name = 'a'), 'cs_a', 'pi_a', 12990, 'eur', 'Ana', 'ana@example.com', null) = 'confirmed', 'payment confirms the booking');
+select pg_temp.ok(confirm_booking((select id from t where name = 'a'), 'cs_a', 'pi_a', 12990, 'eur', 'Ana', 'ana@example.com', null) = 'already_confirmed', 'duplicate confirmation is a no-op');
 select pg_temp.ok((select count(*) from bookings where id = (select id from t where name = 'a') and status = 'confirmed') = 1, 'still exactly one confirmed booking');
 
 -- ---------- refunds after confirmation --------------------------------
-select pg_temp.ok((select count(*) from record_refund('pi_a', 'ch_a', 20000, 5000)) = 1, 'partial refund recorded');
+select pg_temp.ok((select count(*) from record_refund('pi_a', 'ch_a', 12990, 5000)) = 1, 'partial refund recorded');
 select pg_temp.ok((select status from bookings where id = (select id from t where name = 'a')) = 'confirmed', 'partial refund keeps the booking');
-select pg_temp.ok((select status from record_refund('pi_a', 'ch_a', 20000, 20000)) = 'refunded', 'full refund marks the booking refunded');
+select pg_temp.ok((select status from record_refund('pi_a', 'ch_a', 12990, 12990)) = 'refunded', 'full refund marks the booking refunded');
 select pg_temp.ok((select (e->>'available')::boolean from get_availability('pro', pg_temp.next_day(2, 7), pg_temp.next_day(2, 7)) g,
                    jsonb_array_elements(g.slots) e where e->>'start' = '10:00'), 'refunded booking frees the slot');
-select pg_temp.ok((select status from record_refund('pi_a', 'ch_a', 20000, 20000)) = 'refunded', 'duplicate refund event is a no-op');
-select pg_temp.ok((select amount_refunded_cents from payment_refunds where payment_intent_id = 'pi_a') = 20000, 'refund amount kept');
-select record_refund('pi_a', 'ch_a', 20000, 5000);
-select pg_temp.ok((select amount_refunded_cents = 20000 and fully_refunded from payment_refunds where payment_intent_id = 'pi_a'), 'an older (smaller) refund event never lowers the amount');
-select pg_temp.ok(confirm_booking((select id from t where name = 'a'), 'cs_a', 'pi_a', 20000, 'eur', 'Ana', 'ana@example.com', null) = 'refunded', 'late completed event after a refund stays refunded');
+select pg_temp.ok((select status from record_refund('pi_a', 'ch_a', 12990, 12990)) = 'refunded', 'duplicate refund event is a no-op');
+select pg_temp.ok((select amount_refunded_cents from payment_refunds where payment_intent_id = 'pi_a') = 12990, 'refund amount kept');
+select record_refund('pi_a', 'ch_a', 12990, 5000);
+select pg_temp.ok((select amount_refunded_cents = 12990 and fully_refunded from payment_refunds where payment_intent_id = 'pi_a'), 'an older (smaller) refund event never lowers the amount');
+select pg_temp.ok(confirm_booking((select id from t where name = 'a'), 'cs_a', 'pi_a', 12990, 'eur', 'Ana', 'ana@example.com', null) = 'refunded', 'late completed event after a refund stays refunded');
 
 -- ---------- refund BEFORE confirmation (out of order) -----------------
 insert into t values ('b', pg_temp.hold('starter', pg_temp.next_day(3, 7), '10:00', 2));
 select attach_checkout_session((select id from t where name = 'b'), 'cs_b');
-select pg_temp.ok((select count(*) from record_refund('pi_b', 'ch_b', 12000, 12000)) = 0, 'refund for an unconfirmed payment is only recorded');
-select pg_temp.ok(confirm_booking((select id from t where name = 'b'), 'cs_b', 'pi_b', 12000, 'eur', 'Bo', 'bo@example.com', null) = 'refunded', 'confirmation after the refund ends as refunded');
+select pg_temp.ok((select count(*) from record_refund('pi_b', 'ch_b', 6990, 6990)) = 0, 'refund for an unconfirmed payment is only recorded');
+select pg_temp.ok(confirm_booking((select id from t where name = 'b'), 'cs_b', 'pi_b', 6990, 'eur', 'Bo', 'bo@example.com', null) = 'refunded', 'confirmation after the refund ends as refunded');
 select pg_temp.ok((select status = 'refunded' and hold_expires_at is null and refunded_at is not null
                    from bookings where id = (select id from t where name = 'b')), 'refunded booking stored with payment details');
 select pg_temp.ok((select (e->>'available')::boolean from get_availability('starter', pg_temp.next_day(3, 7), pg_temp.next_day(3, 7)) g,
@@ -71,9 +71,9 @@ insert into t values ('c1', pg_temp.hold('legend', pg_temp.next_day(4, 7), '10:0
 select attach_checkout_session((select id from t where name = 'c1'), 'cs_c1');
 update bookings set hold_expires_at = now() - interval '1 second' where id = (select id from t where name = 'c1');
 insert into t values ('c2', pg_temp.hold('pro', pg_temp.next_day(4, 7), '12:30', 4));  -- takes the slot, c1 lazily expired
-select pg_temp.ok(confirm_booking((select id from t where name = 'c1'), 'cs_c1', 'pi_c1', 28000, 'eur', 'Cy', 'cy@example.com', null) = 'conflict', 'late payment on a taken slot is a conflict');
+select pg_temp.ok(confirm_booking((select id from t where name = 'c1'), 'cs_c1', 'pi_c1', 18990, 'eur', 'Cy', 'cy@example.com', null) = 'conflict', 'late payment on a taken slot is a conflict');
 select pg_temp.ok((select conflict_at is not null from bookings where id = (select id from t where name = 'c1')), 'conflict time stored');
-select pg_temp.ok((select status = 'refunded' and conflict from record_refund('pi_c1', 'ch_c1', 28000, 28000)), 'automatic refund closes the conflict, flagged as conflict');
+select pg_temp.ok((select status = 'refunded' and conflict from record_refund('pi_c1', 'ch_c1', 18990, 18990)), 'automatic refund closes the conflict, flagged as conflict');
 select pg_temp.ok((select status from bookings where id = (select id from t where name = 'c2')) = 'pending_payment', 'the other customer keeps the slot');
 
 -- ---------- expired / failed sessions ---------------------------------

@@ -72,7 +72,7 @@ test("checkout and release against the real database", { skip: !DB_URL && "TEST_
     const b = await booking(r.json.bookingId);
     assert.equal(b.status, "pending_payment");
     assert.equal(b.package_id, "pro");
-    assert.equal(b.price_cents, 20000);
+    assert.equal(b.price_cents, 12990);
     assert.equal(b.stripe_checkout_session_id, firstSessionId(stripe));
     assert.match(b.stripe_checkout_session_id, /^cs_test_/);
     assert.equal(b.reference, r.json.reference);
@@ -83,7 +83,7 @@ test("checkout and release against the real database", { skip: !DB_URL && "TEST_
     assert.ok(holdMinutes > 34.9 && holdMinutes <= 35.01, `hold of 35 minutes (${holdMinutes})`);
 
     const params = stripe.calls.create[0].params;
-    assert.equal(params.line_items[0].price_data.unit_amount, 20000);
+    assert.equal(params.line_items[0].price_data.unit_amount, 12990);
     assert.equal(params.metadata.booking_id, b.id);
     assert.ok(params.expires_at * 1000 < b.hold_expires_at.getTime() - 120000, "Stripe session ends before the hold");
     assert.ok(params.expires_at * 1000 >= Date.now() + 30 * 60000 - 5000, "at least 30 minutes for Stripe");

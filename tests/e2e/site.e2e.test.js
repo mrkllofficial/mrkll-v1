@@ -260,7 +260,8 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.equal(await page.locator("#rtTimeSlots .slot.unavailable").count(), 1, "taken slots are shown as unavailable");
       await page.click("#rtTimeSlots .slot:not(.unavailable)");
       assert.equal(await page.textContent("#rtSumTime"), "10:00 – 12:00");
-      assert.equal(await page.textContent("#rtSumPrice"), "€85", "approved 2-hour rate");
+      assert.equal(await page.textContent("#rtSumPrice"), "€39.90", "approved 2-hour rate, VAT included");
+      assert.match(await page.textContent("#rtPriceNote"), /VAT included/);
       const before = server.log.contact.length;
       await page.fill("#rt-name", "Ana García");
       await page.fill("#rt-email", "ana@example.com");
@@ -276,8 +277,9 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.equal(mail.subject, "Website request — Studio Rental — Ana García");
       assert.match(mail.text, /STUDIO RENTAL REQUEST \(self-operated, no engineer\)/);
       assert.match(mail.text, /Time: 10:00 – 12:00/);
-      assert.match(mail.text, /Price shown on the website: €85/);
+      assert.match(mail.text, /Price shown on the website: €39\.90 \(VAT included\)/);
       assert.match(await page.textContent("#rtFormStatus"), /It is not a booking yet/);
+      assert.match(await page.textContent("#rtFormStatus"), /A confirmation is on its way to your inbox/);
       // The request is marked on this device as Requested — never as a confirmed booking.
       await page.click("#rtCalendarDays .calendar-day:not([disabled]) >> nth=0");
       assert.match(await page.textContent("#rtTimeSlots .slot.requested"), /10:00 – 12:00 · Requested/);
@@ -296,6 +298,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.waitForFunction(() => !document.getElementById("rtFallback").hidden);
     await page.click("#rentalCalendar [data-duration='day']");
     await page.fill("#rt-date", "2027-03-10");
+    await page.fill("#rt-time", "11:00");
     await page.fill("#rt-name", "Ana García");
     await page.fill("#rt-email", "ana@example.com");
     await page.fill("#rt-message", "Full day for a writing camp.");
@@ -305,7 +308,82 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.click("#rentalForm button[type=submit]");
     await page.waitForFunction(() => document.getElementById("rtFormStatus").getAttribute("data-tone") === "ok");
     assert.equal(server.log.contact.length, before + 1);
-    assert.match(server.log.contact[server.log.contact.length - 1].text, /Duration: Full day/);
+    assert.match(server.log.contact[server.log.contact.length - 1].text, /Duration: Full day \(8 hours\)/);
+    assert.match(server.log.contact[server.log.contact.length - 1].text, /Time: 11:00 – 19:00/);
+    assert.match(server.log.contact[server.log.contact.length - 1].text, /Price shown on the website: €149\.90 \(VAT included\)/);
+    await context.close();
+  });
+
+  await t.test("studio rental: a full day is 8 hours with a chosen start time; one request per submission", async () => {
+    const month = "2027-01";
+    const days = [];
+    for (let d = 1; d <= 31; d++) {
+      const date = `${month}-${String(d).padStart(2, "0")}`;
+      const sunday = new Date(`${date}T12:00:00Z`).getUTCDay() === 0;
+      days.push({ date, status: sunday ? "closed" : "available", slots: sunday ? [] : [{ start: "10:00", end: "16:00", available: true }] });
+    }
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.route("**/api/availability**", (r) => r.fulfill({ contentType: "application/json",
+      body: JSON.stringify({ timezone: "Europe/Madrid", today: "2027-01-02", month, minMonth: month, maxMonth: month, package: {}, days }) }));
+    await page.goto(`${server.base}/studio-rental.html`);
+    await page.click("#rentalCalendar [data-duration='day']");
+    assert.equal(await page.textContent("#rtSumPrice"), "€149.90");
+    assert.equal(await page.textContent("#rtSumDuration"), "Full day (8 hours)");
+    await page.waitForFunction(() => document.querySelectorAll("#rtCalendarDays .calendar-day:not([disabled])").length > 10);
+    await page.click("#rtCalendarDays .calendar-day:not([disabled]) >> nth=2");
+    assert.match(await page.textContent("#rtSlotsNote"), /A full day is 8 hours, starting between 10:00 and 15:00/);
+    assert.equal(await page.isVisible("#rt-other-time"), true, "the start time can be chosen");
+    assert.equal(await page.getAttribute("#rt-other-time", "max"), "15:00", "ends by 23:00");
+    await page.fill("#rt-other-time", "10:00");
+    assert.equal(await page.textContent("#rtSumTime"), "10:00 – 18:00 (to confirm)");
+    await page.fill("#rt-name", "Ana García");
+    await page.fill("#rt-email", "ana@example.com");
+    await page.fill("#rt-message", "Full day for a writing camp.");
+    await page.check("#rt-ack");
+    await page.waitForTimeout(2600);
+    const before = server.log.contact.length;
+    // A double click sends one request.
+    await page.dblclick("#rentalForm button[type=submit]");
+    await page.waitForFunction(() => document.getElementById("rtFormStatus").getAttribute("data-tone") === "ok");
+    await page.waitForTimeout(300);
+    assert.equal(server.log.contact.length, before + 1, "one e-mail for one request");
+    const mail = server.log.contact[server.log.contact.length - 1];
+    assert.match(mail.text, /Time: 10:00 – 18:00 \(Barcelona time\) — full day, start time to confirm/);
+    await context.close();
+  });
+
+  await t.test("contact forms: a failed acknowledgement is admitted, a failure is never shown as sent", async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.route("**/api/availability**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
+    let answer = { status: 200, body: { sent: true, confirmation: false } };
+    await page.route("**/api/contact", (r) => r.fulfill({ status: answer.status, contentType: "application/json", body: JSON.stringify(answer.body) }));
+    await page.goto(`${server.base}/studio-rental.html`);
+    await page.waitForFunction(() => !document.getElementById("rtFallback").hidden);
+    await page.fill("#rt-date", "2027-03-10");
+    await page.fill("#rt-time", "12:00");
+    await page.fill("#rt-name", "Ana García");
+    await page.fill("#rt-email", "ana@example.com");
+    await page.fill("#rt-message", "A four-hour session for two people.");
+    await page.check("#rt-ack");
+    await page.waitForTimeout(2600);
+    await page.click("#rentalForm button[type=submit]");
+    await page.waitForFunction(() => document.getElementById("rtFormStatus").getAttribute("data-tone") === "ok");
+    assert.match(await page.textContent("#rtFormStatus"), /We could not send you a confirmation e-mail, but the studio has your request/);
+
+    answer = { status: 500, body: { error: { code: "CONFIG_ERROR", message: "x", diagnostic: { reason: "configuration", detail: "Missing environment variable BREVO_API_KEY" } } } };
+    await page.fill("#rt-message", "Another four-hour session.");
+    await page.check("#rt-ack");
+    await page.click("#rentalForm button[type=submit]");
+    await page.waitForFunction(() => document.getElementById("rtFormStatus").getAttribute("data-tone") === "error");
+    const text = await page.textContent("#rtFormStatus");
+    assert.match(text, /could not be sent/);
+    assert.doesNotMatch(text, /Thank you|has been sent/);
+
+    answer = { status: 409, body: { error: { code: "REQUEST_IN_PROGRESS", message: "x" } } };
+    await page.click("#rentalForm button[type=submit]");
+    await page.waitForFunction(() => /still being sent/.test(document.getElementById("rtFormStatus").textContent));
     await context.close();
   });
 
@@ -667,7 +745,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     assert.equal(server.log.contact.length, before + 1);
     const mail = server.log.contact[server.log.contact.length - 1];
     assert.equal(mail.subject, "Website request — Recording — Ana García");
-    assert.match(mail.text, /Option: Legend · 6 hours · €280/);
+    assert.match(mail.text, /Option: Legend · 6 hours · €189\.90/);
     assert.match(mail.text, /11:00/);
     const status = await page.textContent("#bookingFormStatus");
     assert.match(status, /request has been sent/);

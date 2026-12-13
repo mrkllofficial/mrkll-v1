@@ -22,7 +22,7 @@ function makeEvent(type, object, { id, livemode = false, created } = {}) {
   };
 }
 
-function checkoutSession({ id, bookingId, paymentIntent = `pi_${crypto.randomBytes(6).toString("hex")}`, amount = 20000,
+function checkoutSession({ id, bookingId, paymentIntent = `pi_${crypto.randomBytes(6).toString("hex")}`, amount = 12990,
   currency = "eur", paymentStatus = "paid", email = "ana@example.com", name = "Ana García", phone = "+34 600 000 000", metadata } = {}) {
   return {
     id: id || `cs_test_${crypto.randomBytes(6).toString("hex")}`,
@@ -39,7 +39,7 @@ function checkoutSession({ id, bookingId, paymentIntent = `pi_${crypto.randomByt
   };
 }
 
-function charge({ paymentIntent, amount = 20000, refunded = amount }) {
+function charge({ paymentIntent, amount = 12990, refunded = amount }) {
   return {
     id: `ch_${crypto.randomBytes(6).toString("hex")}`,
     object: "charge",

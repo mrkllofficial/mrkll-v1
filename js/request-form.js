@@ -32,6 +32,17 @@
     var startedAt = Date.now();
     var sending = false;
 
+    // One id per form fill: a repeated send of the same request (double click,
+    // retry after a lost answer) is recognised by the server and not e-mailed
+    // twice. A new id is made once the request has been sent.
+    function newSubmissionId() {
+      try {
+        if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+      } catch (e) { /* older browsers */ }
+      return "s" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12);
+    }
+    var submissionId = newSubmissionId();
+
     function say(text, tone) {
       if (!status) return;
       status.textContent = text;
@@ -95,6 +106,7 @@
         page: window.location.pathname,
         website: form.elements.website ? form.elements.website.value : "",
         elapsedMs: Date.now() - startedAt,
+        submissionId: submissionId,
       };
       if (form.elements.projectType) data.projectType = form.elements.projectType.value;
 
@@ -116,8 +128,9 @@
           if (res.status === 200) {
             form.reset();
             startedAt = Date.now();
+            submissionId = newSubmissionId();
             say("Thank you — your message has been sent. We'll reply personally by e-mail." +
-              (res.json && res.json.confirmation ? " A confirmation is on its way to your inbox." : ""), "ok");
+              (res.json && res.json.confirmation ? " A confirmation is on its way to your inbox." : " We could not send you a confirmation e-mail, but the studio has your message."), "ok");
             return;
           }
           var err = res.json && res.json.error;
@@ -125,6 +138,8 @@
             var map = { preferredDate: "date", projectType: "projectType" };
             mark(err.fields.map(function (f) { return map[f] || f; }));
             say("Please check " + err.fields.map(function (f) { return LABELS[f] || f; }).join(", ") + ".", "error");
+          } else if (res.status === 409 && err && err.code === "REQUEST_IN_PROGRESS") {
+            say("Your message is still being sent. Please wait a few seconds before trying again.", "wait");
           } else if (res.status === 429) {
             say("Too many messages. Please try again later or e-mail us at contact@mrkll.com.", "error");
           } else {

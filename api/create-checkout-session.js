@@ -15,6 +15,8 @@
 // 400 INVALID_INPUT | INVALID_JSON  403 ORIGIN_NOT_ALLOWED  404 PACKAGE_NOT_FOUND
 // 405 METHOD_NOT_ALLOWED  409 SLOT_UNAVAILABLE | SLOT_NOT_BOOKABLE  413  415
 // 429 TOO_MANY_HOLDS  500 CONFIG_ERROR  502 PAYMENT_PROVIDER_ERROR  503 SERVICE_UNAVAILABLE
+// 503 PRICE_CONFIG_MISMATCH  the database price differs from api/_lib/catalog.js:
+//     no payment is started and the hold is released.
 
 const { sendJson, sendError, allowMethods, log } = require("./_lib/http");
 const { readJsonBody, BodyError } = require("./_lib/body");
@@ -25,6 +27,7 @@ const security = require("./_lib/security");
 const db = require("./_lib/db");
 const stripeLib = require("./_lib/stripe");
 const { previewDetail } = require("./_lib/diagnostics");
+const catalog = require("./_lib/catalog");
 
 const CHECKOUT_MINUTES = 30; // Stripe minimum; the hold lasts 35 minutes
 const EXPIRY_MARGIN_SECONDS = 60; // Stripe needs >= 30 min at reception time
@@ -71,6 +74,12 @@ function buildCheckoutSessionParams({ hold, siteUrl, nowMs }) {
   const startLabel = formatStudioTime(startsAt, timeZone);
   const endLabel = formatStudioTime(endsAt, timeZone);
   const shortDate = formatShortDate(startsAt, timeZone);
+  // The amount charged is the database amount (VAT included), checked
+  // against the catalogue by the handler; the VAT it contains is recorded.
+  const grossCents = Number(hold.price_cents);
+  const taxBps = catalog.RECORDING[hold.package_id] ? catalog.RECORDING[hold.package_id].tax.bps : catalog.TAX.ES_IVA_GENERAL.bps;
+  const split = catalog.splitGross(grossCents, taxBps);
+  const vatText = `incl. ${taxBps / 100}% VAT ${catalog.euros(split.taxCents)}`;
 
   return {
     mode: "payment",
@@ -86,7 +95,7 @@ function buildCheckoutSessionParams({ hold, siteUrl, nowMs }) {
           unit_amount: Number(hold.price_cents),
           product_data: {
             name: `MRKLL ${hold.package_name}`,
-            description: `${dateLabel} · ${startLabel}–${endLabel} (Barcelona time) · Ref. ${hold.reference}`,
+            description: `${dateLabel} · ${startLabel}–${endLabel} (Barcelona time) · ${vatText} · Ref. ${hold.reference}`,
           },
         },
       },
@@ -108,6 +117,11 @@ function buildCheckoutSessionParams({ hold, siteUrl, nowMs }) {
       packageType: hold.package_id,
       date: shortDate,
       time: startLabel,
+      // Price breakdown (integer cents): gross = net + tax.
+      amount_gross_cents: String(split.grossCents),
+      amount_net_cents: String(split.netCents),
+      amount_tax_cents: String(split.taxCents),
+      tax_rate_bps: String(split.taxBps),
     },
     payment_intent_data: {
       description: `MRKLL ${hold.package_name} — ${hold.reference}`,
@@ -185,6 +199,21 @@ function createCheckoutHandler({
         log("error", "checkout_release_failed", { why, bookingId: hold.booking_id, message: error && error.message });
       }
     };
+
+    // 1b. Never charge an amount the site does not show.
+    const mismatch = catalog.recordingMismatch({
+      id: hold.package_id,
+      price_cents: hold.price_cents,
+      currency: hold.currency,
+      duration_minutes: hold.starts_at && hold.ends_at
+        ? Math.round((new Date(hold.ends_at) - new Date(hold.starts_at)) / 60000) : undefined,
+    });
+    if (mismatch) {
+      log("error", "checkout_price_mismatch", { bookingId: hold.booking_id, packageId: hold.package_id, reason: mismatch });
+      await releaseQuietly("price_mismatch");
+      return sendError(res, 503, "PRICE_CONFIG_MISMATCH", "Online booking is not available right now.",
+        previewDetail({ reason: "price_config_mismatch", detail: `Package ${hold.package_id}: ${mismatch.replace(/_/g, " ")} (apply migration 20261217000000_final_prices.sql)` }, env));
+    }
 
     // 2. Create the Stripe Checkout Session.
     let session;

@@ -6,9 +6,11 @@
       room is one shared resource: a start time that is free for a 2, 4 or
       6-hour recording package is free for a rental of the same length.
       Duration → package used for the lookup: 2 h starter, 4 h pro, 6 h and
-      full day legend;
-   2. shows the approved fixed price of each duration (data-rates on the
-      form, written by the site generator from one price list);
+      full day legend. A full day is 8 hours: its start time (10:00 – 15:00)
+      is typed by the customer and confirmed by MRKLL;
+   2. shows the approved fixed price of each duration, VAT included
+      (data-rates on the form, in cents, written by the site generator from
+      the server price catalogue api/_lib/catalog.js);
    3. sends the request to POST /api/contact (service "rental"), e-mailed to
       the studio. MRKLL confirms availability and terms personally.
    Calendar states: Available (free when the page loaded), Unavailable
@@ -25,7 +27,8 @@
   if (!form || !daysEl) return;
 
   var PACKAGE_FOR = { "2": "starter", "4": "pro", "6": "legend", day: "legend" };
-  var LABEL_FOR = { "2": "2 hours", "4": "4 hours", "6": "6 hours", day: "Full day" };
+  var LABEL_FOR = { "2": "2 hours", "4": "4 hours", "6": "6 hours", day: "Full day (8 hours)" };
+  var FULL_DAY_HOURS = 8;
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
   var el = {
@@ -70,6 +73,17 @@
   var startedAt = Date.now();
   var sending = false;
 
+  // One id per form fill: a repeated send of the same request (double click,
+  // retry after a lost answer) is recognised by the server and not e-mailed
+  // twice. A new id is made once the request has been sent.
+  function newSubmissionId() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+    } catch (e) { /* older browsers */ }
+    return "s" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12);
+  }
+  var submissionId = newSubmissionId();
+
   /* ---------- helpers ---------- */
 
   function rates() {
@@ -84,9 +98,18 @@
   var OPEN = "10:00";
   var CLOSE = "23:00";
 
+  function hoursOf(duration) {
+    return duration === "day" ? FULL_DAY_HOURS : Number(duration);
+  }
+
   // Latest start for the chosen duration (the studio closes at 23:00).
   function latestStart() {
-    return state.duration === "day" ? OPEN : addHours(CLOSE, -Number(state.duration));
+    return addHours(CLOSE, -hoursOf(state.duration));
+  }
+
+  // "€74.90" from integer cents (the price VAT included).
+  function money(cents) {
+    return "€" + (cents / 100).toFixed(2);
   }
 
   /* Requests sent from this device (this browser only, never shared). */
@@ -139,8 +162,8 @@
     el.sumDuration.textContent = LABEL_FOR[state.duration];
     var date = state.live ? state.date : (el.fallbackDate.value || null);
     el.sumDate.textContent = date ? longDate(date) : "Not selected";
-    if (state.duration === "day") {
-      el.sumTime.textContent = "Full day";
+    if (state.duration === "day" && state.live) {
+      el.sumTime.textContent = state.other ? state.other + " – " + addHours(state.other, FULL_DAY_HOURS) + " (to confirm)" : "Not selected";
     } else if (state.live && state.slot) {
       el.sumTime.textContent = state.slot.start + " – " + state.slot.end;
     } else if (state.live && state.other) {
@@ -149,14 +172,14 @@
       el.sumTime.textContent = "Not selected";
     } else {
       var t = (el.fallbackTime.value || "").slice(0, 5);
-      el.sumTime.textContent = t ? t + " – " + addHours(t, +state.duration) : "Not selected";
+      el.sumTime.textContent = t ? t + " – " + addHours(t, hoursOf(state.duration)) : "Not selected";
     }
     var r = rates();
     var amount = r && Number(r[state.duration]);
     if (amount > 0) {
-      el.sumPrice.textContent = "€" + amount.toLocaleString("en-GB");
+      el.sumPrice.textContent = money(amount);
       el.sumPrice.classList.remove("is-pending");
-      el.priceNote.textContent = "Fixed price for " + LABEL_FOR[state.duration].toLowerCase() + ". Nothing is charged until we confirm.";
+      el.priceNote.textContent = "Fixed price for " + LABEL_FOR[state.duration].toLowerCase() + ", VAT included. Nothing is charged until we confirm.";
     } else {
       el.sumPrice.textContent = "On confirmation";
       el.sumPrice.classList.add("is-pending");
@@ -241,16 +264,17 @@
     el.times.hidden = !state.live;
     if (!state.live) return;
     if (el.otherToggle) el.otherToggle.hidden = dayMode || !state.date;
-    if (el.other) el.other.hidden = dayMode || !state.date || !el.other.classList.contains("is-open");
+    if (el.other) el.other.hidden = !state.date || (!dayMode && !el.other.classList.contains("is-open"));
     if (el.otherTime) { el.otherTime.min = OPEN; el.otherTime.max = latestStart(); }
     if (el.fallbackTime) { el.fallbackTime.min = OPEN; el.fallbackTime.max = latestStart(); }
     if (dayMode) {
-      el.slotsNote.textContent = "A full day runs from " + OPEN + " to " + CLOSE + ". Full-day availability is confirmed by MRKLL.";
+      el.slotsNote.textContent = "A full day is " + FULL_DAY_HOURS + " hours, starting between " + OPEN + " and " + latestStart() +
+        " (Barcelona time). Full-day availability is confirmed by MRKLL.";
       var note = document.createElement("p");
       note.className = "slots-empty";
       var dayMine = state.date && requestedOn(state.date).some(function (r) { return r.duration === "day"; });
       note.textContent = !state.date ? "Choose a date to request a full day." :
-        "Full day on " + longDate(state.date) + "." + (dayMine ? " Requested — waiting for our confirmation." : "");
+        "Full day on " + longDate(state.date) + ": choose your start time below." + (dayMine ? " Requested — waiting for our confirmation." : "");
       el.slots.appendChild(note);
       return;
     }
@@ -424,12 +448,12 @@
 
   function chosenDateTime() {
     if (state.live) {
-      if (state.duration === "day") return { date: state.date, time: "", end: "" };
+      if (state.duration === "day") return { date: state.date, time: state.other, end: state.other ? addHours(state.other, FULL_DAY_HOURS) : "", other: false };
       if (state.slot) return { date: state.date, time: state.slot.start, end: state.slot.end };
-      return { date: state.date, time: state.other, end: state.other ? addHours(state.other, +state.duration) : "", other: Boolean(state.other) };
+      return { date: state.date, time: state.other, end: state.other ? addHours(state.other, hoursOf(state.duration)) : "", other: Boolean(state.other) };
     }
     var t = (el.fallbackTime.value || "").slice(0, 5);
-    return { date: el.fallbackDate.value || null, time: t, end: t && state.duration !== "day" ? addHours(t, +state.duration) : "" };
+    return { date: el.fallbackDate.value || null, time: t, end: t ? addHours(t, hoursOf(state.duration)) : "" };
   }
 
   form.addEventListener("submit", function (event) {
@@ -442,7 +466,7 @@
     if (!form.elements.phone.checkValidity()) bad.push("phone");
     if (!form.elements.ack.checked) bad.push("ack");
     if (!when.date) bad.push("preferredDate");
-    if (state.duration !== "day" && (!when.time || when.time < OPEN || when.time > latestStart())) bad.push("preferredTime");
+    if (!when.time || when.time < OPEN || when.time > latestStart()) bad.push("preferredTime");
     if (bad.length) {
       mark(bad);
       var missing = bad.filter(function (f) { return f !== "ack"; }).map(function (f) {
@@ -463,10 +487,10 @@
       "STUDIO RENTAL REQUEST (self-operated, no engineer)",
       "Duration: " + LABEL_FOR[state.duration],
       "Date: " + longDate(when.date),
-      "Time: " + (state.duration === "day" ? "Full day" : when.time + " – " + when.end) + " (Barcelona time)",
+      "Time: " + when.time + " – " + when.end + " (Barcelona time)" + (state.duration === "day" ? " — full day, start time to confirm" : ""),
       "People: " + form.elements.people.value,
       "Use: " + form.elements.use.value,
-      "Price shown on the website: " + (amount > 0 ? "€" + amount : "not shown"),
+      "Price shown on the website: " + (amount > 0 ? money(amount) + " (VAT included)" : "not shown"),
       "Availability: " + (!state.live ? "not checked (calendar unavailable)" :
         when.other ? "start time typed by the customer, not one of the free times shown: please check" :
         "shown as free on the website when the request was sent"),
@@ -486,6 +510,7 @@
       page: window.location.pathname,
       website: form.elements.website.value,
       elapsedMs: Date.now() - startedAt,
+      submissionId: submissionId,
     };
 
     sending = true;
@@ -507,17 +532,20 @@
           form.elements.message.value = "";
           form.elements.ack.checked = false;
           startedAt = Date.now();
+          submissionId = newSubmissionId();
           rememberRequest({ date: when.date, start: when.time || "", duration: state.duration });
           renderDays();
           renderSlots();
           formSay("Thank you — your request has been sent. It is not a booking yet: we'll reply by e-mail to confirm availability and terms." +
-            (res.json && res.json.confirmation ? " A confirmation is on its way to your inbox." : ""), "ok");
+            (res.json && res.json.confirmation ? " A confirmation is on its way to your inbox." : " We could not send you a confirmation e-mail, but the studio has your request."), "ok");
           return;
         }
         var err = res.json && res.json.error;
         if (res.status === 400 && err && err.fields) {
           mark(err.fields);
           formSay("Please check " + err.fields.map(function (f) { return LABELS[f] || f; }).join(", ") + ".", "error");
+        } else if (res.status === 409 && err && err.code === "REQUEST_IN_PROGRESS") {
+          formSay("Your request is still being sent. Please wait a few seconds before trying again.", "wait");
         } else if (res.status === 429) {
           formSay("Too many requests. Please try again later or e-mail us at contact@mrkll.com.", "error");
         } else {

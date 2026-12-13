@@ -91,9 +91,9 @@ checks(n, check_name, ok, detail) as (
          (select count(*) from public.opening_hours where weekday between 1 and 6 and opens_at = '10:00' and closes_at = '22:00') = 6
          and not exists (select 1 from public.opening_hours where weekday = 7), null
   union all
-  select 14, 'packages: Starter 2h/120, Pro 4h/200, Legend 6h/280 (EUR)',
+  select 14, 'packages: Starter 2h/69.90, Pro 4h/129.90, Legend 6h/189.90 (EUR, VAT included)',
          (select string_agg(id || ':' || duration_minutes || ':' || price_cents || ':' || currency, ',' order by sort_order) from public.packages where active)
-           = 'starter:120:12000:eur,pro:240:20000:eur,legend:360:28000:eur',
+           = 'starter:120:6990:eur,pro:240:12990:eur,legend:360:18990:eur',
          (select string_agg(id || ':' || duration_minutes || ':' || price_cents, ',' order by sort_order) from public.packages)
   union all
   select 15, 'start times: 5 / 4 / 3 on the 2h30 grid',

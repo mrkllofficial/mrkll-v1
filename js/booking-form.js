@@ -11,6 +11,17 @@
   var startedAt = Date.now();
   var sending = false;
 
+  // One id per form fill: a repeated send of the same request (double click,
+  // retry after a lost answer) is recognised by the server and not e-mailed
+  // twice. A new id is made once the request has been sent.
+  function newSubmissionId() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+    } catch (e) { /* older browsers */ }
+    return "s" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12);
+  }
+  var submissionId = newSubmissionId();
+
   // booking.html?service=recording&offer=pro (request links on the
   // Recording page and calendar) preselects the service and its option.
   var select = form.elements.service;
@@ -127,6 +138,7 @@
     delete data.offer;
     data.page = window.location.pathname;
     data.elapsedMs = Date.now() - startedAt;
+    data.submissionId = submissionId;
 
     sending = true;
     button.disabled = true;
@@ -149,14 +161,17 @@
           form.reset();
           syncOffer();
           startedAt = Date.now();
+          submissionId = newSubmissionId();
           say("Thank you — your request has been sent. We'll reply personally by e-mail." +
-            (r.json && r.json.confirmation ? " A confirmation is on its way to your inbox." : ""), "ok");
+            (r.json && r.json.confirmation ? " A confirmation is on its way to your inbox." : " We could not send you a confirmation e-mail, but the studio has your request."), "ok");
           return;
         }
         var err = r.json && r.json.error;
         if (r.status === 400 && err && err.fields) {
           mark(err.fields);
           say("Please check " + err.fields.map(function (f) { return LABELS[f] || f; }).join(", ") + ".", "error");
+        } else if (r.status === 409 && err && err.code === "REQUEST_IN_PROGRESS") {
+          say("Your request is still being sent. Please wait a few seconds before trying again.", "wait");
         } else if (r.status === 429) {
           say("Too many requests. Please try again later or e-mail us at contact@mrkll.com.", "error");
         } else {

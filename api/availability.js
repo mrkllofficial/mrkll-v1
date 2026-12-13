@@ -24,6 +24,15 @@
 // 400 INVALID_INPUT | MONTH_OUT_OF_RANGE   404 PACKAGE_NOT_FOUND
 // 405 METHOD_NOT_ALLOWED                   500 CONFIG_ERROR   503 SERVICE_UNAVAILABLE
 //
+// Prices: `package.priceCents` is the final price INCLUDING VAT from the
+// price catalogue (api/_lib/catalog.js), with the VAT it contains
+// (netCents + taxCents = priceCents, taxBps). If the price stored in the
+// booking database differs from the catalogue, `package.bookableOnline` is
+// false: the room calendar is still served (Studio Rental requests use it),
+// but the checkout page offers a request instead of a payment, and
+// POST /api/create-checkout-session refuses (PRICE_CONFIG_MISMATCH).
+// Outside Production `priceCheck` names the difference (never a secret).
+//
 // Outside Production, CONFIG_ERROR carries `detail` (which variable is
 // missing or invalid, never its value) and SERVICE_UNAVAILABLE carries
 // `reason` (see _lib/diagnostics.js), so a Preview can be diagnosed from the
@@ -36,6 +45,7 @@ const { mapDbError } = require("./_lib/errors");
 const { ConfigError } = require("./_lib/config");
 const { isProduction, classifyDataError, presentAliases } = require("./_lib/diagnostics");
 const db = require("./_lib/db");
+const catalog = require("./_lib/catalog");
 
 const DAY_STATUSES = new Set(["available", "unavailable", "closed", "past", "out_of_range"]);
 
@@ -140,6 +150,9 @@ function createAvailabilityHandler({
       if (!pkg) {
         return sendError(res, 404, "PACKAGE_NOT_FOUND", "This session package does not exist.");
       }
+      const mismatch = catalog.recordingMismatch(pkg);
+      if (mismatch) log("error", "availability_price_mismatch", { packageId, reason: mismatch });
+      const price = catalog.recordingPrice(pkg.id);
       if (!settings || !isValidTimeZone(settings.timezone)) {
         throw new Error("Studio settings missing or invalid");
       }
@@ -170,9 +183,17 @@ function createAvailabilityHandler({
           id: pkg.id,
           name: pkg.name,
           durationMinutes: Number(pkg.duration_minutes),
-          priceCents: Number(pkg.price_cents),
+          // Final price, VAT included, and the VAT it contains (catalogue).
+          priceCents: price ? price.grossCents : Number(pkg.price_cents),
+          netCents: price ? price.netCents : null,
+          taxCents: price ? price.taxCents : null,
+          taxBps: price ? price.taxBps : null,
           currency: String(pkg.currency).toUpperCase(),
+          bookableOnline: !mismatch,
         },
+        ...(mismatch && !isProduction(env)
+          ? { priceCheck: { reason: "price_config_mismatch", detail: `Package ${packageId}: ${mismatch.replace(/_/g, " ")} (apply migration 20261217000000_final_prices.sql)` } }
+          : {}),
         days: rows.map((row) => mapDay(row, occByDate)),
       });
     } catch (error) {

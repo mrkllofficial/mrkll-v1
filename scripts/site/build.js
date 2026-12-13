@@ -19,7 +19,8 @@
  *   {{img IMG-07 class="x" eager}}  picture / placeholder for a manifest slot
  *   {{email}}                    the public e-mail address
  *   {{part player}}              a shared block from scripts/site/parts/
- *   {{price mix-bv}} {{vat mix-bv}} {{total mix-bv}}   approved prices
+ *   {{price rec-pro}}            approved price (api/_lib/catalog.js)
+ *   {{price mix-bv}} {{vat mix-bv}} {{total mix-bv}}
  *                                (Mixing & Mastering: net, 21 % VAT, total)
  *
  * Nothing here runs on Vercel: the generated HTML is committed.
@@ -37,22 +38,29 @@ const EMAIL = "contact@mrkll.com";
 // The official MRKLL motto: keep it exactly as written (approved wording).
 const BRAND_LINE = "Where frequencies becomes reality";
 
-// Approved public prices in euros (one source for every page and button).
-// Recording packages are also stored in the booking database (seed): the
-// checkout always charges the database price; tests keep both in step.
-const PRICES = {
-  "rec-starter": 120, "rec-pro": 200, "rec-legend": 280,
-  "mix-bv": 89, "mix-stems": 119, "master": 49,
-  "mixmaster-bv": 89 + 49, "mixmaster-stems": 119 + 49,
-  "rental-2": 85, "rental-4": 160, "rental-6": 230, "rental-day": 290,
+// Every public price comes from the server price catalogue
+// (api/_lib/catalog.js), the one source also used by the checkout, in
+// integer cents. Recording and Rental: final prices INCLUDING VAT.
+// Mixing & Mastering: the approved net price, shown with its 21 % VAT and
+// the total, computed exactly like the checkout (api/_lib/orders.js).
+const catalog = require(path.join(ROOT, "api", "_lib", "catalog.js"));
+const PRICE_CENTS = {
+  "rec-starter": catalog.RECORDING.starter.grossCents,
+  "rec-pro": catalog.RECORDING.pro.grossCents,
+  "rec-legend": catalog.RECORDING.legend.grossCents,
+  "rental-2": catalog.RENTAL["2"].grossCents,
+  "rental-4": catalog.RENTAL["4"].grossCents,
+  "rental-6": catalog.RENTAL["6"].grossCents,
+  "rental-day": catalog.RENTAL.day.grossCents,
 };
-// Mixing & Mastering are sold VAT-exclusive: pages show the net price, the
-// VAT and the total, computed exactly like the checkout (api/_lib/orders.js).
-const MIX_VAT_BPS = 2100;
-const MIX_ITEMS = ["mix-bv", "mix-stems", "master", "mixmaster-bv", "mixmaster-stems"];
+const MIX_ITEMS = Object.keys(catalog.MIX);
+for (const k of MIX_ITEMS) PRICE_CENTS[k] = catalog.MIX[k].netCents;
+const MIX_VAT_BPS = catalog.TAX.ES_IVA_GENERAL.bps;
 const euros = (cents) => `€${(cents / 100).toFixed(2)}`;
-const mixVat = (key) => Math.round((PRICES[key] * 100 * MIX_VAT_BPS) / 10000);
-const RENTAL_RATES = { "2": PRICES["rental-2"], "4": PRICES["rental-4"], "6": PRICES["rental-6"], day: PRICES["rental-day"] };
+// "€69.90"; whole amounts keep their approved short form ("€89").
+const price = (cents) => (cents % 100 === 0 ? `€${cents / 100}` : euros(cents));
+const mixVat = (key) => catalog.mixPrice(key).taxCents;
+const RENTAL_RATES = Object.fromEntries(Object.entries(catalog.RENTAL).map(([k, r]) => [k, r.grossCents])); // cents
 
 const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8")).images;
 
@@ -336,11 +344,11 @@ function head(page, r) {
 function render(name) {
   // Prices are replaced first, so titles and descriptions can use them too.
   const raw = fs.readFileSync(path.join(PAGES_DIR, `${name}.html`), "utf8").replace(/\{\{price ([a-z0-9-]+)\}\}/g, (_, key) => {
-    if (!(key in PRICES)) throw new Error(`${name}: unknown price "${key}"`);
-    return `€${PRICES[key]}`;
+    if (!(key in PRICE_CENTS)) throw new Error(`${name}: unknown price "${key}"`);
+    return price(PRICE_CENTS[key]);
   }).replace(/\{\{(vat|total) ([a-z0-9-]+)\}\}/g, (_, kind, key) => {
     if (!MIX_ITEMS.includes(key)) throw new Error(`${name}: no VAT-exclusive price "${key}"`);
-    return euros(kind === "vat" ? mixVat(key) : PRICES[key] * 100 + mixVat(key));
+    return euros(kind === "vat" ? mixVat(key) : catalog.mixPrice(key).grossCents);
   });
   const m = raw.match(/^<!--(\{[\s\S]*?\})-->\n/);
   if (!m) throw new Error(`${name}: missing settings comment`);
@@ -442,4 +450,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { render, imageTag, manifest, PRICES, MIX_VAT_BPS, MIX_ITEMS };
+module.exports = { render, imageTag, manifest, PRICE_CENTS, MIX_VAT_BPS, MIX_ITEMS };

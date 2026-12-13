@@ -74,15 +74,16 @@ test("availability API against the real database", { skip: !DB_URL && "TEST_DATA
     assert.equal(after.json.error.code, "MONTH_OUT_OF_RANGE");
   });
 
-  await t.test("packages: approved names, durations and prices", async () => {
+  await t.test("packages: approved names, durations and final prices (VAT included, seed.sql = catalogue)", async () => {
     const expected = {
-      starter: ["Recording Starter", 120, 12000],
-      pro: ["Recording Pro", 240, 20000],
-      legend: ["Recording Legend", 360, 28000],
+      starter: ["Recording Starter", 120, 6990],
+      pro: ["Recording Pro", 240, 12990],
+      legend: ["Recording Legend", 360, 18990],
     };
     for (const [id, [name, minutes, cents]] of Object.entries(expected)) {
       const r = await get({ package: id });
-      assert.deepEqual(r.json.package, { id, name, durationMinutes: minutes, priceCents: cents, currency: "EUR" });
+      const net = Math.round((cents * 10000) / 12100);
+      assert.deepEqual(r.json.package, { id, name, durationMinutes: minutes, priceCents: cents, netCents: net, taxCents: cents - net, taxBps: 2100, currency: "EUR", bookableOnline: true });
     }
     assert.equal((await get({ package: "vip" })).status, 404);
   });

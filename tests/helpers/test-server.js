@@ -89,6 +89,7 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
   const contactAcks = [];
   const contact = createContactHandler({
     getSite: site,
+    getRepository: () => repository, // duplicate protection on the real schema
     getEmail: () => ({ apiKey: "test", sender: { email: "studios@mrkll.test", name: "MRKLL" }, studio: { email: "studios@mrkll.test", name: "MRKLL" } }),
     sendEmail: contactMailer || (async (m) => {
       (/^MRKLL Studios — we received your /.test(m.subject) ? contactAcks : contactSent).push(m);

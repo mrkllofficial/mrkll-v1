@@ -17,14 +17,20 @@
 const crypto = require("crypto");
 const { ConfigError, requireEnv } = require("./config");
 
-const SERVICES = {
-  "mix-bv": { name: "Mix — Beat + Vocals", netCents: 8900, profile: "beat_vocals", mastering: false, page: "mixing-beat-vocals.html" },
-  "mix-stems": { name: "Mix — Full Stems", netCents: 11900, profile: "stems", mastering: false, page: "mixing-full-stems.html" },
-  master: { name: "Mastering", netCents: 4900, profile: "stereo", mastering: true, page: "mastering.html" },
-  "mixmaster-bv": { name: "Mix + Master — Beat + Vocals", netCents: 13800, profile: "beat_vocals", mastering: true, page: "mixing-beat-vocals.html" },
-  "mixmaster-stems": { name: "Mix + Master — Full Stems", netCents: 16800, profile: "stems", mastering: true, page: "mixing-full-stems.html" },
+const catalog = require("./catalog");
+
+// Order details per service; the net price and the tax come from the one
+// catalogue (api/_lib/catalog.js), which tests keep equal to migration 6.
+const SERVICE_DETAILS = {
+  "mix-bv": { profile: "beat_vocals", mastering: false, page: "mixing-beat-vocals.html" },
+  "mix-stems": { profile: "stems", mastering: false, page: "mixing-full-stems.html" },
+  master: { profile: "stereo", mastering: true, page: "mastering.html" },
+  "mixmaster-bv": { profile: "beat_vocals", mastering: true, page: "mixing-beat-vocals.html" },
+  "mixmaster-stems": { profile: "stems", mastering: true, page: "mixing-full-stems.html" },
 };
-const VAT_BPS = 2100;
+const SERVICES = Object.fromEntries(Object.entries(SERVICE_DETAILS).map(([id, d]) =>
+  [id, { name: catalog.MIX[id].name, netCents: catalog.MIX[id].netCents, ...d }]));
+const VAT_BPS = catalog.TAX.ES_IVA_GENERAL.bps;
 
 // File types per profile, in display order (required first).
 const SLOTS = {
@@ -52,10 +58,9 @@ function vatOf(netCents, bps = VAT_BPS) {
 }
 
 function priceOf(serviceId) {
-  const s = SERVICES[serviceId];
-  if (!s) return null;
-  const vatCents = vatOf(s.netCents);
-  return { netCents: s.netCents, vatBps: VAT_BPS, vatCents, totalCents: s.netCents + vatCents, currency: "eur" };
+  const p = Object.prototype.hasOwnProperty.call(SERVICES, serviceId) ? catalog.mixPrice(serviceId) : null;
+  if (!p) return null;
+  return { netCents: p.netCents, vatBps: p.taxBps, vatCents: p.taxCents, totalCents: p.grossCents, currency: p.currency };
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

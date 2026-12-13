@@ -6,16 +6,26 @@
 //                preferredTime?, message, page?, website (honeypot), elapsedMs }
 //
 // The request is e-mailed to the studio (Brevo), with reply-to set to the
-// sender. Nothing is stored. The sender then gets a fixed-text
+// sender. Its content is not stored. The sender then gets a fixed-text
 // acknowledgement that repeats nothing they typed except the chosen service
 // and date, so the form cannot relay arbitrary content to a third party
 // (honeypot, timing and rate limits apply before anything is sent).
 //
-// 200 { sent: true, confirmation }   confirmation: the acknowledgement left
+// Duplicates: each form fill carries a random `submissionId`. The first
+// request with that id is e-mailed; a repeat (double click, a retry after a
+// lost answer) is answered from the record of the first one and sends
+// nothing again. The record (table email_notifications, migration 3) holds a
+// hash of the id, the kind of e-mail and its delivery status — no name,
+// address or message. If the database cannot be reached the request is
+// still e-mailed (without duplicate protection): the request matters more.
+//
+// 200 { sent: true, confirmation[, duplicate: true] }
+//     confirmation: the acknowledgement to the sender left
 //     (bots get { sent: true } and nothing is sent)
 // 400 INVALID_INPUT { fields: [...] } | INVALID_JSON   403 ORIGIN_NOT_ALLOWED
 // 405  413  415  429 RATE_LIMITED (Retry-After)  500 CONFIG_ERROR
-// 503 SERVICE_UNAVAILABLE
+// 409 REQUEST_IN_PROGRESS  the same submission is being sent right now
+// 503 SERVICE_UNAVAILABLE   nothing was sent: the customer is told so
 
 const crypto = require("crypto");
 const { sendJson, sendError, allowMethods, log } = require("./_lib/http");
@@ -26,9 +36,53 @@ const security = require("./_lib/security");
 const { templates } = require("./_lib/emails");
 const { sendBrevoEmail } = require("./_lib/brevo");
 const { previewDetail } = require("./_lib/diagnostics");
+const db = require("./_lib/db");
 
 const MAX_BODY_BYTES = 16 * 1024; // 3000 characters of non-Latin text fit
 const MIN_FILL_MS = 2500; // faster than this is a script
+const DEDUP_TIMEOUT_MS = 3000; // the duplicate check never delays a request for long
+const SUBMISSION_ID_RE = /^[A-Za-z0-9-]{16,64}$/;
+
+// Duplicate protection, best effort: every failure of the record turns it off
+// for this request (null) instead of blocking the request.
+function withTimeout(promise, ms) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+function createDedup(getRepository, submissionId, service, timeoutMs = DEDUP_TIMEOUT_MS) {
+  if (!SUBMISSION_ID_RE.test(submissionId)) return null;
+  let repository;
+  try {
+    repository = getRepository();
+  } catch (error) {
+    log("warn", "contact_dedup_unavailable", { reason: (error && error.name) || "Error" });
+    return null;
+  }
+  if (!repository || typeof repository.claimNotification !== "function") return null;
+  const base = `contact:${crypto.createHash("sha256").update(`${service}:${submissionId}`).digest("hex").slice(0, 40)}`;
+  const safe = async (what, fn, fallback) => {
+    try {
+      return await withTimeout(fn(), timeoutMs);
+    } catch (error) {
+      log("warn", "contact_dedup_failed", { what, message: error && error.message, code: error && error.code });
+      return fallback;
+    }
+  };
+  return {
+    key: (part) => `${base}:${part}`,
+    // true: go ahead and send; false: already sent / being sent; null: no record available.
+    claim: (part) => safe("claim", () => repository.claimNotification(`${base}:${part}`, null, `contact_${part}`), null),
+    status: (part) => safe("status", () => repository.notificationStatus(`${base}:${part}`), null),
+    // A failed e-mail is recorded as "failed" (never "abandoned"), so the
+    // customer's retry with the same submission can send it once fixed.
+    complete: (part, ok, messageId, errorCode) => safe("complete",
+      () => repository.completeNotification(`${base}:${part}`, ok ? "sent" : "failed", messageId || null, ok ? null : String(errorCode || "send_failed").slice(0, 80)), null),
+  };
+}
 
 const SERVICES = {
   recording: "Recording",
@@ -88,6 +142,8 @@ function createContactHandler({
   perInstance = createRateLimiter({ limit: 40, windowMs: 10 * 60 * 1000 }),
   salt = crypto.randomBytes(32).toString("hex"), // instance-only: raw IPs are never kept
   env = process.env,
+  getRepository = db.getRepository,
+  dedupTimeoutMs = DEDUP_TIMEOUT_MS,
 } = {}) {
   return async function contact(req, res) {
     if (!allowMethods(req, res, ["POST"])) return;
@@ -139,9 +195,26 @@ function createContactHandler({
     }
 
     const d = result.data;
+    const dedup = createDedup(getRepository, str(body.submissionId), d.service, dedupTimeoutMs);
+
+    // 1. The request to the studio, at most once per submission.
+    const claimed = dedup ? await dedup.claim("studio") : null;
+    if (claimed === false) {
+      const studioStatus = await dedup.status("studio");
+      if (studioStatus === "sent") {
+        const ackStatus = await dedup.status("ack");
+        log("info", "contact_duplicate", { service: d.service });
+        return sendJson(res, 200, { sent: true, confirmation: ackStatus === "sent", duplicate: true });
+      }
+      // Being sent by the first request right now (or the record is unreadable).
+      log("info", "contact_in_progress", { service: d.service, status: studioStatus });
+      return sendError(res, 409, "REQUEST_IN_PROGRESS",
+        "Your request is still being sent. Please wait a few seconds before trying again.", {}, { "Retry-After": "5" });
+    }
+
     const message = templates.contact_request({ ...d, serviceLabel: SERVICES[d.service] });
     try {
-      await sendEmail({
+      const sent = await sendEmail({
         apiKey: email.apiKey,
         sender: email.sender,
         to: email.studio,
@@ -151,29 +224,38 @@ function createContactHandler({
         text: message.text,
         tags: ["mrkll-website", `contact-${d.service}`],
       });
+      if (claimed) await dedup.complete("studio", true, sent && sent.messageId);
     } catch (error) {
       log("error", "contact_send_failed", {
         service: d.service, message: error && error.message, status: error && error.status, hint: error && error.hint,
       });
+      if (claimed) await dedup.complete("studio", false, null, (error && error.hint) || "email_failed");
       return sendError(res, 503, "SERVICE_UNAVAILABLE", "Your request could not be sent. Please try again or e-mail us.",
         previewDetail({ reason: (error && error.hint) || "email_failed", providerStatus: error && error.status }, env));
     }
 
-    // The request is accepted once the studio has it. The acknowledgement to
-    // the sender is best effort: its failure is reported, not hidden.
+    // 2. The request is accepted once the studio has it. The acknowledgement
+    // to the sender is best effort: its failure is reported, not hidden.
     let confirmation = false;
-    try {
-      const ack = templates.contact_ack({
-        serviceLabel: SERVICES[d.service], preferredDate: d.preferredDate, preferredTime: d.preferredTime,
-        isRental: d.service === "rental",
-      });
-      await sendEmail({
-        apiKey: email.apiKey, sender: email.sender, to: { email: d.email }, replyTo: email.studio,
-        subject: ack.subject, html: ack.html, text: ack.text, tags: ["mrkll-website", `contact-ack-${d.service}`],
-      });
-      confirmation = true;
-    } catch (error) {
-      log("error", "contact_ack_failed", { service: d.service, status: error && error.status, hint: error && error.hint });
+    const ackClaimed = dedup ? await dedup.claim("ack") : null;
+    if (ackClaimed !== false) {
+      try {
+        const ack = templates.contact_ack({
+          serviceLabel: SERVICES[d.service], preferredDate: d.preferredDate, preferredTime: d.preferredTime,
+          isRental: d.service === "rental",
+        });
+        const sent = await sendEmail({
+          apiKey: email.apiKey, sender: email.sender, to: { email: d.email }, replyTo: email.studio,
+          subject: ack.subject, html: ack.html, text: ack.text, tags: ["mrkll-website", `contact-ack-${d.service}`],
+        });
+        confirmation = true;
+        if (ackClaimed) await dedup.complete("ack", true, sent && sent.messageId);
+      } catch (error) {
+        log("error", "contact_ack_failed", { service: d.service, status: error && error.status, hint: error && error.hint });
+        if (ackClaimed) await dedup.complete("ack", false, null, (error && error.hint) || "email_failed");
+      }
+    } else {
+      confirmation = (await dedup.status("ack")) === "sent";
     }
 
     log("info", "contact_sent", { service: d.service, confirmation });
@@ -185,4 +267,5 @@ module.exports = createContactHandler();
 module.exports.createContactHandler = createContactHandler;
 module.exports.validateContact = validateContact;
 module.exports.SERVICES = SERVICES;
+module.exports.createDedup = createDedup;
 module.exports.PROJECT_TYPES = PROJECT_TYPES;

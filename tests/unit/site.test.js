@@ -212,11 +212,13 @@ test("studio rental: a request form, separate from recording sessions, with no p
   assert.match(s, /<form class="summary-card rental-form" id="rentalForm" action="\/api\/contact"/);
   assert.doesNotMatch(s, /type="file"/, "no document upload");
   assert.doesNotMatch(s, /checkout\.html/, "rental never starts the session checkout");
-  const prices = [...s.matchAll(/€(\d+)/g)].map((m) => Number(m[1]));
+  const prices = [...s.matchAll(/€(\d+(?:\.\d{2})?)/g)].map((m) => m[1]);
   assert.ok(prices.length >= 4, "rental prices are published");
-  for (const p of prices) assert.ok([85, 160, 230, 290].includes(p), `studio-rental: unexpected price €${p}`);
-  assert.ok(s.includes('data-rates="{&quot;2&quot;:85,&quot;4&quot;:160,&quot;6&quot;:230,&quot;day&quot;:290}"'), "rates reach the request form");
+  for (const p of prices) assert.ok(["39.90", "74.90", "109.90", "149.90"].includes(p), `studio-rental: unexpected price €${p}`);
+  assert.ok(s.includes('data-rates="{&quot;2&quot;:3990,&quot;4&quot;:7490,&quot;6&quot;:10990,&quot;day&quot;:14990}"'), "rates (cents, VAT included) reach the request form");
   assert.match(s, /10:00 – 23:00/, "opening hours to 23:00");
+  assert.match(s, /<span class="rate-time">Full day<\/span><span class="rate-price">€149\.90<\/span><span class="rate-note">8 hours<\/span>/, "full day = 8 hours");
+  assert.match(s, /One fixed price per rental, VAT included/);
   assert.match(s, /Requested[\s\S]*Confirmed/, "the request → confirmation states are explained");
   assert.ok(s.includes('<script src="js/rental.js" defer></script>') || /<script src="js\/rental\.js"/.test(s), "rental script");
   const config = read("js/site-config.js");
@@ -229,13 +231,14 @@ test("studio rental: a request form, separate from recording sessions, with no p
 });
 
 test("phase 3 prices: only the approved prices, the same everywhere, and no 'Quote' placeholders", () => {
-  const APPROVED = new Set(["120", "200", "280", "89", "119", "49", "138", "168", "85", "160", "230", "290"]);
+  // Final prices, VAT included (December 2026): Recording and Studio Rental.
+  const APPROVED = new Set(["69.90", "129.90", "189.90", "39.90", "74.90", "109.90", "149.90", "89", "119", "49", "138", "168"]);
   // Mixing & Mastering are VAT-exclusive: net, 21 % VAT and total, to the cent.
-  const { PRICES, MIX_VAT_BPS, MIX_ITEMS } = require("../../scripts/site/build.js");
+  const { PRICE_CENTS, MIX_VAT_BPS, MIX_ITEMS } = require("../../scripts/site/build.js");
   assert.equal(MIX_VAT_BPS, 2100);
   for (const k of MIX_ITEMS) {
-    const vat = Math.round(PRICES[k] * 100 * MIX_VAT_BPS / 10000);
-    for (const c of [PRICES[k] * 100, vat, PRICES[k] * 100 + vat]) APPROVED.add((c / 100).toFixed(2));
+    const vat = Math.round(PRICE_CENTS[k] * MIX_VAT_BPS / 10000);
+    for (const c of [PRICE_CENTS[k], vat, PRICE_CENTS[k] + vat]) APPROVED.add((c / 100).toFixed(2));
   }
   assert.ok(APPROVED.has("107.69") && APPROVED.has("18.69") && APPROVED.has("59.29") && APPROVED.has("203.28"));
   for (const p of PAGES) {
@@ -255,9 +258,10 @@ test("phase 3 prices: only the approved prices, the same everywhere, and no 'Quo
   }
   assert.match(mixing, /id="workflow"/, "the workflow is explained");
   const recording = read("recording.html");
-  for (const pr of ["€120", "€200", "€280"]) assert.ok(recording.includes(pr), `recording package ${pr}`);
+  for (const pr of ["€69.90", "€129.90", "€189.90"]) assert.ok(recording.includes(pr), `recording package ${pr}`);
+  assert.equal((recording.match(/<span class="meta"><strong>\d hours<\/strong>VAT included<\/span>/g) || []).length, 3, "recording prices labelled VAT included");
   const studios = read("studios.html");
-  for (const pr of ["€85", "€160", "€230", "€290", "€89", "€119", "€49"]) assert.ok(studios.includes(pr), `studios: ${pr}`);
+  for (const pr of ["€39.90", "€74.90", "€109.90", "€149.90", "€69.90", "€129.90", "€189.90", "€89", "€119", "€49"]) assert.ok(studios.includes(pr), `studios: ${pr}`);
   for (const [page, net, vat, total] of [["mixing-beat-vocals.html", "€89", "€18.69", "€107.69"], ["mixing-full-stems.html", "€119", "€24.99", "€143.99"],
     ["mastering.html", "€49", "€10.29", "€59.29"]]) {
     const s = read(page);
@@ -317,7 +321,7 @@ test("phase 4: no public 19:00 limit; Starter, Pro and Legend can always be requ
     assert.doesNotMatch(read(f), /assistedSessionsFrom|applyStaffing|19:00/, `${f}: no staffing filter`);
   }
   const booking = read("booking.html");
-  for (const [pkg, price] of [["starter", "€120"], ["pro", "€200"], ["legend", "€280"]]) {
+  for (const [pkg, price] of [["starter", "€69\\.90"], ["pro", "€129\\.90"], ["legend", "€189\\.90"]]) {
     assert.match(booking, new RegExp(`<option value="${pkg}" data-for="recording">[^<]*${price}`), `request option ${pkg}`);
   }
   assert.match(booking, /<option value="custom" data-for="recording">/);

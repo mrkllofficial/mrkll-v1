@@ -230,6 +230,17 @@ function createSupabaseRepository(client) {
       return data === true;
     },
 
+    // Status of one e-mail ("sending" | "sent" | "failed" | "abandoned") or null.
+    async notificationStatus(key) {
+      const { data, error, status } = await client
+        .from("email_notifications")
+        .select("status")
+        .eq("key", key)
+        .maybeSingle();
+      if (error) throw toDbError(error, status);
+      return data ? data.status : null;
+    },
+
     async completeNotification(key, outcome, providerMessageId, errorMessage) {
       const { data, error, status } = await client.rpc("complete_notification", {
         p_key: key, p_outcome: outcome, p_provider_message_id: providerMessageId, p_error: errorMessage,

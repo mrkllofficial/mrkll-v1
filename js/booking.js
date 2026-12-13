@@ -36,6 +36,7 @@
     retry: document.getElementById("calendarRetry"),
     contact: document.getElementById("calendarContact"),
     requestLink: document.getElementById("requestSessionLink"),
+    vat: document.getElementById("package-vat"),
     packageButtons: Array.prototype.slice.call(document.querySelectorAll("[data-package]")),
   };
   var buttonLabel = el.button ? el.button.textContent.trim() : "CONTINUE →";
@@ -160,6 +161,8 @@
     el.packageName.textContent = state.pkg.name;
     el.duration.textContent = core.formatDuration(state.pkg.durationMinutes);
     el.price.textContent = core.formatPrice(state.pkg.priceCents, state.pkg.currency);
+    // The price already includes VAT: show the VAT it contains (from the server).
+    if (el.vat) el.vat.textContent = core.vatNote(state.pkg);
   }
 
   function renderNav() {
@@ -286,7 +289,9 @@
     }
     if (el.retry) el.retry.hidden = !(state.problem && state.problem.retry);
     if (el.contact) {
-      var ask = name === "empty";
+      // No dead end: when no date is free, or online booking is paused,
+      // the button leads to the request form for this package.
+      var ask = name === "empty" || Boolean(state.problem && state.problem.request);
       el.contact.hidden = !((state.problem && !state.problem.retry) || ask);
       el.contact.href = ask ? requestHref() : "contact.html";
       el.contact.textContent = ask ? "REQUEST A SESSION" : "CONTACT US";
@@ -322,6 +327,18 @@
     return request(url).then(function (r) {
       if (seq !== state.loadSeq) return;
       setLoading(false);
+      if (r.status === 200 && r.json && r.json.package && r.json.package.bookableOnline === false) {
+        // The stored price differs from the published one: no online
+        // payment (the server refuses it too), a request instead.
+        state.problem = core.availabilityError(503, "PRICE_CONFIG_MISMATCH");
+        state.problem.diagnostic = core.diagnosticText(r.json.priceCheck);
+        state.days = [];
+        state.pkg = null;
+        state.selectedDate = null;
+        state.selectedSlot = null;
+        render();
+        return;
+      }
       if (r.status === 200 && r.json && Array.isArray(r.json.days)) {
         state.pkg = r.json.package;
         state.month = r.json.month;
@@ -434,6 +451,10 @@
         state.submitting = false;
         // Preview deployments add a value-free reason (never in Production).
         var diag = r.json && r.json.error && r.json.error.diagnostic;
+        if (code === "PRICE_CONFIG_MISMATCH") {
+          state.problem = core.availabilityError(r.status, code);
+          state.selectedSlot = null;
+        }
         showMessage(error.message + (diag && diag.reason ? " [Preview diagnostic: " + diag.reason +
           (diag.providerStatus ? " · HTTP " + diag.providerStatus : "") + (diag.detail ? " · " + diag.detail : "") + "]" : ""));
         if (error.refresh) {
