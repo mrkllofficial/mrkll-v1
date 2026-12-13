@@ -16,6 +16,12 @@ const { createContactHandler } = require("../../api/contact");
 const { createSessionHandler } = require("../../api/admin/session");
 const { createAgendaHandler } = require("../../api/admin/agenda");
 const { createDrivePocHandler } = require("../../api/admin/drive-poc");
+const { createMixOrderHandler } = require("../../api/create-mix-order");
+const { createMixOrderStatusHandler } = require("../../api/mix-order-status");
+const { createOrderUploadHandler } = require("../../api/order-upload");
+const { createAdminOrdersHandler } = require("../../api/admin/orders");
+const { createWebhookHandler } = require("../../api/stripe-webhook");
+const ev = require("./stripe-events");
 
 const ROOT = path.resolve(__dirname, "../..");
 const TYPES = {
@@ -38,7 +44,10 @@ function applyVercelHeaders(res, pathname) {
 
 // admin: { passwordHash, secret } enables the staff area (otherwise it answers 503 like an unconfigured deployment).
 // drive: a fake Google Drive client enables the upload proof of concept (DRIVE_POC_ENABLED=1).
-function startTestServer({ repository, contactMailer = null, admin = null, drive = null }) {
+// orders: { drive, linkSecret, mailer } enables Mixing & Mastering orders (fake Drive client
+//   on the server side; tests route the browser's Google requests). payMixOrder(sessionId)
+//   then delivers a signed checkout.session.completed event to the real webhook handler.
+function startTestServer({ repository, contactMailer = null, admin = null, drive = null, orders = null }) {
   const sessions = new Map();
   const log = { create: [], release: [], availability: 0 };
   let base = "";
@@ -82,7 +91,38 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
   });
   log.contact = contactSent;
   const adminEnv = admin ? { ADMIN_PASSWORD_HASH: admin.passwordHash, ADMIN_SESSION_SECRET: admin.secret } : {};
+  const orderRoutes = {};
+  let webhook = null;
+  if (orders) {
+    const mailer = orders.mailer || ev.fakeMailer();
+    orders.mailer = mailer;
+    const linkSecret = () => orders.linkSecret;
+    webhook = createWebhookHandler({
+      getRepository: () => repository, getStripe: () => ev.stripeForWebhook().stripe, getSecret: () => ev.WEBHOOK_SECRET,
+      getEmail: () => ev.EMAIL_CONFIG, getLivemode: () => false, sendEmail: mailer.send, getSiteHost: () => new URL(base).host,
+      getOrderLinkSecret: linkSecret, getSiteUrl: () => base,
+    });
+    Object.assign(orderRoutes, {
+      "/api/create-mix-order": createMixOrderHandler({ getRepository: () => repository, getStripe: () => fakeStripe, getSite: site,
+        getSalt: () => "e2e-salt-".repeat(5), env: {} }),
+      "/api/mix-order-status": createMixOrderStatusHandler({ getRepository: () => repository, getStripe: () => fakeStripe, getSite: site, getSecret: linkSecret }),
+      "/api/order-upload": createOrderUploadHandler({ getRepository: () => repository, getDrive: () => orders.drive, getSite: site,
+        getSecret: linkSecret, getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: {} }),
+      "/api/admin/orders": createAdminOrdersHandler({ env: adminEnv, getSite: site, getRepository: () => repository, getSecret: linkSecret,
+        getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send }),
+    });
+  }
+  // Stripe → webhook for a mix order paid on the fake Checkout page.
+  async function payMixOrder(sessionId, { amount } = {}) {
+    const s = sessions.get(sessionId);
+    if (!s || !webhook) throw new Error("unknown session or orders not enabled");
+    const total = s.params.line_items.reduce((a, l) => a + l.price_data.unit_amount * l.quantity, 0);
+    return ev.deliver(webhook, ev.makeEvent("checkout.session.completed", ev.checkoutSession({
+      id: sessionId, amount: amount === undefined ? total : amount, metadata: s.params.metadata, email: s.params.customer_email,
+    })));
+  }
   const routes = {
+    ...orderRoutes,
     "/api/availability": availability, "/api/create-checkout-session": checkout, "/api/release-hold": release,
     "/api/booking-status": bookingStatus, "/api/contact": contact,
     "/api/admin/session": createSessionHandler({ env: adminEnv, getSite: site }),
@@ -129,7 +169,7 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
       if (!s) { res.statusCode = 404; res.end("unknown session"); return; }
       res.setHeader("content-type", "text/html; charset=utf-8");
       res.end(`<!doctype html><title>Fake Stripe</title><h1 id="amount">${s.params.line_items[0].price_data.unit_amount}</h1>
-        <p id="desc">${s.params.line_items[0].price_data.product_data.description}</p>
+        <p id="desc">${s.params.line_items[0].price_data.product_data.description || s.params.line_items[0].price_data.product_data.name}</p>
         <a id="pay" href="/__stripe/${s.id}/pay">Pay</a> <a id="cancel" href="${s.params.cancel_url}">Cancel</a>`);
       return;
     }
@@ -175,7 +215,7 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
   return new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => {
       base = `http://127.0.0.1:${server.address().port}`;
-      resolve({ base, server, sessions, log, close: () => new Promise((r) => server.close(r)) });
+      resolve({ base, server, sessions, log, payMixOrder, close: () => new Promise((r) => server.close(r)) });
     });
   });
 }

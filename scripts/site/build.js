@@ -19,6 +19,8 @@
  *   {{img IMG-07 class="x" eager}}  picture / placeholder for a manifest slot
  *   {{email}}                    the public e-mail address
  *   {{part player}}              a shared block from scripts/site/parts/
+ *   {{price mix-bv}} {{vat mix-bv}} {{total mix-bv}}   approved prices
+ *                                (Mixing & Mastering: net, 21 % VAT, total)
  *
  * Nothing here runs on Vercel: the generated HTML is committed.
  */
@@ -44,6 +46,12 @@ const PRICES = {
   "mixmaster-bv": 89 + 49, "mixmaster-stems": 119 + 49,
   "rental-2": 85, "rental-4": 160, "rental-6": 230, "rental-day": 290,
 };
+// Mixing & Mastering are sold VAT-exclusive: pages show the net price, the
+// VAT and the total, computed exactly like the checkout (api/_lib/orders.js).
+const MIX_VAT_BPS = 2100;
+const MIX_ITEMS = ["mix-bv", "mix-stems", "master", "mixmaster-bv", "mixmaster-stems"];
+const euros = (cents) => `€${(cents / 100).toFixed(2)}`;
+const mixVat = (key) => Math.round((PRICES[key] * 100 * MIX_VAT_BPS) / 10000);
 const RENTAL_RATES = { "2": PRICES["rental-2"], "4": PRICES["rental-4"], "6": PRICES["rental-6"], day: PRICES["rental-day"] };
 
 const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8")).images;
@@ -155,7 +163,8 @@ const NAV = [
 ];
 const STUDIO_ITEMS = [["recording.html", "RECORDING"], ["mixing.html", "MIXING"], ["mastering.html", "MASTERING"]];
 // Pages that belong to STUDIOS in the main navigation.
-const STUDIO_PAGES = ["studios", "recording", "mixing", "mastering", "studio-rental", "booking", "checkout"];
+const STUDIO_PAGES = ["studios", "recording", "mixing", "mastering", "studio-rental", "booking", "checkout",
+  "mixing-beat-vocals", "mixing-full-stems", "order", "order-success"];
 
 // The navigation entry of a page, rendered in the HTML (not added later by
 // JavaScript), so the header is identical from the first frame of every page.
@@ -176,7 +185,10 @@ const CTA = {
   studios: ["EXPLORE STUDIOS", "studios.html#ways", false],
   recording: ["BOOK A SESSION", "recording.html#packages", false],
   mixing: ["ORDER YOUR MIX", "mixing.html#order", false],
-  mastering: ["ORDER MASTERING", "booking.html?service=mastering&amp;offer=standard#bookingRequestForm", false],
+  mastering: ["ORDER MASTERING", "mastering.html#buy", false],
+  "mixing-beat-vocals": ["ORDER THIS MIX", "mixing-beat-vocals.html#buy", false],
+  "mixing-full-stems": ["ORDER THIS MIX", "mixing-full-stems.html#buy", false],
+  order: ["ALL SERVICES", "mixing.html#order", true],
   records: ["SUBMIT YOUR PROJECT", "records.html#submit", false],
   clothing: ["EXPLORE COLLECTION", "clothing.html#collection", false],
   "studio-rental": ["REQUEST THE ROOM", "studio-rental.html#rentalCalendar", false],
@@ -325,6 +337,9 @@ function render(name) {
   const raw = fs.readFileSync(path.join(PAGES_DIR, `${name}.html`), "utf8").replace(/\{\{price ([a-z0-9-]+)\}\}/g, (_, key) => {
     if (!(key in PRICES)) throw new Error(`${name}: unknown price "${key}"`);
     return `€${PRICES[key]}`;
+  }).replace(/\{\{(vat|total) ([a-z0-9-]+)\}\}/g, (_, kind, key) => {
+    if (!MIX_ITEMS.includes(key)) throw new Error(`${name}: no VAT-exclusive price "${key}"`);
+    return euros(kind === "vat" ? mixVat(key) : PRICES[key] * 100 + mixVat(key));
   });
   const m = raw.match(/^<!--(\{[\s\S]*?\})-->\n/);
   if (!m) throw new Error(`${name}: missing settings comment`);
@@ -426,4 +441,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { render, imageTag, manifest };
+module.exports = { render, imageTag, manifest, PRICES, MIX_VAT_BPS, MIX_ITEMS };

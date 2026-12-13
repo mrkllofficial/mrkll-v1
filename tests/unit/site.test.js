@@ -11,7 +11,8 @@ const path = require("path");
 const ROOT = path.resolve(__dirname, "../..");
 const PAGES = fs.readdirSync(ROOT).filter((f) => f.endsWith(".html"));
 const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
-const NOINDEX = new Set(["checkout.html", "booking-success.html", "404.html", "studio-admin.html", "studio-upload-test.html"]);
+const NOINDEX = new Set(["checkout.html", "booking-success.html", "404.html", "studio-admin.html", "studio-upload-test.html",
+  "order.html", "order-success.html", "upload.html"]);
 
 test("every page has lang, a unique title and a description", () => {
   const titles = new Map();
@@ -127,7 +128,8 @@ test("STUDIOS menu: dropdown and mobile sub-menu on every page, to the three ser
     const pre = p === "404.html" ? "/" : "";
     const dd = /<div class="nav-dropdown(?: is-active)?" data-nav-dropdown>([\s\S]*?)<\/div>\s*<\/div>/.exec(s);
     assert.ok(dd, `${p}: STUDIOS dropdown`);
-    const studioPage = ["studios", "recording", "mixing", "mastering", "studio-rental", "booking", "checkout"].includes(p.replace(/\.html$/, ""));
+    const studioPage = ["studios", "recording", "mixing", "mastering", "studio-rental", "booking", "checkout",
+      "mixing-beat-vocals", "mixing-full-stems", "order", "order-success"].includes(p.replace(/\.html$/, ""));
     const own = p === "studios.html" ? ' class="nav-link active" aria-current="page"' : studioPage ? ' class="nav-link active"' : ' class="nav-link"';
     assert.ok(dd[1].includes(`<a href="${pre}studios.html"${own}>STUDIOS</a>`), `${p}: STUDIOS text links to studios.html (active on studio pages)`);
     assert.match(dd[1], /<button type="button" class="nav-dropdown-toggle" aria-expanded="false" aria-controls="studiosMenu" aria-label="[^"]+">/, `${p}: toggle`);
@@ -145,7 +147,7 @@ test("STUDIOS menu: dropdown and mobile sub-menu on every page, to the three ser
   }
 });
 
-test("Studios service cards are whole-card links; service CTAs lead to checkout or the request form", () => {
+test("Studios service cards are whole-card links; service CTAs lead to checkout or the order pages", () => {
   const studios = read("studios.html");
   const cards = [...studios.matchAll(/<a class="service-card" href="([^"]+)">[\s\S]*?<h3>([A-Za-z ]+)<\/h3>[\s\S]*?<\/a>/g)].map((m) => `${m[2]}=${m[1]}`);
   assert.deepEqual(cards, ["Recording=recording.html", "Mixing=mixing.html", "Mastering=mastering.html"]);
@@ -155,19 +157,30 @@ test("Studios service cards are whole-card links; service CTAs lead to checkout 
     assert.ok(recording.includes(`href="checkout.html?package=${pkg}"`), `recording: ${pkg} → checkout`);
   }
   const mastering = read("mastering.html");
-  assert.ok(mastering.includes('href="booking.html?service=mastering&amp;offer=standard#bookingRequestForm"'), "mastering order CTA");
-  assert.match(mastering, /<strong>€49<\/strong>/, "standard mastering price (€49, authorised)");
+  assert.ok(mastering.includes('href="order.html?service=master"'), "mastering order CTA → order review");
+  assert.match(mastering, /<strong>€49<\/strong>/, "mastering price (€49 + VAT, authorised)");
   const mixing = read("mixing.html");
   assert.match(mixing, /href="mailto:[^"]+@mrkll\.com" class="btn btn--secondary"/, "mixing e-mail CTA");
-  for (const offer of ["mixmaster&amp;offer=beat-vocals", "mixmaster&amp;offer=stems", "mastering&amp;offer=standard"]) {
-    assert.ok(mixing.includes(`href="booking.html?service=${offer}#bookingRequestForm"`), `mixing order CTA ${offer}`);
+  for (const href of ["mixing-beat-vocals.html", "mixing-full-stems.html", "mixing-beat-vocals.html#buy", "mixing-full-stems.html#buy", "mastering.html"]) {
+    assert.ok(mixing.includes(`href="${href}"`), `mixing → product page ${href}`);
+  }
+  assert.doesNotMatch(mixing + mastering, /booking\.html\?service=(mixing|mixmaster|mastering)/, "no enquiry flow for online services");
+  for (const [page, services] of [["mixing-beat-vocals.html", ["mix-bv", "mixmaster-bv"]], ["mixing-full-stems.html", ["mix-stems", "mixmaster-stems"]], ["mastering.html", ["master"]]]) {
+    const s = read(page);
+    for (const id of services) assert.ok(s.includes(`href="order.html?service=${id}"`), `${page}: buy ${id}`);
+    for (const part of ["Included", "Not included", "Estimated production time", "What to", "Formats and specs", "How to export", "+ VAT", "Total €"]) {
+      assert.ok(s.includes(part), `${page}: ${part}`);
+    }
+    assert.match(s, /estimate, not a guarantee/, `${page}: no guaranteed time`);
   }
   const studiosRoutes = [...studios.matchAll(/href="(studio-rental\.html|mixing\.html#order|recording\.html#packages)"/g)].map((m) => m[1]);
   for (const href of ["studio-rental.html", "mixing.html#order", "recording.html#packages"]) assert.ok(studiosRoutes.includes(href), `studios links ${href}`);
   assert.ok(read("recording.html").includes('href="mixing.html#order"'), "recording → Mix & Master");
   assert.equal(read("index.html").includes("recording.html#packages"), true, "header CTA → recording packages");
   const booking = read("booking.html");
-  for (const v of ["recording", "content", "mixmaster", "mixing", "mastering"]) assert.ok(booking.includes(`<option value="${v}">`), `booking form offers ${v}`);
+  for (const v of ["recording", "content", "mixing", "other"]) assert.ok(booking.includes(`<option value="${v}">`), `booking form offers ${v}`);
+  assert.doesNotMatch(booking, /data-for="(mixing|mixmaster|mastering)"/, "single-track mixes are bought online, not requested");
+  assert.match(read("js/booking-form.js"), /"mixing:stems": "mixing-full-stems\.html"/, "old request links go to the product pages");
 });
 
 test("generated pages match their sources (npm run site:check) and image slots are documented", () => {
@@ -216,11 +229,19 @@ test("studio rental: a request form, separate from recording sessions, with no p
 });
 
 test("phase 3 prices: only the approved prices, the same everywhere, and no 'Quote' placeholders", () => {
-  const APPROVED = new Set([120, 200, 280, 89, 119, 49, 138, 168, 85, 160, 230, 290]);
+  const APPROVED = new Set(["120", "200", "280", "89", "119", "49", "138", "168", "85", "160", "230", "290"]);
+  // Mixing & Mastering are VAT-exclusive: net, 21 % VAT and total, to the cent.
+  const { PRICES, MIX_VAT_BPS, MIX_ITEMS } = require("../../scripts/site/build.js");
+  assert.equal(MIX_VAT_BPS, 2100);
+  for (const k of MIX_ITEMS) {
+    const vat = Math.round(PRICES[k] * 100 * MIX_VAT_BPS / 10000);
+    for (const c of [PRICES[k] * 100, vat, PRICES[k] * 100 + vat]) APPROVED.add((c / 100).toFixed(2));
+  }
+  assert.ok(APPROVED.has("107.69") && APPROVED.has("18.69") && APPROVED.has("59.29") && APPROVED.has("203.28"));
   for (const p of PAGES) {
     const s = read(p).replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "");
     assert.doesNotMatch(s, /\bQuote\b|Price on request|On confirmation/, `${p}: no price placeholder`);
-    for (const m of s.matchAll(/€\s?(\d+)/g)) assert.ok(APPROVED.has(Number(m[1])), `${p}: unexpected price €${m[1]}`);
+    for (const m of s.matchAll(/€\s?(\d+(?:\.\d{2})?)/g)) assert.ok(APPROVED.has(m[1]), `${p}: unexpected price €${m[1]}`);
   }
   const mixing = read("mixing.html");
   for (const [id, prices] of [["mixing-only", ["€89", "€119"]], ["mix-master", ["€138", "€168"]], ["mastering-only", ["€49"]]]) {
@@ -229,17 +250,26 @@ test("phase 3 prices: only the approved prices, the same everywhere, and no 'Quo
     for (const pr of prices) assert.ok(block.includes(pr), `mixing ${id}: ${pr}`);
   }
   assert.match(mixing, /Recommended upgrade/, "mixing + mastering is an upgrade, not the only offer");
-  for (const offer of ["mixing&amp;offer=beat-vocals", "mixing&amp;offer=stems"]) {
-    assert.ok(mixing.includes(`href="booking.html?service=${offer}#bookingRequestForm"`), `mixing only can be ordered: ${offer}`);
+  for (const page of ["mixing-beat-vocals.html", "mixing-full-stems.html"]) {
+    assert.ok(mixing.includes(`href="${page}"`), `mixing only can be ordered: ${page}`);
   }
   assert.match(mixing, /id="workflow"/, "the workflow is explained");
   const recording = read("recording.html");
   for (const pr of ["€120", "€200", "€280"]) assert.ok(recording.includes(pr), `recording package ${pr}`);
   const studios = read("studios.html");
   for (const pr of ["€85", "€160", "€230", "€290", "€89", "€119", "€49"]) assert.ok(studios.includes(pr), `studios: ${pr}`);
-  const booking = read("booking.html");
-  assert.match(booking, /<option value="beat-vocals" data-for="mixing">[^<]*€89/);
-  assert.match(booking, /<option value="stems" data-for="mixmaster">[^<]*€168/);
+  for (const [page, net, vat, total] of [["mixing-beat-vocals.html", "€89", "€18.69", "€107.69"], ["mixing-full-stems.html", "€119", "€24.99", "€143.99"],
+    ["mastering.html", "€49", "€10.29", "€59.29"]]) {
+    const s = read(page);
+    for (const v of [net, vat, total]) assert.ok(s.includes(v), `${page}: ${v}`);
+  }
+  assert.match(read("mixing-beat-vocals.html"), /€138<\/strong> \+ VAT[\s\S]*€28\.98[\s\S]*€166\.98/);
+  assert.match(read("mixing-full-stems.html"), /€168<\/strong> \+ VAT[\s\S]*€35\.28[\s\S]*€203\.28/);
+  for (const p of ["mixing.html", "studios.html", "recording.html"]) {
+    const n = (read(p).match(/€(89|119|49|138|168)\b/g) || []).length;
+    const vat = (read(p).match(/\+ VAT|plus VAT/g) || []).length;
+    assert.ok(n > 0 && vat > 0, `${p}: Mixing & Mastering prices are labelled as VAT-exclusive (${n} prices, ${vat} labels)`);
+  }
 });
 
 test("first paint never depends on the external stylesheet: critical CSS is inlined", () => {

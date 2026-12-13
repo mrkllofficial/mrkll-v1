@@ -263,11 +263,29 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     const received = detail.json.order.files.filter((f) => f.status === "received");
     const reject = await staffPost({ action: "check_file", fileId: received[0].id, accept: false });
     assert.equal(reject.status, 400, "a rejection needs a note for the customer");
+    // A real rejection: the customer gets the note and a working link; uploads reopen.
+    const mails = mailer.sent.length;
+    const rejected = await staffPost({ action: "check_file", fileId: received[0].id, accept: false, note: "Clipping at 1:12, please export with headroom" });
+    assert.equal(rejected.status, 200);
+    assert.equal(rejected.json.emailed, "sent");
+    assert.equal(rejected.json.order.productionStatus, "awaiting_files");
+    const rejectMail = mailer.sent[mails];
+    assert.equal(rejectMail.tags[1], "order_file_rejected_customer");
+    assert.match(rejectMail.text, /Clipping at 1:12/);
+    assert.ok(rejectMail.text.includes(`/upload.html#t=${token}`), "the e-mail carries the current private link");
+    assert.equal((await call(token, "get")).json.order.files.find((f) => f.id === received[0].id).checkNote, "Clipping at 1:12, please export with headroom");
+    assert.equal((await call(token, "submit")).status, 409, "a rejected required file must be replaced first");
     for (const f of received) assert.equal((await staffPost({ action: "check_file", fileId: f.id, accept: true })).status, 200);
+    assert.equal((await staffPost({ action: "set_status", id: bv.id, status: "files_received" })).status, 409, "the customer confirms again first");
+    assert.equal((await call(token, "submit")).json.order.productionStatus, "files_submitted");
     assert.equal((await staffPost({ action: "set_status", id: bv.id, status: "files_received" })).json.order.productionStatus, "files_received");
     assert.equal((await call(token, "start", { slot: "adlibs", name: "late.wav", size: 10, mimeType: "audio/wav", md5: md5("x") })).status, 409,
       "uploads closed once the files are received");
-    assert.equal((await staffPost({ action: "set_status", id: bv.id, status: "in_production" })).json.order.productionStatus, "in_production");
+    const prodMails = mailer.sent.length;
+    const prod = await staffPost({ action: "set_status", id: bv.id, status: "in_production" });
+    assert.equal(prod.json.order.productionStatus, "in_production");
+    assert.equal(prod.json.emailed, "sent");
+    assert.equal(mailer.sent[prodMails].tags[1], "order_production_customer");
     const noUrl = await staffPost({ action: "set_status", id: bv.id, status: "completed", deliveryUrl: "" });
     assert.equal(noUrl.status, 400);
     const before = mailer.sent.length;

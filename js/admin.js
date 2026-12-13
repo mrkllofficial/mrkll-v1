@@ -109,6 +109,8 @@
     show("app");
     state.month = state.month || todayLocal().slice(0, 7);
     load();
+    // Other staff panels (js/admin-orders.js) start when a session exists.
+    document.dispatchEvent(new CustomEvent("mrkll:admin-signed-in", { detail: { name: name } }));
   }
 
   $("adminLoginForm").addEventListener("submit", function (ev) {

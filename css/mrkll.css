@@ -1482,6 +1482,89 @@ h2.title-s, .title-s { font-size: clamp(30px, 2.8vw, 40px); line-height: 1; -web
 .submit-layout { display: grid; gap: 40px; }
 @media (min-width: 1000px) { .submit-layout { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 72px; align-items: start; } }
 
+/* 11c — Mixing & Mastering orders: product pages, order, upload portal ---- */
+
+/* Price with VAT shown before payment (VAT-exclusive services). */
+.vat-price { display: grid; gap: 4px; }
+.vat-price .net { display: flex; align-items: baseline; gap: 10px; font-size: 14px; color: var(--text-2); }
+.vat-price .net strong { font-family: var(--font-display); font-weight: 400; font-size: clamp(56px, 5vw, 72px); line-height: .9; color: var(--text); }
+.vat-price .breakdown { font-size: 13px; line-height: 1.5; color: var(--text-3); }
+.vat-price .breakdown b { color: var(--text); font-weight: 600; }
+
+/* Included / not included. */
+.scope { display: grid; gap: 16px; }
+@media (min-width: 860px) { .scope { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } }
+.scope-col { display: grid; gap: 20px; align-content: start; padding: clamp(28px, 3.4vw, 44px); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface-1); }
+.scope-col h3 { font-size: 13px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--text); }
+.notlist { display: grid; gap: 12px; }
+.notlist li { position: relative; padding-left: 26px; line-height: 1.5; color: var(--text-2); }
+.notlist li::before, .notlist li::after { content: ""; position: absolute; left: 2px; top: .72em; width: 11px; height: 1.5px; background: var(--text-3); transform: rotate(45deg); }
+.notlist li::after { transform: rotate(-45deg); }
+
+/* File slots (required / optional). */
+.file-slots { display: grid; border-top: 1px solid var(--line); }
+.file-slots li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px; align-items: baseline; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.file-slots li span { grid-column: 1 / -1; font-size: 15px; color: var(--text-2); }
+.file-slots strong { font-weight: 600; color: var(--text); }
+.tag { font-style: normal; justify-self: end; padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); white-space: nowrap; }
+.tag--req { border-color: var(--red-line); background: var(--red-tint); color: var(--text); }
+.tag--ok { border-color: rgba(255, 255, 255, .5); color: var(--text); }
+
+.prep-steps { display: grid; gap: 14px; counter-reset: prep; }
+.prep-steps li { position: relative; padding-left: 44px; line-height: 1.55; counter-increment: prep; }
+.prep-steps li::before { content: counter(prep, decimal-leading-zero); position: absolute; left: 0; top: 0; font-family: var(--font-display); font-size: 22px; line-height: 1.1; color: var(--red); }
+.two-col { display: grid; gap: 48px; }
+@media (min-width: 960px) { .two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 64px; } }
+.two-col h3 { font-size: 13px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--text); margin-bottom: 20px; }
+
+/* Buy cards. */
+.buy-grid { display: grid; gap: 16px; }
+@media (min-width: 860px) { .buy-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } }
+.buy-grid--1 { max-width: 560px; }
+.buy-card { display: grid; gap: 24px; align-content: start; padding: clamp(28px, 3.4vw, 44px); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface-1); }
+.buy-card--upgrade { border-color: var(--red-line); }
+.buy-card h3 { font-family: var(--font-display); font-weight: 400; font-size: clamp(36px, 3.4vw, 48px); line-height: .95; color: var(--text); }
+.buy-card .btn { width: 100%; }
+.time-note { padding: 20px 24px; border-left: 2px solid var(--red); background: var(--surface-1); font-size: 15px; line-height: 1.6; color: var(--text-2); }
+.time-note strong { color: var(--text); }
+
+/* Order review (order.html) and status pages. */
+.order-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; }
+@media (min-width: 1024px) { .order-layout { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 72px; align-items: start; } .order-layout .aside-card { order: 2; } }
+.notice { padding: 16px 20px; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--surface-1); font-size: 15px; line-height: 1.6; color: var(--text-2); }
+.notice[data-tone="error"] { border-color: var(--red-line); background: var(--red-tint); color: var(--text); }
+.notice[data-tone="ok"] { border-color: rgba(255, 255, 255, .4); color: var(--text); }
+.notice[hidden] { display: none; }
+.test-badge { justify-self: start; padding: 4px 10px; border-radius: var(--r-pill); background: var(--surface-3); color: var(--text-2); font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+
+/* Upload portal (upload.html). */
+.portal { display: grid; gap: 32px; }
+.portal-head { display: grid; gap: 12px; }
+.portal-meta { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 14px; color: var(--text-3); }
+.portal-meta strong { color: var(--text); font-weight: 600; }
+.slot-card { display: grid; gap: 16px; padding: clamp(20px, 2.6vw, 32px); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface-1); }
+.slot-card.is-missing { border-color: var(--red-line); }
+.slot-card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
+.slot-card-head h3 { font-size: 17px; font-weight: 600; color: var(--text); }
+.slot-card-hint { font-size: 14px; color: var(--text-3); }
+.slot-files { display: grid; gap: 10px; }
+.slot-file { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--black); }
+.slot-file-name { min-width: 0; overflow-wrap: anywhere; font-size: 15px; color: var(--text); }
+.slot-file-state { font-size: 13px; color: var(--text-3); }
+.slot-file-state[data-tone="error"] { color: var(--red); }
+.slot-file-state[data-tone="ok"] { color: var(--text); }
+.slot-file progress { grid-column: 1 / -1; width: 100%; height: 6px; appearance: none; border: 0; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.slot-file progress::-webkit-progress-bar { background: var(--surface-3); }
+.slot-file progress::-webkit-progress-value { background: var(--red); }
+.slot-file progress::-moz-progress-bar { background: var(--red); }
+.slot-file-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.btn--small { min-height: 40px; padding: 8px 16px; font-size: 12px; }
+.file-pick { position: relative; justify-self: start; }
+.file-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.file-pick input:focus-visible + .btn { box-shadow: 0 0 0 3px rgba(255, 30, 30, .35); }
+.portal-submit { display: grid; gap: 16px; padding-top: 24px; border-top: 1px solid var(--line); }
+.missing-list { display: flex; flex-wrap: wrap; gap: 8px; }
+
 /* 12 — Motion ------------------------------------------------------------ */
 
 /* Elements marked data-reveal fade up once when they enter the viewport.
@@ -1553,3 +1636,14 @@ h2.title-s, .title-s { font-size: clamp(30px, 2.8vw, 40px); line-height: 1; -web
 .admin-page .field[hidden] { display: none; }
 .poc-progress { width: 100%; height: 8px; accent-color: var(--red); }
 .poc-log { max-height: 320px; overflow: auto; }
+
+/* Staff: Mixing & Mastering orders. */
+.admin-card .h4 { margin: 8px 0 0; font-size: 13px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); }
+.or-table-wrap { overflow-x: auto; }
+.or-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.or-table th { text-align: left; font-weight: 500; color: var(--text-3); padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.or-table td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.or-table td small { display: block; color: var(--text-3); }
+.or-table tr[data-attention="true"] td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+.or-file { display: grid; gap: 6px; }
+.or-file .form-actions { gap: 8px; }

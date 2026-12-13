@@ -11,8 +11,8 @@
   var startedAt = Date.now();
   var sending = false;
 
-  // booking.html?service=mastering&offer=standard (order buttons on the
-  // Mixing and Mastering pages) preselects the service and its option.
+  // booking.html?service=recording&offer=pro (request links on the
+  // Recording page and calendar) preselects the service and its option.
   var select = form.elements.service;
   var offer = form.elements.offer;
   var offerField = document.getElementById("bf-offer-field");
@@ -44,6 +44,19 @@
     offer.disabled = !first;
     if (first && !pickOffer(previous)) first.selected = true;
   }
+
+  // Mixing & Mastering are now ordered and paid online on their own pages:
+  // old links (booking.html?service=mixing&offer=stems…) go there.
+  var LEGACY = {
+    "mixing:beat-vocals": "mixing-beat-vocals.html", "mixing:stems": "mixing-full-stems.html",
+    "mixmaster:beat-vocals": "mixing-beat-vocals.html#buy", "mixmaster:stems": "mixing-full-stems.html#buy",
+    "mastering:standard": "mastering.html#buy", "mastering:": "mastering.html", "mixmaster:": "mixing.html#order",
+  };
+  try {
+    var legacy = new URLSearchParams(window.location.search);
+    var target = LEGACY[(legacy.get("service") || "") + ":" + (legacy.get("offer") || "")];
+    if (target) { window.location.replace(target); return; }
+  } catch (e) { /* stay on the request form */ }
 
   try {
     var params = new URLSearchParams(window.location.search);

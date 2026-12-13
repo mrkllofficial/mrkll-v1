@@ -1,0 +1,42 @@
+<!--{
+  "title": "Order status — MRKLL",
+  "description": "The status of your MRKLL Mixing & Mastering order after payment.",
+  "robots": "noindex, nofollow",
+  "referrer": "no-referrer",
+  "scripts": ["js/order-config.js", "js/order-success.js"]
+}-->
+<!-- The page never says "paid" by itself: js/order-success.js asks
+     /api/mix-order-status, which only reports what the Stripe webhook
+     recorded in the database. -->
+<section class="hero hero--compact">
+  <div class="container hero-content">
+    <div class="status" id="statusPill" data-tone="wait" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span> <span id="statusLabel">Checking your payment</span></div>
+    <h1 id="statusTitle" class="status-title">ONE<br><span>MOMENT.</span></h1>
+    <p class="lead" id="statusText">We are waiting for Stripe to confirm your payment. This usually takes a few seconds.</p>
+    <noscript><p class="lead">Please enable JavaScript to see your order status. Your private upload link is also sent by e-mail once the payment is confirmed.</p></noscript>
+  </div>
+</section>
+
+<section class="section section--tight section--line" aria-label="Order details">
+  <div class="container status-grid">
+    <div class="panel" id="orderDetails" hidden>
+      <p class="section-tag">Order summary</p>
+      <div class="summary-row"><span>Reference</span><strong id="reference">—</strong></div>
+      <div class="summary-row"><span>Service</span><strong id="service">—</strong></div>
+      <div class="summary-row"><span>Track</span><strong id="track">—</strong></div>
+      <div class="summary-row"><span>VAT included</span><strong id="vat">—</strong></div>
+      <div class="summary-row total"><span>Total</span><strong id="total">—</strong></div>
+      <p class="note" id="testBadge" hidden>Test mode — no real payment was taken.</p>
+    </div>
+    <div class="panel">
+      <p class="section-tag">What's next</p>
+      <p id="nextText">Your private upload page opens as soon as the payment is confirmed. The same link is sent to your e-mail, so you can come back at any time.</p>
+      <div class="actions">
+        <a class="btn btn--primary" id="uploadBtn" hidden>UPLOAD YOUR FILES</a>
+        <button type="button" class="btn btn--primary" id="retryBtn" hidden>CHECK AGAIN</button>
+        <a class="btn btn--secondary" href="mixing.html">MIXING &amp; MASTERING</a>
+        <a class="btn btn--secondary" href="contact.html">CONTACT US</a>
+      </div>
+    </div>
+  </div>
+</section>

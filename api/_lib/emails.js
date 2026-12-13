@@ -327,6 +327,32 @@ const templates = {
     };
   },
 
+  order_production_customer(o) {
+    return {
+      subject: oneLine(`MRKLL Studios — production started for ${o.reference}`),
+      ...customerLayout(
+        "Production started",
+        [`Hi ${o.customerName},`, "Your files have been checked and production of your track has started. We will e-mail you a download link when it is ready."],
+        [["Order", o.reference], ["Service", o.serviceName], ...(o.trackTitle ? [["Track", o.trackTitle]] : [])],
+        ["Questions or notes for the engineer? Reply to this e-mail."]
+      ),
+    };
+  },
+
+  // A technician asked for a file again. The note is the technician's text.
+  order_file_rejected_customer(o, { fileName, slotLabel, note, link }) {
+    return {
+      subject: oneLine(`MRKLL Studios — please upload a file again (${o.reference})`),
+      ...customerLayout(
+        "One file needs a new export",
+        [`Hi ${o.customerName},`, "We checked your files: one of them needs to be exported and uploaded again before production can start."],
+        [["Order", o.reference], ["File", `${slotLabel}: ${fileName}`], ["What to change", note]],
+        ["Upload the new file with your private link, then confirm again. Questions? Reply to this e-mail."],
+        link ? { label: "Open your upload page", url: link } : undefined
+      ),
+    };
+  },
+
   order_completed_customer(o) {
     return {
       subject: oneLine(`MRKLL Studios — your ${o.serviceName.includes("Mastering") || o.serviceName.includes("Master") ? "master" : "mix"} is ready (${o.reference})`),

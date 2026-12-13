@@ -44,6 +44,11 @@ function orderError(res, error) {
   if (known) {
     return sendError(res, known[0], error.message, known[1], error.detail ? { detail: String(error.detail) } : {});
   }
+  // Migration 6 not applied yet: say so instead of a generic failure.
+  if (error && (error.code === "42883" || error.code === "42P01" || error.code === "PGRST202")) {
+    log("warn", "admin_orders_not_installed", { code: error.code });
+    return sendError(res, 503, "ORDERS_NOT_INSTALLED", "Mixing & Mastering orders need database migration 6, which has not been applied yet.");
+  }
   log("error", "admin_orders_failed", { message: error && error.message, code: error && error.code });
   return sendError(res, 503, "SERVICE_UNAVAILABLE", "Orders are temporarily unavailable. Nothing was changed.");
 }
@@ -128,7 +133,21 @@ function createAdminOrdersHandler({
           const note = typeof body.note === "string" ? body.note.trim().slice(0, 500) : "";
           if (!body.accept && note.length < 3) return sendError(res, 400, "INVALID_INPUT", "Say what is wrong with the file (the customer sees this note).");
           const order = await repository.mixAdminCheckFile(body.fileId, body.accept, note, session.name);
-          return sendJson(res, 200, { order: { ...order, missingRequired: orders.missingRequired(order) } });
+          let emailed = null;
+          if (!body.accept) {
+            const f = (order.files || []).find((x) => x.id === body.fileId) || {};
+            let link = null;
+            try {
+              if (!orders.linkProblem(order, order.linkVersion, Date.now())) {
+                link = orders.uploadUrl(site.siteUrl, orders.signUploadToken(order.id, order.linkVersion, getSecret()));
+              }
+            } catch (error) {
+              log("error", "order_link_unavailable", { orderId: order.id, message: error && error.message });
+            }
+            emailed = await emailCustomer(`order:${order.id}:rejected:${body.fileId}`, "order_file_rejected_customer",
+              templates.order_file_rejected_customer(order, { fileName: f.fileName || "file", slotLabel: orders.SLOT_LABELS[f.slot] || f.slot || "File", note, link }), order);
+          }
+          return sendJson(res, 200, { order: { ...order, missingRequired: orders.missingRequired(order) }, emailed });
         }
         case "set_status": {
           if (!security.isUuid(body.id) || !STATUSES.has(body.status)) return sendError(res, 400, "INVALID_INPUT", "Unknown order or status.");
@@ -137,6 +156,8 @@ function createAdminOrdersHandler({
           let emailed = null;
           if (body.status === "completed") {
             emailed = await emailCustomer(`order:${order.id}:completed`, "order_completed_customer", templates.order_completed_customer(order), order);
+          } else if (body.status === "in_production") {
+            emailed = await emailCustomer(`order:${order.id}:production`, "order_production_customer", templates.order_production_customer(order), order);
           }
           return sendJson(res, 200, { order: { ...order, missingRequired: orders.missingRequired(order) }, emailed });
         }

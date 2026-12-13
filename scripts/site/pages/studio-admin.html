@@ -5,7 +5,7 @@
   "referrer": "no-referrer",
   "chrome": false,
   "bodyClass": "admin-page",
-  "scripts": ["js/admin.js"]
+  "scripts": ["js/admin.js", "js/admin-orders.js"]
 }-->
 <!-- Staff only. Every request is checked on the server (/api/admin/*,
      signed HttpOnly session cookie); this page holds no data by itself.
@@ -131,6 +131,47 @@
         <button type="button" class="btn btn--primary" id="agConfirmYes">Confirm</button>
         <button type="button" class="btn btn--secondary" id="agConfirmNo">Back</button>
       </div>
+    </section>
+
+    <!-- Mixing & Mastering orders -->
+    <section class="admin-card" id="orders" aria-labelledby="orders-title">
+      <div class="admin-head">
+        <h2 id="orders-title" class="h3">Mixing &amp; Mastering orders</h2>
+        <button type="button" class="btn btn--secondary btn--small" id="orRefresh">Refresh</button>
+      </div>
+      <p class="admin-hint">Paid online. Production never starts by itself: check the files, then move the order forward. Files are in the order's Google Drive folder.</p>
+      <p class="form-status" id="orStatus" role="status" aria-live="polite"></p>
+      <div class="or-table-wrap">
+        <table class="or-table">
+          <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Payment</th><th scope="col">Files</th><th scope="col">Production</th><th scope="col"><span class="visually-hidden">Open</span></th></tr></thead>
+          <tbody id="orList"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="admin-card" id="orDetail" aria-labelledby="or-detail-title" tabindex="-1" hidden>
+      <div class="admin-head">
+        <h2 id="or-detail-title" class="h3">Order</h2>
+        <button type="button" class="btn btn--secondary btn--small" id="orClose">Close</button>
+      </div>
+      <dl class="ag-summary" id="orFacts"></dl>
+      <h3 class="h4">Files</h3>
+      <div id="orFiles" class="ag-list"></div>
+      <h3 class="h4">Customer notes</h3>
+      <p id="orNotes" class="admin-hint"></p>
+      <h3 class="h4">Production</h3>
+      <div class="form-actions" id="orSteps"></div>
+      <div class="field" id="orDeliveryBox" hidden>
+        <label for="or-delivery">Delivery link (https) — e-mailed to the customer</label>
+        <input type="url" id="or-delivery" maxlength="500" placeholder="https://drive.google.com/…">
+      </div>
+      <h3 class="h4">Upload link</h3>
+      <div class="form-actions">
+        <button type="button" class="btn btn--secondary btn--small" id="orRenew">Send a new link (old one stops working)</button>
+        <button type="button" class="btn btn--secondary btn--small" id="orRevoke">Revoke link</button>
+      </div>
+      <h3 class="h4">History</h3>
+      <ol id="orEvents" class="ag-audit"></ol>
     </section>
 
     <section class="admin-card" aria-labelledby="audit-title">

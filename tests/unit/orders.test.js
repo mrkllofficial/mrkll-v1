@@ -102,3 +102,26 @@ test("Stripe session: amounts from the order, tagged as an order, card only", ()
   assert.equal(p.expires_at, 3600);
   assert.equal(p.cancel_url, "https://mrkll.com/order.html?service=master&cancelled=1");
 });
+
+test("display catalogue (js/order-config.js) and page prices = server catalogue", () => {
+  global.window = {};
+  delete require.cache[require.resolve("../../js/order-config.js")];
+  require("../../js/order-config.js");
+  const shown = global.window.MrkllOrders || globalThis.MrkllOrders;
+  delete global.window;
+  const { PRICES, MIX_VAT_BPS } = require("../../scripts/site/build.js");
+  assert.equal(shown.VAT_BPS, orders.VAT_BPS);
+  assert.equal(MIX_VAT_BPS, orders.VAT_BPS);
+  assert.deepEqual(Object.keys(shown.SERVICES).sort(), Object.keys(orders.SERVICES).sort());
+  for (const [id, s] of Object.entries(orders.SERVICES)) {
+    assert.equal(shown.SERVICES[id].netCents, s.netCents, id);
+    assert.equal(shown.SERVICES[id].name, s.name, id);
+    assert.equal(shown.SERVICES[id].profile, s.profile, id);
+    assert.equal(shown.SERVICES[id].page, s.page, id);
+    assert.equal(PRICES[id] * 100, s.netCents, `site price ${id}`);
+    assert.equal(shown.vatOf(s.netCents), orders.vatOf(s.netCents), id);
+    assert.match(shown.SERVICES[id].time, /^Usually \d+–\d+ working days/, `${id}: an estimate, worded as one`);
+  }
+  for (const slot of Object.keys(orders.SLOT_LABELS)) assert.ok(shown.SLOT_HINTS[slot], `hint for ${slot}`);
+  assert.equal(shown.euros(10769), "€107.69");
+});

@@ -1,0 +1,59 @@
+<!--{
+  "title": "Upload your files — MRKLL",
+  "description": "Private upload page for a MRKLL Mixing & Mastering order.",
+  "robots": "noindex, nofollow",
+  "referrer": "no-referrer",
+  "scripts": ["js/order-config.js", "js/drive-upload-core.js", "js/upload-portal.js"]
+}-->
+<!-- Private page. The link token is in the URL fragment (#t=…), which the
+     browser never sends to a server; js/upload-portal.js posts it to
+     /api/order-upload. Files go directly from the browser to Google Drive
+     through one-file upload sessions created by the server. -->
+<section class="hero hero--compact">
+  <div class="container hero-content">
+    <p class="eyebrow">Studios · Your order</p>
+    <h1>Upload your <span class="accent">files.</span></h1>
+    <p class="lead" id="portalLead">Loading your order…</p>
+    <noscript><p class="lead">This page needs JavaScript to upload your files. Please enable it, or reply to your order e-mail.</p></noscript>
+  </div>
+</section>
+
+<section class="section section--tight section--line" aria-label="Upload">
+  <div class="container order-layout">
+    <div class="portal">
+      <p class="notice" id="portalNotice" role="status" aria-live="polite" hidden></p>
+      <div id="portalSlots" class="portal"></div>
+
+      <div class="field" id="portalNotesBox" hidden>
+        <label for="portalNotes">Notes for the engineer <span class="optional">(BPM, key, references, effects to keep…)</span></label>
+        <textarea id="portalNotes" maxlength="5000" rows="5"></textarea>
+        <div class="form-actions">
+          <button type="button" class="btn btn--secondary btn--small" id="portalNotesSave">Save notes</button>
+          <p class="form-note" id="portalNotesState" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div class="portal-submit" id="portalSubmitBox" hidden>
+        <p id="portalSubmitText"></p>
+        <div class="missing-list" id="portalMissing"></div>
+        <div class="form-actions">
+          <button type="button" class="btn btn--primary" id="portalSubmit" disabled>Confirm — my files are complete</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="aside-card" aria-labelledby="po-title">
+      <p class="eyebrow">Your order</p>
+      <h2 id="po-title" class="summary-title">—</h2>
+      <div>
+        <div class="summary-row"><span>Reference</span><strong id="poRef">—</strong></div>
+        <div class="summary-row"><span>Track</span><strong id="poTrack">—</strong></div>
+        <div class="summary-row"><span>Status</span><strong id="poStatus">—</strong></div>
+        <div class="summary-row"><span>Link valid until</span><strong id="poExpires">—</strong></div>
+      </div>
+      <p class="small">Keep this page's link private: anyone with it can upload to your order. You can close the page and come back with the link from your e-mail; an interrupted upload continues where it stopped when you select the same file again.</p>
+      <p class="small"><a class="inline-link" id="poDelivery" hidden>Download your final files</a></p>
+      <p class="small">Problems? Reply to your order e-mail or write to <a class="inline-link" href="mailto:{{email}}">{{email}}</a>.</p>
+    </aside>
+  </div>
+</section>
