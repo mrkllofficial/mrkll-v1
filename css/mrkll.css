@@ -1659,6 +1659,7 @@ h2.title-s, .title-s { font-size: clamp(30px, 2.8vw, 40px); line-height: 1; -web
 
 /* Staff: Mixing & Mastering orders. */
 .admin-card .h4 { margin: 8px 0 0; font-size: 13px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); }
+.or-md5 { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
 .or-table-wrap { position: relative; overflow-x: auto; min-width: 0; max-width: 100%; }
 .or-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .or-table th { text-align: left; font-weight: 500; color: var(--text-3); padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }

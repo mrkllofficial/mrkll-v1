@@ -119,6 +119,13 @@
         var box = el("div", "ag-entry or-file");
         box.appendChild(el("strong", null, (SLOT[f.slot] || f.slot) + ": " + f.fileName));
         box.appendChild(el("span", "admin-hint", mb(f.sizeBytes) + " · " + (FILE[f.status] || f.status) + (f.checkedBy ? " by " + f.checkedBy : "") + (f.checkNote ? " — “" + f.checkNote + "”" : "")));
+        // Exact size and the checksum Google computed, compared with the one
+        // computed in the customer's browser before the upload.
+        if (f.driveMd5) {
+          var same = String(f.driveMd5).toLowerCase() === String(f.clientMd5 || "").toLowerCase();
+          box.appendChild(el("span", "admin-hint or-md5", Number(f.sizeBytes).toLocaleString("en-GB") + " bytes · MD5 " + f.driveMd5 +
+            (same ? " (Drive = upload ✓)" : " (does not match the upload!)")));
+        }
         if (["received", "accepted", "rejected"].indexOf(f.status) >= 0 && ["completed", "in_production"].indexOf(o.productionStatus) < 0) {
           var row = el("div", "form-actions");
           if (f.status !== "accepted") row.appendChild(button("Accept", "btn--primary", function () { post({ action: "check_file", fileId: f.id, accept: true }, "File accepted."); }));

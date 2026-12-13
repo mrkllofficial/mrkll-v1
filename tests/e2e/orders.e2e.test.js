@@ -235,6 +235,10 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     assert.match(await page.textContent("#orFacts"), /Paid · €107\.69 of €107\.69 \(VAT €18\.69\)/);
     assert.match(await page.textContent("#orNotes"), /BPM 92/);
     assert.equal(await page.$$eval("#orFiles .or-file", (f) => f.length), 2);
+    // Exact size and the checksum Drive reports, compared with the browser's.
+    const md5Lines = await page.$$eval("#orFiles .or-md5", (l) => l.map((x) => x.textContent));
+    assert.equal(md5Lines.length, 2);
+    for (const line of md5Lines) assert.match(line, /^[\d,]+ bytes · MD5 [0-9a-f]{32} \(Drive = upload ✓\)$/);
     while (await page.$('#orFiles button:has-text("Accept")')) {
       const n = await page.$$eval('#orFiles button:has-text("Accept")', (b) => b.length);
       await page.click('#orFiles button:has-text("Accept")');
