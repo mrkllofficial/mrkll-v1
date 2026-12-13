@@ -404,6 +404,36 @@
       "file": "IMG-31-records-journey",
       "alt": "An artist working with the MRKLL team",
       "status": "placeholder"
+    },
+    "IMG-32": {
+      "page": "Home",
+      "section": "Hero — main visual behind the MRKLL wordmark",
+      "subject": "The defining MRKLL image: the control room or the live rig at night, one strong silhouette or object, deep blacks and the MRKLL red.",
+      "direction": "Dark, cinematic, minimal. Keep the lower third calm and dark: the white MRKLL wordmark, the motto and the buttons sit there. No text, logos or watermarks in the image.",
+      "ratio": {
+        "desktop": "16:9",
+        "mobile": "9:16"
+      },
+      "size": {
+        "desktop": "2560 × 1440",
+        "mobile": "1080 × 1920"
+      },
+      "crop": {
+        "desktop": "Subject in the centre or right half; at least 35% calm dark area at the bottom for the wordmark.",
+        "mobile": "Subject in the upper half; lower 45% dark for the wordmark and buttons."
+      },
+      "file": "IMG-32-home-hero",
+      "alt": "The MRKLL control room at night, lit in red",
+      "status": "interim",
+      "interim": {
+        "desktop": "images/opt/home-desktop",
+        "mobile": "images/opt/home-mobile"
+      },
+      "position": {
+        "desktop": "50% 38%",
+        "mobile": "50% 30%"
+      },
+      "note": "Interim: the home image of the previous MRKLL site (home-desktop.jpg / home-mobile.jpg). It looks like a rendered or stock-style image: MRKLL to confirm the right to use it, or replace it with a real photograph."
     }
   }
 }

@@ -631,6 +631,26 @@ a:hover .media-zoom img, a:focus-visible .media-zoom img { transform: scale(1.03
   gap: 32px;
   margin-top: clamp(32px, 4vw, 56px);
 }
+/* Home: the wordmark over the main visual (slot IMG-32). The image stays
+   behind a dark gradient so the white wordmark, motto and buttons always
+   read, whatever photo is placed in the slot. */
+.hero--home {
+  min-height: clamp(640px, 100svh, 1100px);
+  align-items: end;
+  padding-top: calc(var(--nav-h) + 48px);
+}
+.hero--home .hero-media::after {
+  background:
+    linear-gradient(180deg, rgba(5, 5, 5, .70) 0%, rgba(5, 5, 5, .10) 26%, rgba(5, 5, 5, .25) 52%, rgba(5, 5, 5, .86) 78%, var(--black) 100%),
+    radial-gradient(120% 80% at 20% 100%, rgba(5, 5, 5, .55), transparent 60%);
+}
+.hero--home .display { text-shadow: 0 2px 40px rgba(0, 0, 0, .45); }
+.hero--home .brand-line { color: var(--text); opacity: .9; }
+.hero--home .hero-media .media img { transform: scale(1.02); }
+@media (prefers-reduced-motion: no-preference) {
+  .hero--home .hero-media .media img { animation: hero-settle 2.4s var(--ease) both; }
+  @keyframes hero-settle { from { transform: scale(1.08); } to { transform: scale(1.02); } }
+}
 /* The motto is shown exactly as written (no forced capitals). */
 .brand-line {
   font-size: 15px;

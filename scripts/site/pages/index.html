@@ -4,7 +4,10 @@
   "canonical": "https://mrkll.com/",
   "jsonld": {"@context":"https://schema.org","@type":"Organization","name":"MRKLL","slogan":"Where frequencies becomes reality","url":"https://mrkll.com/","logo":"https://mrkll.com/images/icon-512.png","email":"contact@mrkll.com","address":{"@type":"PostalAddress","addressLocality":"Barcelona","addressCountry":"ES"}}
 }-->
-<section class="hero hero--type">
+<!-- Main visual: slot IMG-32 in images/manifest.json (16:9 desktop, 9:16 mobile;
+     see docs/image-inventory.md). Replace the file, run npm run images && npm run site. -->
+<section class="hero hero--type hero--home">
+  <div class="hero-media">{{img IMG-32 eager}}</div>
   <div class="container">
     <p class="eyebrow" data-reveal>Barcelona</p>
     <h1 class="display" data-reveal>MRKLL</h1>

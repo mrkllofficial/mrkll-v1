@@ -56,7 +56,10 @@
 </header>
 
 <main id="main">
-<section class="hero hero--type">
+<!-- Main visual: slot IMG-32 in images/manifest.json (16:9 desktop, 9:16 mobile;
+     see docs/image-inventory.md). Replace the file, run npm run images && npm run site. -->
+<section class="hero hero--type hero--home">
+  <div class="hero-media"><figure class="media ratio-16x9 m-ratio-9x16" data-img="IMG-32" style="--pos:50% 38%;--pos-m:50% 30%"><picture><source media="(max-width:767px)" type="image/webp" srcset="images/opt/home-mobile.webp"><source media="(max-width:767px)" srcset="images/opt/home-mobile.jpg"><source type="image/webp" srcset="images/opt/home-desktop.webp"><img src="images/opt/home-desktop.jpg" alt="The MRKLL control room at night, lit in red" width="1535" height="1024" fetchpriority="high" decoding="sync"></picture></figure></div>
   <div class="container">
     <p class="eyebrow" data-reveal>Barcelona</p>
     <h1 class="display" data-reveal>MRKLL</h1>
