@@ -94,5 +94,9 @@ rows(n, step, status, detail) as (
   select 15, 'migration 5: technician agenda',
          case when to_regclass('public.admin_audit_log') is not null then 'APPLIED' else 'NOT APPLIED' end,
          null
+  union all
+  select 16, 'migration 6: mixing & mastering orders',
+         case when to_regclass('public.mix_orders') is not null then 'APPLIED' else 'NOT APPLIED' end,
+         null
 )
 select n as "#", step, status, detail from rows order by n;

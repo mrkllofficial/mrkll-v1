@@ -7,6 +7,7 @@
 const { createClient } = require("@supabase/supabase-js");
 const { getSupabaseConfig } = require("./config");
 const { DbError } = require("./errors");
+const { orderMethods } = require("./order-rpc");
 
 // Keeps the HTTP status (diagnostics: 401 key refused, 5xx database down).
 // On network failures supabase-js gives code "" and puts the cause in
@@ -28,7 +29,16 @@ function toDbError(error, status) {
 // Repository over a Supabase client. The same interface is implemented in
 // tests with a direct PostgreSQL connection (tests/helpers/pg-repository.js).
 function createSupabaseRepository(client) {
+  // Mixing & Mastering orders (migration 6): one RPC per method.
+  const orders = orderMethods(async (fn, params, values) => {
+    const args = {};
+    params.forEach(([name], i) => { args[name] = values[i]; });
+    const { data, error, status } = await client.rpc(fn, args);
+    if (error) throw toDbError(error, status);
+    return data === undefined ? null : data;
+  });
   return {
+    ...orders,
     async getSettings() {
       const { data, error, status } = await client
         .from("studio_settings")

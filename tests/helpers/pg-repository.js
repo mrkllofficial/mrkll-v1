@@ -5,6 +5,7 @@
 // `service_role` role, so tests also prove that role has enough privileges.
 
 const { Pool, types } = require("pg");
+const { orderMethods } = require("../../api/_lib/order-rpc");
 
 types.setTypeParser(1082, (value) => value); // DATE as "YYYY-MM-DD"
 
@@ -13,7 +14,13 @@ function createPool(connectionString) {
 }
 
 function createPgRepository(pool) {
+  const orders = orderMethods(async (fn, params, values) => {
+    const placeholders = params.map(([, cast], i) => `$${i + 1}::${cast}`).join(", ");
+    const { rows } = await pool.query(`select public.${fn}(${placeholders}) as r`, values);
+    return rows[0].r;
+  });
   return {
+    ...orders,
     async getSettings() {
       const { rows } = await pool.query(
         "select timezone, max_advance_days, min_notice_hours, buffer_minutes from public.studio_settings"
