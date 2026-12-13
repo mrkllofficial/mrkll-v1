@@ -105,10 +105,22 @@ function createDriveClient(cfg, { fetchImpl = globalThis.fetch, now = () => Date
   }
 
   // Bytes stored so far in a session (status query, no token needed).
+  // When the upload is complete Google answers 200/201 with the file it
+  // created FOR THIS SESSION (fields chosen in createUploadSession): that id
+  // is the only Drive id the API trusts when completing an upload.
   async function sessionOffset(sessionUrl, size) {
     if (!isSessionUrl(sessionUrl)) throw new DriveError("Not an upload session", 400, "bad_session");
     const res = await fetchImpl(sessionUrl, { method: "PUT", headers: { "Content-Range": `bytes */${size}`, "Content-Length": "0" } });
-    if (res.status === 200 || res.status === 201) return { complete: true, offset: size };
+    if (res.status === 200 || res.status === 201) {
+      let file = null;
+      try {
+        const j = await res.json();
+        if (j && FILE_ID_RE.test(String(j.id))) file = { id: String(j.id), size: j.size, md5Checksum: j.md5Checksum };
+      } catch (error) {
+        file = null;
+      }
+      return { complete: true, offset: size, file };
+    }
     if (res.status === 308) {
       const m = /^bytes=0-(\d+)$/.exec(String(res.headers.get("range") || ""));
       return { complete: false, offset: m ? Number(m[1]) + 1 : 0 };

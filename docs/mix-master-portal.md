@@ -28,7 +28,7 @@ Mastering €49, packages €138 / €168, VAT shown before payment.
 3. Artist / track title / notes; files per type (Beat, Lead vocals, Backing, Doubles,
    Adlibs, Instrument stems, Vocal stems, Stereo mix, Reference…).
 4. Each file: MD5 + measurement in the browser → resumable upload straight to Drive
-   (Vercel never carries audio) → server verifies size + MD5 on Drive.
+   (Vercel never carries audio) → server verifies size + MD5 on Drive (§4.1).
    Resume after a refresh, replace a file, see missing required types, change a file's type.
 5. **Confirm — my files are complete** → analysis job queued, studio e-mailed.
 
@@ -51,6 +51,27 @@ stored order status, files and jobs, so it cannot drift from the data.
   (`mix_order_by_token`), only the current `link_version` works. Re-issuing a link
   (staff "new link") revokes the old one.
 - Tokens, Drive upload URLs and audio URLs are never logged.
+
+### 4.1 Upload completion: the server decides which Drive file
+
+The browser never names the Drive file. To complete an upload it sends the file row id and
+the session URL that the server created for that row; the server checks that the URL's
+SHA-256 is the one stored for **that row of that order, still uploading**, asks Google which
+file **that session** produced, then checks folder, order tag, type, size and MD5. Only that
+file can be trashed, and only if it is in this order's folder and tagged with this order.
+`drive_file_id` is `UNIQUE` in the database, so a Drive file can never belong to two stored
+files or two orders. A repeated completion is answered from the database without touching
+Drive; concurrent duplicates complete once. Tests: `tests/integration/upload-ownership.test.js`.
+
+### 4.2 Project notes
+
+The database holds the customer's notes, artist and track title. `09_NOTES/PROJECT_NOTES.txt`
+is a mirror for technicians, written at submission and re-written after every later customer
+change and when the staff marks the files received / starts production, always from the
+database's current state (re-checked so a concurrent save cannot leave older text). A failed
+Drive write never loses the text and is repaired by the next write; two simultaneous first
+writes end on one file (the extra one, just created, is trashed). Tests:
+`tests/integration/notes-sync.test.js`.
 
 ## 5. Google Drive layout
 
@@ -143,7 +164,7 @@ technician decisions, calibrated (e.g. isotonic) before any automatic threshold 
 ## 8. Database: migration 7 (needs separate approval)
 
 - File: `supabase/migrations/20261216000000_mix_portal.sql`
-- SHA-256: `5719ad216bfd5759222555b3451543a4a75aa23b6890aa57ce99a823f80c5610`
+- SHA-256: `1bccd37fb9aa482ba1da416c08bb875e447caeeb94fe8e803eaeef0ee28101f6`
 - **Requires migration 6** (stops with an error otherwise). Migration 6 is unchanged
   (`dd8b2140…921e`).
 - Additive only: 4 columns on `mix_orders`, 6 new tables (`mix_access_tokens`,
@@ -152,10 +173,37 @@ technician decisions, calibrated (e.g. isotonic) before any automatic threshold 
   only, 3 functions replaced with the same signature: `mix_slots()` (adds the optional
   `doubles` type), `mix_new_reference()` (new `MRK-O-` format) and
   `mix_purge_personal_data()` (same rules, also clears `artist_name` of never-paid orders).
-  No deletes, no triggers, no existing rows changed.
-- Tested: `supabase/tests/mix_portal.test.sql` (106 checks) and `mix_orders.test.sql`
+  No deletes, no triggers, no existing rows changed. Also: an index on
+  `mix_organized_copies(order_id)`, and the public keys (anon / authenticated) lose the
+  `USAGE` that Supabase's default privileges give them on the `mix_*` identity sequences
+  (including migration 6's `mix_order_events_id_seq`); no other existing privilege changes.
+- Tested: `supabase/tests/mix_portal.test.sql` (112 checks) and `mix_orders.test.sql`
   (74, unchanged) on a disposable PostgreSQL.
 - `supabase/status.sql` reports it as row 17.
+
+### 8.1 Readiness review (local PostgreSQL 16, December 2026)
+
+- **Order:** staging today has 1–3 + seed + holidays (4 and 5 not applied). Run **6, then 7**.
+  6 does not need 4/5; 7 needs 6 only. Tested on exactly that chain and on the full 1→7 chain.
+- **Guards:** 7 before 6 → refused, schema byte-identical afterwards; 6 or 7 run twice →
+  refused ("already applied"), nothing changes. Each file is one transaction: any error
+  rolls everything back.
+- **What changes on existing objects** (schema dump before/after, block by block): only
+  `mix_orders` (4 new nullable/defaulted columns + 1 check), the 3 replaced functions and
+  the sequence privilege above. No booking, payment, refund, Stripe-event, e-mail or
+  agenda object changes; existing row counts unchanged; existing `MIX-…` orders keep
+  their reference and data and work with the new functions.
+- **Security:** RLS on for every table with no policies; anon/authenticated have no table,
+  function or sequence access; no `SECURITY DEFINER`; every `mix_*` function pins
+  `search_path`; `service_role` cannot delete or truncate any order, file, event, token,
+  analysis, job, classification or copy, and cannot update the decision log.
+- **Rollback:** there is no down-migration. Before production data exists, the clean undo is
+  a reviewed SQL that drops the 6 new tables, the 22 new functions and the 4 columns and
+  restores the 3 migration-6 functions; it would itself need approval. With real orders,
+  roll forward instead (never drop customer data).
+- **Code ↔ database:** this branch's code needs 7. If only 6 were applied, ordering now
+  **fails closed** (503 `orders_not_installed`, nothing created, nothing charged) instead of
+  taking a payment whose private link could not be issued.
 
 ## 9. Vercel variables (Preview)
 
@@ -178,10 +226,9 @@ hides an order from the default list. No ID documents are collected.
 
 ## 11. Known limits
 
-- Notes file in Drive is written when the customer confirms (not on every edit).
-- If a customer completes upload A while quoting the Drive id of a different unfinished
-  upload B, B's partial file can be trashed (only that customer's own file in progress).
-- `mix_next_copy_index` uses `LIKE` with `_` in the prefix; harmless (names are fixed
-  uppercase prefixes) but not strict.
+- Relies on Google answering the status query of a **finished** resumable session with the
+  file it created (documented Google behaviour; simulated here). The real upload test
+  (`docs/release-candidate-checklist.md` §6.C/6.E) exercises it; if it ever answered
+  without the file, completion fails safely (502, nothing trashed, customer retries).
 - Real Drive, Stripe and Brevo behaviour has only been simulated in tests; it must pass the
   real checklist (`docs/release-candidate-checklist.md` §6.E) before anyone says it works.

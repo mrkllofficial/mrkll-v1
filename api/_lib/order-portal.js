@@ -122,17 +122,52 @@ async function checkHeaderOnDrive(repository, drive, order, row, driveFileId, ex
 
 // --- notes ---------------------------------------------------------------------
 
-async function writeNotesFile(repository, drive, order, extras) {
-  const text = [
+function notesText(order, extras) {
+  return [
     `Order: ${order.reference}`, `Service: ${order.serviceName}`,
     `Artist: ${(extras && extras.artistName) || "—"}`, `Track: ${order.trackTitle || "—"}`, "",
     "Customer notes:", order.customerNotes || "—", "",
+    "This file mirrors the database (the source of truth). Re-written after every customer change.", "",
   ].join("\n");
+}
+
+// Writes 09_NOTES/PROJECT_NOTES.txt from the given state. One file per
+// order: if two requests create it at the same time, the database keeps
+// the first id and the other new file (ours, just created) is trashed.
+async function writeNotesFile(repository, drive, order, extras) {
+  const text = notesText(order, extras);
   const known = extras && extras.driveSubfolders && extras.driveSubfolders.notes_file;
   if (known) return drive.writeTextFile({ fileId: known, text });
   const folder = await ensureSubfolder(repository, drive, order, extras, NOTES_FOLDER);
   const id = await drive.writeTextFile({ name: "PROJECT_NOTES.txt", parentId: folder, text, appProperties: { mrkll_order: order.id } });
-  return repository.mixSetSubfolder(order.id, "notes_file", id);
+  const winner = await repository.mixSetSubfolder(order.id, "notes_file", id);
+  if (winner !== id) {
+    try { await drive.trashFile(id); } catch (error) { log("warn", "notes_duplicate_trash_failed", { orderId: order.id }); }
+    await drive.writeTextFile({ fileId: winner, text });
+  }
+  return winner;
+}
+
+// Brings the Drive notes file in line with the DATABASE (never with the
+// request that triggered it), so the newest saved text always wins. If the
+// customer saved again while we were writing, write once more.
+// mode "always": submission / staff; "if_exists_or_submitted": customer edits
+// (before the first submission there is no file: it is written at submit).
+async function syncNotesFile(repository, drive, orderId, mode = "always") {
+  const stateOf = (o, ex) => JSON.stringify([o.customerNotes || "", o.trackTitle || "", (ex && ex.artistName) || ""]);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const order = await repository.mixGetOrder(orderId);
+    const extras = await repository.mixOrderExtras(orderId);
+    if (!order || !extras) return null;
+    const exists = Boolean(extras.driveSubfolders && extras.driveSubfolders.notes_file);
+    if (mode !== "always" && !exists && order.productionStatus !== "files_submitted") return null;
+    await writeNotesFile(repository, drive, order, extras);
+    const after = await repository.mixGetOrder(orderId);
+    const afterExtras = await repository.mixOrderExtras(orderId);
+    if (stateOf(after, afterExtras) === stateOf(order, extras)) return true;
+  }
+  log("warn", "notes_sync_unsettled", { orderId });
+  return false;
 }
 
 // --- organised copies ----------------------------------------------------------------
@@ -264,7 +299,7 @@ function workerEnabled(env = process.env) {
 module.exports = {
   ORIGINALS, NOTES_FOLDER, StorageFullError, CLASSIFICATION_FOLDERS,
   ensureOrderFolder, ensureOriginalsFolder, ensureSubfolder, assertStorage, isQuotaError,
-  warningsFor, saveBrowserAnalysis, checkHeaderOnDrive, writeNotesFile,
+  warningsFor, saveBrowserAnalysis, checkHeaderOnDrive, writeNotesFile, syncNotesFile, notesText,
   targetOf, organizeCopy, placeClassifiedCopy,
   pickMeasurements, completeJob, enqueueAnalysis, runInline, workerEnabled,
 };

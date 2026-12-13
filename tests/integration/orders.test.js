@@ -90,7 +90,7 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     const s = await call(token, "start", { slot, name: `${slot}.wav`, size: bytes.length, mimeType: "audio/wav", md5: md5(bytes) });
     assert.equal(s.status, 200, JSON.stringify(s.json));
     const file = drive.receive(s.json.uploadUrl, wrongMd5 ? Buffer.alloc(bytes.length, 7) : bytes);
-    return { start: s.json, file, done: await call(token, "complete", { fileId: s.json.fileId, driveFileId: file.id, md5: md5(bytes) }) };
+    return { start: s.json, file, done: await call(token, "complete", { fileId: s.json.fileId, uploadUrl: s.json.uploadUrl, md5: md5(bytes) }) };
   };
 
   let bv;
@@ -191,20 +191,20 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     assert.equal(session.name, "beat.wav", "the original keeps the customer's file name");
   });
 
-  await t.test("upload: completing with another file of the order is refused and never trashes a received file", async () => {
+  await t.test("upload: a browser-supplied Drive id is ignored; a received file is never trashed", async () => {
     const bytes = crypto.randomBytes(1200);
     const s = await call(token, "start", { slot: "backing_vocals", name: "bv.wav", size: bytes.length, mimeType: "audio/wav", md5: md5(bytes) });
     assert.equal(s.status, 200);
     const trashedBefore = drive.state.trashed.length;
+    // no session URL, only somebody's Drive id: refused before any Drive call
     const r = await call(token, "complete", { fileId: s.json.fileId, driveFileId: goodBeat, md5: md5(bytes) });
-    assert.equal(r.status, 409);
-    assert.equal(r.json.error.code, "UPLOAD_VERIFY_FAILED");
+    assert.equal(r.status, 400);
     assert.equal(drive.state.trashed.length, trashedBefore, "nothing trashed");
     assert.equal(drive.state.files.get(goodBeat).trashed, false, "the received beat is intact");
     assert.equal((await call(token, "get")).json.order.slots.find((x) => x.slot === "beat").received, true);
     // a removed upload can no longer be completed
     assert.equal((await call(token, "remove", { fileId: s.json.fileId })).status, 200);
-    const gone = await call(token, "complete", { fileId: s.json.fileId, driveFileId: goodBeat, md5: md5(bytes) });
+    const gone = await call(token, "complete", { fileId: s.json.fileId, uploadUrl: s.json.uploadUrl, md5: md5(bytes) });
     assert.equal(gone.status, 400);
     assert.equal(drive.state.trashed.length, trashedBefore);
   });
@@ -219,8 +219,8 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     assert.equal(foreign.status, 404);
     const ssrf = await call(token, "offset", { uploadUrl: "http://169.254.169.254/latest", size: 4000 });
     assert.equal(ssrf.status, 400);
-    const file = drive.receive(s.json.uploadUrl, bytes.subarray(1500)); // resumed
-    const done = await call(token, "complete", { fileId: s.json.fileId, driveFileId: file.id, md5: md5(bytes) });
+    drive.receive(s.json.uploadUrl, bytes.subarray(1500)); // resumed
+    const done = await call(token, "complete", { fileId: s.json.fileId, uploadUrl: s.json.uploadUrl, md5: md5(bytes) });
     assert.equal(done.status, 200);
   });
 

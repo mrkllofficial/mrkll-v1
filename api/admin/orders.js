@@ -307,6 +307,15 @@ function createAdminOrdersHandler({
           if (!security.isUuid(body.id) || !STATUSES.has(body.status)) return sendError(res, 400, "INVALID_INPUT", "Unknown order or status.");
           const url = typeof body.deliveryUrl === "string" ? body.deliveryUrl.trim() : null;
           const order = await repository.mixAdminSetStatus(body.id, body.status, url || null, session.name);
+          // Customer edits are closed from here on: make sure the notes file on
+          // Drive holds the final text (a failed earlier write is repaired).
+          if (["files_received", "in_production"].includes(body.status)) {
+            try {
+              await portal.syncNotesFile(repository, getDrive(), order.id, "always");
+            } catch (error) {
+              log("error", "admin_notes_file_failed", { orderId: order.id, status: error && error.status, message: error && error.message });
+            }
+          }
           let emailed = null;
           if (body.status === "completed") {
             emailed = await emailCustomer(`order:${order.id}:completed`, "order_completed_customer", templates.order_completed_customer(order), order);

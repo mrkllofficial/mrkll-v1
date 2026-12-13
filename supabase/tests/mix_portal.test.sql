@@ -241,6 +241,10 @@ select pg_temp.ok((select (r->>'created')::boolean = false and r->>'driveFileId'
                     (select public.mix_register_copy((select id from t where k = 'st'), (select id from t where k = 'kick'), '02_DRUMS', 'KICK_02.wav', 'copy-2', 'Tech') r) x),
                   'no duplicate copy of the same file in the same folder');
 select pg_temp.ok(public.mix_next_copy_index((select id from t where k = 'st'), 'KICK') = 2, 'next KICK copy is _02');
+select pg_temp.ok(public.mix_next_copy_index((select id from t where k = 'st'), 'KIC') = 1, 'prefix match is exact (KIC is not KICK)');
+select pg_temp.ok(public.mix_next_copy_index((select id from t where k = 'st'), 'KICK_LOOP') = 1, 'KICK_01 does not count for KICK_LOOP');
+select pg_temp.ok(public.mix_next_copy_index((select id from t where k = 'st'), 'K_CK') = 1, 'underscore is not a wildcard');
+select pg_temp.fails($$select public.mix_next_copy_index(gen_random_uuid(), 'KICK.*')$$, 'INVALID_NAME', 'copy prefix: letters, digits, _ only');
 select pg_temp.ok(public.mix_find_copy((select id from t where k = 'kick'), '02_DRUMS')->>'destName' = 'KICK_01.wav', 'existing copy found');
 select pg_temp.ok((select drive_file_id like 'drive_%' from public.mix_order_files where id = (select id from t where k = 'kick')),
                   'original file record untouched');
@@ -355,5 +359,11 @@ select pg_temp.ok((select artist_name = 'Paid Artist' from public.mix_orders whe
                   'purge: paid order untouched');
 select pg_temp.ok(not has_function_privilege('anon', 'public.mix_purge_personal_data(interval, interval)', 'execute'),
                   'purge still service_role only');
+select pg_temp.ok(not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                              where n.nspname = 'public' and c.relkind = 'S' and c.relname like 'mix\_%'
+                                and (has_sequence_privilege('anon', c.oid, 'usage') or has_sequence_privilege('authenticated', c.oid, 'usage')
+                                     or has_sequence_privilege('anon', c.oid, 'update') or has_sequence_privilege('authenticated', c.oid, 'update'))),
+                  'no mix sequence usable with a public key');
+select pg_temp.ok(exists (select 1 from pg_indexes where indexname = 'mix_organized_copies_order_idx'), 'copies indexed by order');
 
 rollback;

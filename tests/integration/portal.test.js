@@ -100,7 +100,7 @@ test("Mix & Master portal against the real database", { skip: !DB_URL && "TEST_D
       analysis: { header: local.header, features: local.features } }, handler);
     assert.equal(s.status, 200, s.body);
     const file = drive.receive(s.json.uploadUrl, bytes);
-    const done = await call(token, "complete", { fileId: s.json.fileId, driveFileId: file.id, md5: md5(bytes) }, handler);
+    const done = await call(token, "complete", { fileId: s.json.fileId, uploadUrl: s.json.uploadUrl, md5: md5(bytes) }, handler);
     assert.equal(done.status, 200, done.body);
     return { fileId: s.json.fileId, driveFileId: file.id, startWarnings: s.json.warnings, order: done.json.order };
   };
@@ -208,7 +208,9 @@ test("Mix & Master portal against the real database", { skip: !DB_URL && "TEST_D
     assert.ok(byFile[ids.gtr].reasons.includes("ambiguous"));
     assert.ok([byFile[ids.gtr].category, ...byFile[ids.gtr].alternatives.map((a) => a.category)].includes("synth_lead"));
     const folderNames = [...drive.state.folders.values()].filter((f) => f.appProperties && f.appProperties.mrkll_order === st.id).map((f) => f.name);
-    assert.deepEqual(folderNames.sort(), ["01_ORIGINALS", st.reference].sort(), "no empty classification folders before decisions");
+    assert.deepEqual(folderNames.sort(), ["01_ORIGINALS", "09_NOTES", st.reference].sort(), "no empty classification folders before decisions");
+    const notesFolder = [...drive.state.folders.entries()].find(([, f]) => f.name === "09_NOTES" && f.appProperties && f.appProperties.mrkll_order === st.id)[0];
+    assert.ok([...drive.state.texts.values()].some((x) => x.parentId === notesFolder && !x.trashed), "09_NOTES holds PROJECT_NOTES.txt (not empty)");
     const list = (await staffGet()).json.orders.find((o) => o.id === st.id);
     assert.equal(list.lifecycle, "awaiting_technician_review");
     assert.equal(list.toReview, 6);

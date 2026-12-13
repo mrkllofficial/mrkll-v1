@@ -269,7 +269,7 @@
       job.controller = null;
       if (r.status === "paused") { job.progress = r.offset / job.size; setJob(job, "paused", "Paused at " + Math.floor(job.progress * 100) + " %."); return; }
       setJob(job, "verifying", "Checking the file on our side…");
-      return api("complete", { fileId: job.fileId, driveFileId: r.file && r.file.id, md5: job.md5 }).then(function (c) {
+      return api("complete", { fileId: job.fileId, uploadUrl: job.uploadUrl, md5: job.md5 }).then(function (c) {
         if (linkFailure(c)) return;
         if (c.status === 200) {
           writeStore(job.fileId, null);
@@ -285,7 +285,7 @@
           setJob(job, "error", errorText(c), "error");
           return refresh();
         }
-        job.verifyOnly = r.file && r.file.id;
+        job.verifyOnly = true;
         setJob(job, "error", errorText(c, "The file arrived but could not be checked. Try again."), "error");
       });
     }, function (e) {
@@ -299,13 +299,12 @@
 
   function retry(job) {
     if (job.verifyOnly) {
-      var id = job.verifyOnly;
-      job.verifyOnly = null;
+      job.verifyOnly = false;
       setJob(job, "verifying", "Checking the file on our side…");
-      return api("complete", { fileId: job.fileId, driveFileId: id, md5: job.md5 }).then(function (c) {
+      return api("complete", { fileId: job.fileId, uploadUrl: job.uploadUrl, md5: job.md5 }).then(function (c) {
         if (linkFailure(c)) return;
         if (c.status === 200) { writeStore(job.fileId, null); dropJob(job); state.order = c.json.order; render(); return; }
-        job.verifyOnly = id;
+        job.verifyOnly = true;
         setJob(job, "error", errorText(c), "error");
       });
     }

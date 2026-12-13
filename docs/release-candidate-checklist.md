@@ -198,7 +198,7 @@ qualsiasi. **Mai una carta vera.** Dopo ogni test controlla anche
 3. Durante il pagamento l'orario è trattenuto 35 minuti ma **non** appare come
    occupato nel calendario pubblico (solo le prenotazioni confermate contano).
 
-### 6.C Mixing & Mastering — acquisto + upload reale (richiede migrazione 6)
+### 6.C Mixing & Mastering — acquisto + upload reale (richiede migrazioni 6 **e** 7: con la sola 6 gli ordini restano chiusi, "Ordering is temporarily unavailable")
 1. `/mixing.html` → **Beat + vocals · €89 + VAT** → **Order mix · €107.69**.
 2. Pagina ordine: controlla **€89.00 + IVA €18.69 = €107.69**; dati; accetta i
    termini → **Continue to payment** → Stripe → `4242…`.
@@ -267,7 +267,7 @@ approvi in **Actions → Review deployments**.
 | 4 | `supabase/migrations/20261213000000_occupancy.sql` | `ee347efe6ef87a862e4336cd23da43d0a723b0251f46598e0a87165233dda86e` | 1 funzione di sola lettura `get_occupancy` (quanto è occupato ogni giorno, solo numeri aggregati; i pagamenti in corso **non** contano) | il calendario funziona, ma senza la sfumatura di occupazione |
 | 5 | `supabase/migrations/20261214000000_agenda.sql` | `d7a7525afc42eba59fd3df20f66db729ba75f7d077e1a2542c2297ac0ca46718` | agenda tecnici: colonne nuove facoltative su `bookings` / `blackout_periods`, tabella `admin_audit_log`, 1 trigger nuovo, 8 funzioni nuove (compresa quella del trigger) e 1 funzione sostituita (`bookings_fill_defaults`), tutte solo `service_role`. **Richiede la 4.** | il pannello staff non può gestire noleggi, uso interno e manutenzioni |
 | 6 | `supabase/migrations/20261215000000_mix_orders.sql` | `dd8b21408a4dd9dc11633ab186e91da7bde17587b0f5063715ee49ac8d22921e` | ordini Mixing & Mastering: 4 tabelle nuove (`mix_services`, `mix_orders`, `mix_order_files`, `mix_order_events`), 25 funzioni nuove solo `service_role` (compresa `mix_purge_personal_data`), RLS attiva senza policy, nessun trigger, nessun oggetto esistente modificato. Legge (non scrive) `payment_refunds` della migrazione 3. **Indipendente da 4 e 5** (verificato: vedi 7.1) | **l'acquisto online di Mixing/Mastering non funziona** ("Ordering is temporarily unavailable"; sulla Preview la diagnosi dice `orders_not_installed`) |
-| 7 | `supabase/migrations/20261216000000_mix_portal.sql` | `5719ad216bfd5759222555b3451543a4a75aa23b6890aa57ce99a823f80c5610` | portale Mix & Master: link privati con hash SHA-256, analisi audio, coda job, classificazioni, decisioni dei tecnici, copie organizzate su Drive. 6 tabelle nuove, 4 colonne nuove su `mix_orders`, 22 funzioni nuove + 3 sostituite (`mix_slots`, `mix_new_reference`, `mix_purge_personal_data`), tutte solo `service_role`, RLS attiva senza policy, nessun trigger, nessun dato esistente modificato. **Richiede la 6.** Dettagli: `docs/mix-master-portal.md` §8 | il codice di questo branch **non apre il portale** (link, upload, analisi): dopo la 6, serve anche la 7 |
+| 7 | `supabase/migrations/20261216000000_mix_portal.sql` | `1bccd37fb9aa482ba1da416c08bb875e447caeeb94fe8e803eaeef0ee28101f6` | portale Mix & Master: link privati con hash SHA-256, analisi audio, coda job, classificazioni, decisioni dei tecnici, copie organizzate su Drive. 6 tabelle nuove, 4 colonne nuove su `mix_orders`, 22 funzioni nuove + 3 sostituite (`mix_slots`, `mix_new_reference`, `mix_purge_personal_data`), tutte solo `service_role`, RLS attiva senza policy, nessun trigger, nessun dato esistente modificato. **Richiede la 6.** Dettagli: `docs/mix-master-portal.md` §8 | il codice di questo branch **non apre il portale** (link, upload, analisi): dopo la 6, serve anche la 7 |
 
 Per approvarne una, scrivimi per ciascuna, separatamente, ad esempio:
 
@@ -276,7 +276,7 @@ Per approvarne una, scrivimi per ciascuna, separatamente, ad esempio:
 Io allora pubblico solo quella richiesta; poi serve il tuo **Approve and deploy**
 su GitHub. Per la 5 serve prima la 4; per la 7 serve prima la 6.
 
-> Approvo la migrazione 7 (mix_portal) sullo staging, SHA-256 5719ad21…0c5610.
+> Approvo la migrazione 7 (mix_portal) sullo staging, SHA-256 1bccd37f…0101f6.
 
 ### 7.1 Migrazione 6 — indipendenza e compatibilità con lo staging
 

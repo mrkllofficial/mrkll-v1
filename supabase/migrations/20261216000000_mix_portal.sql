@@ -270,6 +270,8 @@ create table public.mix_organized_copies (
   unique (file_id, folder_key)
 );
 
+create index mix_organized_copies_order_idx on public.mix_organized_copies (order_id);
+
 comment on table public.mix_organized_copies is
   'Organised copies on Drive (the original stays untouched in 01_ORIGINALS). One per file and folder.';
 
@@ -483,11 +485,21 @@ $$;
 
 -- Number of organised copies already in a folder whose name starts with a
 -- prefix (for KICK_01, KICK_02, …).
+-- Next free number for PREFIX_NN in this order: highest existing exact
+-- PREFIX_NN(.ext) + 1 (exact match: KICK never counts KICK_LOOP_01;
+-- a renamed copy no longer counts).
 create function public.mix_next_copy_index(p_order uuid, p_prefix text)
-returns int language sql stable set search_path = public as $$
-  select count(*)::int + 1 from public.mix_organized_copies
-   where order_id = p_order and dest_name like p_prefix || '\_%';
-$$;
+returns int language plpgsql stable set search_path = public as $$
+begin
+  if p_prefix is null or p_prefix !~ '^[A-Z0-9_]{1,40}$' then
+    raise exception 'INVALID_NAME' using errcode = 'P0001';
+  end if;
+  return coalesce((
+    select max((regexp_match(dest_name, '^' || p_prefix || '_([0-9]{1,4})(\.[A-Za-z0-9]{1,5})?$'))[1]::int)
+      from public.mix_organized_copies
+     where order_id = p_order and left(dest_name, length(p_prefix) + 1) = p_prefix || '_'
+  ), 0) + 1;
+end $$;
 
 -- Registers a copy; if this file already has one in that folder, the
 -- existing one is returned and 'created' is false (the API then trashes the
@@ -852,6 +864,12 @@ begin
     if exists (select 1 from pg_roles where rolname = r) then
       execute format('revoke all on public.mix_access_tokens, public.mix_file_analysis, public.mix_analysis_jobs, '
                      'public.mix_classifications, public.mix_review_decisions, public.mix_organized_copies from %I', r);
+      -- Supabase default privileges also give the public keys USAGE on new
+      -- sequences: none is needed (identity columns), including the one of
+      -- migration 6's mix_order_events.
+      execute format('revoke all on sequence public.mix_access_tokens_id_seq, public.mix_file_analysis_id_seq, '
+                     'public.mix_analysis_jobs_id_seq, public.mix_classifications_id_seq, public.mix_review_decisions_id_seq, '
+                     'public.mix_organized_copies_id_seq, public.mix_order_events_id_seq from %I', r);
     end if;
   end loop;
 

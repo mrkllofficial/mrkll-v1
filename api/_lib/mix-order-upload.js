@@ -14,15 +14,20 @@
 //            session URL. `analysis` = header and measurements computed in
 //            the browser (js/audio-analysis.js): informative only.
 //   offset   { uploadUrl, size }         -> { complete, offset }   (resume)
-//   complete { fileId, driveFileId, md5 } -> { order }  after checking on
-//            Drive: right folder, not trashed, same size, same MD5 as the
-//            browser computed. Otherwise the Drive file is trashed and the
+//   complete { fileId, uploadUrl, md5 } -> { order }  the session URL must be
+//            the one the server created for THIS file (hash in the database);
+//            the Drive file id comes from Google's answer for that session,
+//            never from the browser. Then, on Drive: right folder, this order,
+//            not trashed, same size, same MD5 as the browser computed.
+//            Otherwise that file (and only that file) is trashed and the
 //            customer is asked to upload it again. Then the server reads the
 //            first 256 KB back from Drive and checks the audio header itself.
 //   remove   { fileId }                  -> { order }   (wrong file)
 //   role     { fileId, slot }            -> { order }   (wrong file type)
 //   details  { artistName, trackTitle }  -> { order }
 //   notes    { notes }                   -> { order }
+//            After the first submission, details and notes are also
+//            written to 09_NOTES/PROJECT_NOTES.txt (from the database).
 //   submit                               -> { order, changed }  when every
 //            required file is received; writes 09_NOTES/PROJECT_NOTES.txt,
 //            queues the analysis, e-mails the studio and the customer.
@@ -181,6 +186,17 @@ function createOrderUploadHandler({
         previewDetail({ reason: error && error.reason ? `drive_${error.reason}` : "drive_error", providerStatus: error && error.status }, env));
     };
 
+    // The database holds the customer's text; Drive's PROJECT_NOTES.txt is
+    // a mirror for the technicians. A failed write never loses the text: the
+    // next change, the submission or the staff status change writes it again.
+    const syncNotes = async (mode) => {
+      try {
+        await portal.syncNotesFile(repository, getDrive(), order.id, mode);
+      } catch (error) {
+        log("error", "upload_notes_file_failed", { orderId: order.id, status: error && error.status, message: error && error.message });
+      }
+    };
+
     const action = str(body.action);
     switch (action) {
       case "get":
@@ -246,7 +262,8 @@ function createOrderUploadHandler({
         }
         if (!file || Number(file.sizeBytes) !== size) return sendError(res, 404, "UPLOAD_NOT_FOUND", "This upload does not belong to your order.");
         try {
-          return sendJson(res, 200, await getDrive().sessionOffset(body.uploadUrl, size), { "Cache-Control": "no-store" });
+          const o = await getDrive().sessionOffset(body.uploadUrl, size);
+          return sendJson(res, 200, { complete: o.complete, offset: o.offset }, { "Cache-Control": "no-store" });
         } catch (error) {
           if (error && (error.status === 404 || error.status === 410)) {
             return sendError(res, 410, "UPLOAD_EXPIRED", "This upload can no longer be resumed. Please start the file again.");
@@ -256,27 +273,63 @@ function createOrderUploadHandler({
       }
 
       case "complete": {
+        // The Drive file is NEVER taken from the browser. The browser proves
+        // which upload it means with the session URL the server created for
+        // this file of this order (stored only as a SHA-256 hash); Google then
+        // tells the server which file that session produced. So a customer
+        // cannot complete, trash or overwrite another file of their order,
+        // a file of another order, or anything else on the Drive.
         const fileId = str(body.fileId);
-        const driveFileId = str(body.driveFileId);
+        const uploadUrl = typeof body.uploadUrl === "string" ? body.uploadUrl : "";
         const md5 = str(body.md5).toLowerCase();
         const row = (order.files || []).find((f) => f.id === fileId);
-        if (!orders.UUID_RE.test(fileId) || !row || !/^[A-Za-z0-9_-]{10,100}$/.test(driveFileId) || !/^[0-9a-f]{32}$/.test(md5)) {
+        if (!orders.UUID_RE.test(fileId) || !row || !/^[0-9a-f]{32}$/.test(md5)) {
           return sendError(res, 400, "INVALID_INPUT", "Invalid upload.");
         }
+        // Replayed / repeated request for a file already received: no Drive call.
         if (row.status === "received" || row.status === "accepted") return reply(order);
-        const extras = await extrasOf(order);
-        const originals = extras && extras.originalsFolderId;
-        // Only a running upload can be completed, only while uploads are open,
-        // and only with a Drive file that no other file of the order uses:
-        // the mismatch clean-up below must never trash a file already received.
         if (row.status !== "uploading") return sendError(res, 409, "ORDER_FILE_NOT_UPLOADING", DB_ERRORS.ORDER_FILE_NOT_UPLOADING[1]);
         if (!["awaiting_files", "files_submitted"].includes(order.productionStatus)) {
           return sendError(res, 409, "ORDER_FILES_LOCKED", DB_ERRORS.ORDER_FILES_LOCKED[1]);
+        }
+        if (!drive.isSessionUrl(uploadUrl)) return sendError(res, 400, "INVALID_INPUT", "Invalid upload.");
+        let bySession;
+        try {
+          bySession = await repository.mixFileBySession(order.id, sha256(uploadUrl));
+        } catch (error) {
+          return dbFail(error, "complete");
+        }
+        if (!bySession || bySession.id !== fileId || bySession.status !== "uploading") {
+          log("warn", "upload_session_mismatch", { orderId: order.id, slot: row.slot });
+          return sendError(res, 404, "UPLOAD_NOT_FOUND", "This upload does not belong to your order.");
+        }
+        let session;
+        try {
+          session = await getDrive().sessionOffset(uploadUrl, Number(row.sizeBytes));
+        } catch (error) {
+          if (error && (error.status === 404 || error.status === 410)) {
+            return sendError(res, 410, "UPLOAD_EXPIRED", "This upload can no longer be resumed. Please start the file again.");
+          }
+          return driveFail(error, "verify");
+        }
+        if (!session.complete) {
+          return sendError(res, 409, "UPLOAD_INCOMPLETE", "This file has not finished uploading yet.", { offset: session.offset });
+        }
+        const driveFileId = session.file && session.file.id;
+        if (!driveFileId) {
+          log("error", "upload_session_no_file", { orderId: order.id, slot: row.slot });
+          return sendError(res, 502, "STORAGE_ERROR", "The file storage did not answer. Please try again in a moment.");
+        }
+        if (body.driveFileId !== undefined && body.driveFileId !== driveFileId) {
+          // Only informative: the browser value is never used.
+          log("warn", "upload_browser_drive_id_ignored", { orderId: order.id, slot: row.slot });
         }
         if ((order.files || []).some((x) => x.id !== fileId && x.driveFileId === driveFileId)) {
           log("error", "upload_drive_file_reused", { orderId: order.id, slot: row.slot });
           return sendError(res, 409, "UPLOAD_VERIFY_FAILED", "This upload does not match your file. Please upload it again.");
         }
+        const extras = await extrasOf(order);
+        const originals = extras && extras.originalsFolderId;
         let f;
         try {
           f = await getDrive().getFile(driveFileId);
@@ -295,7 +348,9 @@ function createOrderUploadHandler({
         if (!Object.values(checks).every(Boolean)) {
           log("error", "upload_verify_mismatch", { orderId: order.id, slot: row.slot, checks });
           try {
-            // trash only a file of this order's folder that no row references
+            // The file came from THIS file's own session: trash it only if it
+            // is also in this order's folder, tagged with this order, and not
+            // referenced by any stored file.
             if (checks.inFolder && checks.sameOrder) await getDrive().trashFile(driveFileId);
             await repository.mixRemoveFile(order.id, fileId);
           } catch (error) {
@@ -306,9 +361,25 @@ function createOrderUploadHandler({
         }
         let updated;
         try {
+          // drive_file_id is UNIQUE in the database: a Drive file can belong
+          // to one stored file of one order only.
           updated = await repository.mixCompleteFile(order.id, fileId, driveFileId, md5);
           log("info", "upload_received", { orderId: order.id, slot: row.slot, size: Number(row.sizeBytes) });
         } catch (error) {
+          if (error && error.code === "23505") {
+            log("error", "upload_drive_file_taken", { orderId: order.id, slot: row.slot });
+            return sendError(res, 409, "UPLOAD_VERIFY_FAILED", "This upload does not match your file. Please upload it again.");
+          }
+          // A concurrent duplicate request already completed it: same answer as a replay.
+          if (error && error.message === "ORDER_FILE_NOT_UPLOADING") {
+            try {
+              const again = await orders.orderByToken(repository, body.token);
+              const r2 = again && (again.files || []).find((x) => x.id === fileId);
+              if (r2 && (r2.status === "received" || r2.status === "accepted") && r2.driveFileId === driveFileId) return reply(again);
+            } catch (e) {
+              log("error", "upload_order_read_failed", { orderId: order.id, message: e && e.message });
+            }
+          }
           return dbFail(error, "complete");
         }
         try {
@@ -340,11 +411,14 @@ function createOrderUploadHandler({
         if (artist.length > 100 || track.length > 120 || /[\u0000-\u001f\u007f<>]/.test(artist + track)) {
           return sendError(res, 400, "INVALID_INPUT", "Artist name up to 100 characters, track title up to 120.");
         }
+        let saved;
         try {
-          return reply(await repository.mixSetDetails(order.id, artist, track));
+          saved = await repository.mixSetDetails(order.id, artist, track);
         } catch (error) {
           return dbFail(error, "details");
         }
+        await syncNotes("if_exists_or_submitted");
+        return reply(saved);
       }
 
       case "remove": {
@@ -371,11 +445,14 @@ function createOrderUploadHandler({
         if (notes.length > 5000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(notes)) {
           return sendError(res, 400, "INVALID_INPUT", "Notes are limited to 5000 characters.");
         }
+        let saved;
         try {
-          return reply(await repository.mixSaveNotes(order.id, notes));
+          saved = await repository.mixSaveNotes(order.id, notes);
         } catch (error) {
           return dbFail(error, "notes");
         }
+        await syncNotes("if_exists_or_submitted");
+        return reply(saved);
       }
 
       case "submit": {
@@ -386,13 +463,7 @@ function createOrderUploadHandler({
           return dbFail(error, "submit");
         }
         if (r.changed) {
-          try {
-            const client = getDrive();
-            const extras = await repository.mixOrderExtras(order.id);
-            if (r.order.customerNotes || (extras && extras.artistName)) await portal.writeNotesFile(repository, client, r.order, extras);
-          } catch (error) {
-            log("error", "upload_notes_file_failed", { orderId: order.id, status: error && error.status, message: error && error.message });
-          }
+          await syncNotes("always");
           try {
             await portal.enqueueAnalysis(repository, order.id, "customer", env);
           } catch (error) {

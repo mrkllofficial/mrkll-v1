@@ -165,3 +165,24 @@ test("display catalogue (js/order-config.js) and page prices = server catalogue"
   for (const slot of Object.keys(orders.SLOT_LABELS)) assert.ok(shown.SLOT_HINTS[slot], `hint for ${slot}`);
   assert.equal(shown.euros(10769), "€107.69");
 });
+
+test("ordering fails closed when migration 7 is missing: no order row, no Stripe session", async () => {
+  const { createMixOrderHandler } = require("../../api/_lib/mix-order-create");
+  const { postJson, SITE } = require("../helpers/http");
+  const calls = [];
+  const repo = {
+    async mixLifecycle() { calls.push("probe"); const e = new Error("function public.mix_lifecycle(uuid) does not exist"); e.code = "42883"; throw e; },
+    async mixCreateOrder() { calls.push("create"); return { id: "x" }; },
+  };
+  const stripe = { checkout: { sessions: { async create() { calls.push("stripe"); return { id: "cs_test_x", url: "https://x" }; } } } };
+  const handler = createMixOrderHandler({
+    getRepository: () => repo, getStripe: () => stripe, getSite: () => ({ siteUrl: SITE, allowedOrigins: new Set([SITE]) }),
+    getSalt: () => "s".repeat(40), env: { VERCEL_ENV: "preview" },
+  });
+  const r = await postJson(handler, { serviceId: "master", name: "Ana", email: "ana@example.com", phone: "", trackTitle: "x",
+    terms: true, website: "", elapsedMs: 5000 });
+  assert.equal(r.status, 503);
+  assert.deepEqual(calls, ["probe"], "nothing created, nothing charged");
+  assert.equal(r.json.error.code, "SERVICE_UNAVAILABLE");
+  assert.match(JSON.stringify(r.json), /orders_not_installed/);
+});

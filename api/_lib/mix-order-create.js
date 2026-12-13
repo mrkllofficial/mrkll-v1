@@ -1,5 +1,7 @@
 "use strict";
 
+const crypto = require("crypto");
+
 // POST /api/mix-orders?op=create — buy one Mixing & Mastering service.
 // Body: { serviceId, name, email, phone?, trackTitle?, artistName?, terms: true, website (honeypot), elapsedMs }
 //
@@ -144,6 +146,10 @@ function createMixOrderHandler({
 
     let order;
     try {
+      // Fail closed before anything is created or charged: the private link
+      // sent after payment needs migration 7 (a read-only probe; with only
+      // migration 6 installed it fails with "function does not exist").
+      await repository.mixLifecycle(crypto.randomUUID());
       order = await repository.mixCreateOrder(d.serviceId, d.name, d.email, d.phone, d.trackTitle,
         security.hashIp(security.getClientIp(req), salt));
       if (d.artistName) await repository.mixSetDetails(order.id, d.artistName, null);

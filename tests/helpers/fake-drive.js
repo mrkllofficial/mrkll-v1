@@ -92,8 +92,15 @@ function createFakeDrive({ folderId = "ROOTFOLDER_test_000001", quota = { limit:
     async sessionOffset(url, size) {
       state.calls.push(["sessionOffset", url]);
       const s = state.sessions.get(url);
-      if (!s) throw new DriveError("Upload session not available", 404, "notFound");
-      return s.fileId ? { complete: true, offset: size } : { complete: false, offset: s.stored.length };
+      if (!s || s.expired) throw new DriveError("Upload session not available", 404, "notFound");
+      if (!s.fileId) return { complete: false, offset: s.stored.length };
+      const f = state.files.get(s.fileId);
+      return { complete: true, offset: size, file: { id: f.id, size: f.size, md5Checksum: f.md5Checksum } };
+    },
+    // Test helper: Google forgets a session (about a week after it started).
+    expire(url) {
+      const s = state.sessions.get(url);
+      if (s) s.expired = true;
     },
     async getFile(fileId) {
       state.calls.push(["getFile", fileId]);
@@ -105,6 +112,8 @@ function createFakeDrive({ folderId = "ROOTFOLDER_test_000001", quota = { limit:
       state.calls.push(["trashFile", fileId]);
       const f = state.files.get(fileId);
       if (f) f.trashed = true;
+      const txt = state.texts.get(fileId);
+      if (txt) txt.trashed = true;
       state.trashed.push(fileId);
       return true;
     },
