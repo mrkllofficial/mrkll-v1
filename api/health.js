@@ -23,6 +23,8 @@ const config = require("./_lib/config");
 const { isProduction, classifyDataError, presentAliases } = require("./_lib/diagnostics");
 const db = require("./_lib/db");
 const { initErrorDetail } = require("./availability");
+const orders = require("./_lib/orders");
+const googleDrive = require("./_lib/google-drive");
 
 const PACKAGES = ["starter", "pro", "legend"];
 
@@ -34,7 +36,8 @@ function check(variables, read) {
     return {
       ok: false,
       variables,
-      detail: error instanceof config.ConfigError ? error.message : "Invalid configuration",
+      detail: error instanceof config.ConfigError || error instanceof googleDrive.DriveConfigError
+        ? error.message : "Invalid configuration",
     };
   }
 }
@@ -85,6 +88,11 @@ async function liveChecks(env, { fetchImpl, makeStripe }) {
   } catch {
     out.stripe = { ok: false, reason: "not_configured" };
   }
+  try {
+    out.drive = await live.checkDrive(googleDrive.getDriveConfig(env), { fetchImpl });
+  } catch {
+    out.drive = { ok: false, reason: "not_configured" };
+  }
   return out;
 }
 
@@ -125,13 +133,23 @@ function createHealthHandler({
 
     const ready = Object.values(checks).every((c) => c.ok);
 
+    // Mixing & Mastering orders need two more settings. They are reported
+    // apart, so the booking readiness above keeps its meaning.
+    const mixOrders = {
+      orderLinks: check(["ORDER_LINK_SECRET"], () => { orders.getLinkSecret(env); }),
+      drive: check(["GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_DRIVE_REFRESH_TOKEN", "GOOGLE_DRIVE_FOLDER_ID"],
+        () => { googleDrive.getDriveConfig(env); }),
+    };
+    mixOrders.ready = mixOrders.orderLinks.ok && mixOrders.drive.ok;
+
     // ?live=1: also ask Brevo and Stripe (read-only) — see _lib/live-checks.js.
     if (getQuery(req).live === "1") {
       const results = await liveChecks(env, { fetchImpl, makeStripe });
       return sendJson(res, 200, {
         environment: env.VERCEL_ENV || "local",
-        ready: ready && Object.values(results).every((c) => c.ok),
+        ready: ready && ["siteHost", "email", "stripe"].every((k) => !results[k] || results[k].ok),
         checks,
+        mixOrders,
         live: results,
       }, { "X-Robots-Tag": "noindex", "Cache-Control": "no-store" });
     }
@@ -139,6 +157,7 @@ function createHealthHandler({
       environment: env.VERCEL_ENV || "local",
       ready,
       checks,
+      mixOrders,
     }, { "X-Robots-Tag": "noindex" });
   };
 }

@@ -30,6 +30,9 @@ const MIN_FILL_MS = 1500;
 const str = (v) => (typeof v === "string" ? v.trim() : "");
 const singleLine = (v) => !/[\u0000-\u001f\u007f]/.test(v);
 
+// Postgres / PostgREST codes for "function or table does not exist".
+const NOT_INSTALLED_CODES = new Set(["42883", "42P01", "PGRST202", "PGRST205"]);
+
 function validateOrder(body) {
   const data = {
     serviceId: str(body.serviceId),
@@ -146,7 +149,9 @@ function createMixOrderHandler({
       if (known) return sendError(res, known[0], known[1], known[2]);
       log("error", "order_create_failed", { message: error && error.message, code: error && error.code });
       return sendError(res, 503, "SERVICE_UNAVAILABLE", "Ordering is temporarily unavailable. Please try again.",
-        previewDetail({ reason: "database", detail: error && error.code ? `code ${error.code}` : undefined }, env));
+        previewDetail(NOT_INSTALLED_CODES.has(error && error.code)
+          ? { reason: "orders_not_installed", hint: "Database migration 6 (Mixing & Mastering orders) has not been applied", detail: `code ${error.code}` }
+          : { reason: "database", detail: error && error.code ? `code ${error.code}` : undefined }, env));
     }
 
     let session;

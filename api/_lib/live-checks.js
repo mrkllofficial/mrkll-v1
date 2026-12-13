@@ -154,4 +154,28 @@ function checkSiteHost(siteUrl, env) {
   };
 }
 
-module.exports = { checkBrevo, checkStripe, probeWebhook, checkSiteHost, eventsMissing, REQUIRED_EVENTS };
+// Google Drive (Mixing & Mastering uploads): the refresh token is accepted
+// and the root upload folder exists, is a folder, is not in the trash and
+// belongs to the authorised account. Read-only: nothing is created.
+async function checkDrive(cfg, { fetchImpl = fetch, createDriveClient = require("./google-drive").createDriveClient } = {}) {
+  const drive = createDriveClient(cfg, { fetchImpl });
+  try {
+    await drive.accessToken();
+  } catch (error) {
+    return { ok: false, reason: (error && error.reason) || "google_token_refresh_failed", httpStatus: error && error.status };
+  }
+  try {
+    const folder = await drive.getFile(cfg.folderId);
+    const isFolder = folder.mimeType === "application/vnd.google-apps.folder";
+    const ok = isFolder && !folder.trashed && folder.ownedByMe !== false;
+    return {
+      ok, tokenAccepted: true, folderFound: true, isFolder,
+      trashed: Boolean(folder.trashed), ownedByAuthorisedAccount: folder.ownedByMe !== false,
+      ...(ok ? {} : { reason: !isFolder ? "drive_root_not_a_folder" : folder.trashed ? "drive_root_in_trash" : "drive_root_not_owned" }),
+    };
+  } catch (error) {
+    return { ok: false, tokenAccepted: true, folderFound: false, reason: (error && error.reason) || "drive_folder_unreadable", httpStatus: error && error.status };
+  }
+}
+
+module.exports = { checkDrive, checkBrevo, checkStripe, probeWebhook, checkSiteHost, eventsMissing, REQUIRED_EVENTS };

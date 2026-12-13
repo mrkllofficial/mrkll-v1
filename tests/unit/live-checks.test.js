@@ -110,3 +110,42 @@ test("health ?live=1: Preview only, no secret in the answer", async () => {
   const prod = createHealthHandler({ env: { ...env, VERCEL_ENV: "production" } });
   assert.equal((await invoke(prod, { method: "GET", url: "/api/health?live=1" })).status, 404);
 });
+
+// Google Drive (MOCKED Google: proves the checks and the answer shape only).
+const DRIVE = { clientId: "123-abc.apps.googleusercontent.com", clientSecret: "GOCSPX-secret", refreshToken: "1//refresh-secret", folderId: "FOLDERid_0123456789" };
+function driveFetch({ token = { ok: true, ...res(200, { access_token: "ya29.secret", expires_in: 3600 }) }, folder } = {}) {
+  return async (url, init = {}) => {
+    if (String(url).startsWith("https://oauth2.googleapis.com/token")) return token;
+    assert.ok(!init.method || init.method === "GET", "read-only");
+    assert.match(String(url), /\/drive\/v3\/files\/FOLDERid_0123456789\?/);
+    return folder;
+  };
+}
+
+test("Drive: token accepted and root folder usable → ok; each failure has its reason", async () => {
+  const folder = { id: DRIVE.folderId, mimeType: "application/vnd.google-apps.folder", trashed: false, ownedByMe: true };
+  const ok = await live.checkDrive(DRIVE, { fetchImpl: driveFetch({ folder: { ok: true, ...res(200, folder) } }) });
+  assert.equal(ok.ok, true);
+  const revoked = await live.checkDrive(DRIVE, { fetchImpl: driveFetch({ token: { ok: false, ...res(400, { error: "invalid_grant" }) } }) });
+  assert.deepEqual([revoked.ok, revoked.reason], [false, "invalid_grant"]);
+  const trashed = await live.checkDrive(DRIVE, { fetchImpl: driveFetch({ folder: { ok: true, ...res(200, { ...folder, trashed: true }) } }) });
+  assert.deepEqual([trashed.ok, trashed.reason], [false, "drive_root_in_trash"]);
+  const missing = await live.checkDrive(DRIVE, { fetchImpl: driveFetch({ folder: { ok: false, ...res(404, { error: { errors: [{ reason: "notFound" }] } }) } }) });
+  assert.deepEqual([missing.ok, missing.folderFound, missing.reason], [false, false, "notFound"]);
+  assert.doesNotMatch(JSON.stringify([ok, revoked, trashed, missing]), /secret|ya29|GOCSPX/);
+});
+
+test("health: Mixing & Mastering settings reported apart, names only", async () => {
+  const handler = createHealthHandler({ env: { VERCEL_ENV: "preview", ORDER_LINK_SECRET: "short" }, getRepository: () => { throw new Error("no db"); } });
+  const r = await invoke(handler, { method: "GET", url: "/api/health" });
+  assert.equal(r.json.mixOrders.ready, false);
+  assert.match(r.json.mixOrders.orderLinks.detail, /at least 32/);
+  assert.match(r.json.mixOrders.drive.detail, /GOOGLE_DRIVE_REFRESH_TOKEN/);
+  const good = createHealthHandler({
+    env: { VERCEL_ENV: "preview", ORDER_LINK_SECRET: "x".repeat(40), GOOGLE_OAUTH_CLIENT_ID: DRIVE.clientId, GOOGLE_OAUTH_CLIENT_SECRET: "s", GOOGLE_DRIVE_REFRESH_TOKEN: "t", GOOGLE_DRIVE_FOLDER_ID: DRIVE.folderId },
+    getRepository: () => { throw new Error("no db"); },
+  });
+  const g = await invoke(good, { method: "GET", url: "/api/health" });
+  assert.equal(g.json.mixOrders.ready, true);
+  assert.doesNotMatch(g.body, /xxxxxxxx/);
+});
