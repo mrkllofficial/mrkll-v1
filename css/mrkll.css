@@ -1549,7 +1549,9 @@ h2.title-s, .title-s { font-size: clamp(30px, 2.8vw, 40px); line-height: 1; -web
 .time-note strong { color: var(--text); }
 
 /* Order review (order.html) and status pages. */
+/* One column: the summary (price, VAT, total) comes before the form. */
 .order-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; }
+.order-layout .aside-card { order: -1; }
 @media (min-width: 1024px) { .order-layout { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 72px; align-items: start; } .order-layout .aside-card { order: 2; } }
 .notice { padding: 16px 20px; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--surface-1); font-size: 15px; line-height: 1.6; color: var(--text-2); }
 .notice[data-tone="error"] { border-color: var(--red-line); background: var(--red-tint); color: var(--text); }
