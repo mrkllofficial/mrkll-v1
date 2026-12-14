@@ -42,6 +42,30 @@ function waText(link) {
   return u.searchParams.get("text");
 }
 
+// Step 1 of a WhatsApp request is its registration (POST /api/contact?op=request).
+// These pages run without a database, so a successful registration is
+// answered here by a stub that behaves like the server (same key → same
+// reference); the real registration is tested against SQL in
+// checkout/orders e2e and tests/integration/requests.test.js. Without the
+// stub the real handler fails (no database): the honest fallback is tested.
+let stubCount = 0;
+async function stubRegistration(page, seen = []) {
+  const refs = new Map();
+  await page.route("**/api/contact?op=request", (r) => {
+    const body = JSON.parse(r.request().postData());
+    seen.push(body);
+    const duplicate = refs.has(body.clientRef);
+    if (!duplicate) { stubCount += 1; refs.set(body.clientRef, `MRK-R-7K3M9Q${String(10 + stubCount).slice(-2)}`); }
+    r.fulfill({ contentType: "application/json", body: JSON.stringify({ registered: true, reference: refs.get(body.clientRef), duplicate }) });
+  });
+  return seen;
+}
+// Step 2: the "Open WhatsApp" link shown in the status once step 1 is done.
+async function waLink(page, statusSel) {
+  await page.waitForSelector(`${statusSel} [data-wa-open]`);
+  return page.getAttribute(`${statusSel} [data-wa-open]`, "href");
+}
+
 test("public pages in a real browser", { skip: !chromium && "playwright not installed" }, async (t) => {
   const server = await startTestServer({ repository: noDb });
   const browser = await chromium.launch();
@@ -140,9 +164,10 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await context.close();
   });
 
-  await t.test("project request form: validation, then the whole request in WhatsApp; nothing sent to the server", async () => {
+  await t.test("project request form: validation, registration (no personal data), then the whole request in WhatsApp", async () => {
     const context = await waContext(browser, { viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
+    const seen = await stubRegistration(page);
     const api = [];
     page.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/api/")) api.push(r.url()); });
     await page.goto(`${server.base}/booking.html`);
@@ -159,15 +184,19 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.selectOption("#bf-type", "EP");
     await page.fill("#bf-message", "We want to record a five-track EP in spring.");
     await page.click("#bookingRequestForm button[type=submit]");
-    const [{ url }] = await openedOn(page);
-    const text = waText(url);
-    for (const line of ["*BOOKING REQUEST — PROJECT REQUEST*", "Service: Recording session", "Option: Starter · 2 hours · €69.90", "Project type: EP",
+    const text = waText(await waLink(page, "#bookingFormStatus"));
+    assert.equal((await openedOn(page)).length, 0, "WhatsApp opens only from the customer's own click on the link");
+    for (const line of ["*BOOKING REQUEST — PROJECT REQUEST*", "Reference: MRK-R-7K3M9Q", "Service: Recording session", "Option: Starter · 2 hours · €69.90", "Project type: EP",
       "Preferred date: Flexible", "Name: Ana García", "Email: ana@example.com", "*Notes*\nWe want to record a five-track EP in spring."]) {
       assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
     }
-    assert.match(await page.textContent("#bookingFormStatus"), /Request prepared · MRK-REQ-[0-9A-Z]{8}[\s\S]*not a booking yet/);
+    assert.match(await page.textContent("#bookingFormStatus"), /Request registered · MRK-R-[0-9A-Z]{8}[\s\S]*not a booking yet/);
     assert.equal(server.log.contact.length, before, "nothing e-mailed");
-    assert.deepEqual(api, [], "no server request");
+    assert.equal(api.length, 1, "one request to the server: the registration");
+    assert.match(api[0], /\/api\/contact\?op=request$/);
+    assert.deepEqual(Object.keys(seen[0]).sort(), ["clientRef", "date", "elapsedMs", "kind", "serviceId", "time", "website"]);
+    assert.deepEqual([seen[0].kind, seen[0].serviceId, seen[0].date], ["project", "recording", ""]);
+    assert.doesNotMatch(JSON.stringify(seen), /Ana|ana@|five-track/, "no personal data or notes sent");
     assert.equal(await page.inputValue("#bf-name"), "Ana García", "the form keeps the details (the request may not be sent yet)");
 
     // The honeypot field is invisible and out of the tab order.
@@ -252,7 +281,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await context.close();
   });
 
-  await t.test("studio rental: live availability, WhatsApp request without payment, separate from session checkout", async () => {
+  await t.test("studio rental: live availability, registered request then WhatsApp, without payment, separate from session checkout", async () => {
     const month = "2027-02";
     const days = [];
     for (let d = 1; d <= 28; d++) {
@@ -271,6 +300,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
         asked.push(new URL(r.request().url()).searchParams.get("package"));
         r.fulfill({ contentType: "application/json", body: JSON.stringify({ timezone: "Europe/Madrid", today: "2027-01-20", month, minMonth: month, maxMonth: month, package: "starter", days }) });
       });
+      const seen = await stubRegistration(page);
       await page.goto(`${server.base}/studio-rental.html`);
       await page.click("#rentalCalendar [data-duration='2']");
       assert.equal(await page.getAttribute("#rentalCalendar [data-duration='2']", "aria-pressed"), "true");
@@ -283,29 +313,31 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.equal(await page.textContent("#rtSumTime"), "10:00 – 12:00");
       assert.equal(await page.textContent("#rtSumPrice"), "€39.90", "approved 2-hour rate, VAT included");
       assert.match(await page.textContent("#rtPriceNote"), /VAT included\. Nothing is charged online/);
-      assert.equal((await page.textContent("#rentalForm button[type=submit]")).trim(), "Request Confirmation on WhatsApp");
+      assert.equal((await page.textContent("#rentalForm button[type=submit]")).trim(), "Register Request");
       await page.fill("#rt-name", "Ana García");
       await page.fill("#rt-email", "ana@example.com");
       await page.fill("#rt-message", "Production session for two people.");
       await page.click("#rentalForm button[type=submit]");
       assert.match(await page.textContent("#rtFormStatus"), /tick the box/);
-      assert.equal((await openedOn(page)).length, 0, "nothing opened without the confirmation");
+      assert.equal(seen.length, 0, "nothing registered without the confirmation");
       await page.check("#rt-ack");
       await page.click("#rentalForm button[type=submit]");
-      const [{ url }] = await openedOn(page);
-      const text = waText(url);
+      const text = waText(await waLink(page, "#rtFormStatus"));
+      assert.deepEqual([seen.length, seen[0].kind, seen[0].serviceId, seen[0].date, seen[0].time], [1, "rental", "2", date, "10:00"]);
+      assert.doesNotMatch(JSON.stringify(seen), /Ana|ana@|Production/, "no personal data or notes sent");
       for (const line of ["*BOOKING REQUEST — STUDIO RENTAL*", "Service: Studio rental (self-operated, no engineer)", "Time: 10:00 – 12:00 (Barcelona time)",
         "Duration: 2 hours", "People: 2", "Use: Recording", "Availability: Shown as free on the website when I prepared this request",
         "Price: €39.90 (VAT included)", "Name: Ana García", "Email: ana@example.com", "*Notes*\nProduction session for two people."]) {
         assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
       }
       assert.match(text, /Date: \w{3},? \d{1,2} Feb 2027/);
-      assert.match(await page.textContent("#rtFormStatus"), /Request prepared · MRK-RNT-[0-9A-Z]{8}[\s\S]*not a booking yet/);
-      assert.deepEqual(api, [], "no request to the server: no e-mail, no hold, no checkout");
+      assert.match(text, /Reference: MRK-R-7K3M9Q\d\d/);
+      assert.match(await page.textContent("#rtFormStatus"), /Request registered · MRK-R-[0-9A-Z]{8}[\s\S]*not a booking yet/);
+      assert.equal(api.length, 1, "only the registration: no e-mail, no hold, no checkout");
       // Marked on this device as Requested — never as booked, and never blocked.
       await page.click(`#rtCalendarDays [data-date="${date}"]`);
       assert.match(await page.textContent("#rtTimeSlots .slot.requested"), /10:00 – 12:00 · Requested/);
-      assert.equal(await page.isDisabled("#rtTimeSlots .slot.requested"), false, "opening WhatsApp does not block the time");
+      assert.equal(await page.isDisabled("#rtTimeSlots .slot.requested"), false, "a request does not block the time");
       assert.equal(await page.locator("#rtCalendarDays .requested-day").count(), 1);
       const stored = await page.evaluate(() => localStorage.getItem("mrkll.rentalRequests"));
       assert.doesNotMatch(stored, /Ana|ana@|Production/, "only date, time and duration are remembered on the device");
@@ -314,7 +346,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     }
   });
 
-  await t.test("studio rental: if availability cannot load, a preferred date and time can still be requested", async () => {
+  await t.test("studio rental: if availability cannot load and registration fails, a preferred date and time can still be sent on WhatsApp", async () => {
     const context = await waContext(browser, { viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
     await page.route("**/api/availability**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
@@ -327,8 +359,12 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.fill("#rt-email", "ana@example.com");
     await page.fill("#rt-message", "Full day for a writing camp.");
     await page.check("#rt-ack");
-    await page.click("#rentalForm button[type=submit]");
-    const text = waText((await openedOn(page))[0].url);
+    await page.click("#rentalForm button[type=submit]"); // the real handler, with no database: not registered
+    const text = waText(await waLink(page, "#rtFormStatus"));
+    assert.equal(await page.getAttribute("#rtFormStatus", "data-state"), "not-registered");
+    assert.match(await page.textContent("#rtFormStatus"), /Not registered\.[\s\S]*has no reference[\s\S]*identify it by hand/);
+    assert.match(text, /Reference: none — not registered on the website/);
+    assert.doesNotMatch(text, /MRK-R-/, "no invented reference");
     assert.match(text, /Duration: Full day \(8 hours\)/);
     assert.match(text, /Time: 11:00 – 19:00 \(Barcelona time\) — start time to confirm/);
     assert.match(text, /Availability: Not checked \(the calendar could not be loaded\)/);
@@ -336,7 +372,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await context.close();
   });
 
-  await t.test("studio rental: a full day is 8 hours with a chosen start time; a double click opens WhatsApp once", async () => {
+  await t.test("studio rental: a full day is 8 hours with a chosen start time; a double click registers one request", async () => {
     const month = "2027-01";
     const days = [];
     for (let d = 1; d <= 31; d++) {
@@ -348,6 +384,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     const page = await context.newPage();
     await page.route("**/api/availability**", (r) => r.fulfill({ contentType: "application/json",
       body: JSON.stringify({ timezone: "Europe/Madrid", today: "2027-01-02", month, minMonth: month, maxMonth: month, package: {}, days }) }));
+    const seen = await stubRegistration(page);
     await page.goto(`${server.base}/studio-rental.html`);
     await page.click("#rentalCalendar [data-duration='day']");
     assert.equal(await page.textContent("#rtSumPrice"), "€149.90");
@@ -364,10 +401,13 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.fill("#rt-message", "Full day for a writing camp.");
     await page.check("#rt-ack");
     await page.dblclick("#rentalForm button[type=submit]");
+    const link = await waLink(page, "#rtFormStatus");
     await page.waitForTimeout(300);
-    const all = await openedOn(page);
-    assert.equal(all.length, 1, "one WhatsApp window for one request");
-    assert.match(waText(all[0].url), /Time: 10:00 – 18:00 \(Barcelona time\) — start time to confirm/);
+    assert.equal(new Set(seen.map((b) => b.clientRef)).size, 1, "one request (a repeat carries the same key)");
+    assert.deepEqual([seen[0].serviceId, seen[0].time], ["day", "10:00"]);
+    assert.equal(await page.locator("#rtFormStatus [data-wa-open]").count(), 1, "one WhatsApp link");
+    assert.equal((await openedOn(page)).length, 0);
+    assert.match(waText(link), /Time: 10:00 – 18:00 \(Barcelona time\) — start time to confirm/);
     await context.close();
   });
 
@@ -728,7 +768,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.equal(await page.textContent("#sumNet"), net, `${service}: price excl. VAT`);
       assert.equal(await page.textContent("#sumVat"), vat, `${service}: VAT shown`);
       assert.equal(await page.textContent("#sumTotal"), total, `${service}: total shown before payment`);
-      assert.equal((await page.textContent("#orderPay")).trim(), "Request Confirmation on WhatsApp");
+      assert.equal((await page.textContent("#orderPay")).trim(), "Register Request");
     }
     await page.goto(`${server.base}/mastering.html`);
     await page.click(".hero a.btn:has-text('Order mastering')");
@@ -748,6 +788,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
   await t.test("a Legend (6 h) session can be requested for any date and time; it is a request, not a booking", async () => {
     const context = await waContext(browser, { viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
+    const seen = await stubRegistration(page);
     await page.goto(`${server.base}/booking.html?service=recording&offer=legend#bookingRequestForm`);
     await page.fill("#bf-name", "Ana García");
     await page.fill("#bf-email", "ana@example.com");
@@ -756,12 +797,13 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.fill("#bf-time", "11:00");
     await page.fill("#bf-message", "Six hours of vocals for the album, daytime if possible.");
     await page.click("#bookingRequestForm button[type=submit]");
-    const text = waText((await openedOn(page))[0].url);
+    const text = waText(await waLink(page, "#bookingFormStatus"));
+    assert.deepEqual([seen[0].kind, seen[0].date, seen[0].time], ["project", "2027-03-10", "11:00"]);
     assert.match(text, /Option: Legend · 6 hours · €189\.90/);
     assert.match(text, /Preferred date: Wed,? 10 Mar 2027/);
     assert.match(text, /Preferred time: 11:00 \(Barcelona time\)/);
     const status = await page.textContent("#bookingFormStatus");
-    assert.match(status, /Request prepared[\s\S]*not a booking yet/);
+    assert.match(status, /Request registered[\s\S]*not a booking yet/);
     assert.doesNotMatch(status, /confirmed by|you're booked|has been booked/i);
     await context.close();
   });

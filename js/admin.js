@@ -12,10 +12,15 @@
   var $ = function (id) { return document.getElementById(id); };
   var TZ = "Europe/Madrid";
   var KIND_LABEL = {
-    recording: "Recording (online)", hold: "Payment in progress", rental: "Studio rental", internal: "Internal use",
+    recording: "Recording (online)", hold: "Payment in progress", rental: "Studio rental", session: "Recording session (staff)", internal: "Internal use",
     staff: "Staff booking", maintenance: "Maintenance", closure: "Closure", holiday: "Public holiday",
   };
-  var ACTION_LABEL = { create: "added", update: "changed", cancel: "cancelled" };
+  var ACTION_LABEL = { create: "added", update: "changed", cancel: "cancelled", contacted: "marked as contacted", confirm: "confirmed", decline: "declined" };
+  // The editor and the change log use the stored kind: a staff recording
+  // session is 'recording' there, listed in the agenda as 'session'.
+  var FORM_KIND = { session: "recording" };
+  var AUDIT_KIND = { recording: "Recording session", mix: "Mixing & Mastering", project: "Project" };
+  function isBookingKind(kind) { return kind === "rental" || kind === "recording" || kind === "internal"; }
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -182,7 +187,7 @@
     if (e.title) item.appendChild(el("p", "ag-title", e.title));
     var meta = [];
     if (e.reference) meta.push(e.reference);
-    if ((e.kind === "rental" || e.kind === "internal" || e.kind === "recording" || e.kind === "staff") && e.blockedUntil && e.blockedUntil !== e.end) {
+    if ((e.kind === "rental" || e.kind === "internal" || e.kind === "recording" || e.kind === "session" || e.kind === "staff") && e.blockedUntil && e.blockedUntil !== e.end) {
       meta.push("room blocked until " + split(e.blockedUntil).time);
     }
     if (e.email) meta.push(e.email);
@@ -215,24 +220,28 @@
     if (!rows.length) { list.appendChild(el("li", "admin-hint", "No changes yet.")); return; }
     rows.forEach(function (a) {
       var s = a.summary || {};
-      var what = (KIND_LABEL[s.kind] || a.entity) + (s.reference ? " " + s.reference : "") + (s.reason ? " “" + s.reason + "”" : "");
+      var what = a.entity === "request"
+        ? (AUDIT_KIND[s.kind] || KIND_LABEL[s.kind] || s.kind || "") + " request " + (s.reference || "") + (s.booking ? " → booking " + s.booking : "") + (s.order ? " → order " + s.order : "") + (s.short_notice ? " (short-notice exception)" : "")
+        : (AUDIT_KIND[s.kind] || KIND_LABEL[s.kind] || a.entity) + (s.reference ? " " + s.reference : "") + (s.reason ? " “" + s.reason + "”" : "");
       var when = s.start && s.end ? " (" + rangeLabel(s.start, s.end) + ")" : "";
       list.appendChild(el("li", null, a.at + " · " + a.actor + " " + (ACTION_LABEL[a.action] || a.action) + " " + what + when));
     });
   }
 
+  // A request confirmed in the Requests panel (js/admin-requests.js).
+  document.addEventListener("mrkll:agenda-changed", function () { if (state.month) load(); });
   $("agPrev").addEventListener("click", function () { state.month = shiftMonth(state.month, -1); load(); });
   $("agNext").addEventListener("click", function () { state.month = shiftMonth(state.month, 1); load(); });
 
   // ---------- editor ----------
-  var TITLE_LABEL = { rental: "Client or artist", internal: "What is the room used for", maintenance: "Reason", closure: "Reason" };
+  var TITLE_LABEL = { rental: "Client or artist", recording: "Client or artist", internal: "What is the room used for", maintenance: "Reason", closure: "Reason" };
 
   function syncKind() {
     var kind = $("ag-kind").value;
-    var isBooking = kind === "rental" || kind === "internal";
+    var isBooking = isBookingKind(kind);
     $("ag-title-label").textContent = TITLE_LABEL[kind];
     Array.prototype.forEach.call(document.querySelectorAll("#agForm [data-for]"), function (f) {
-      var show = f.getAttribute("data-for") === "booking" ? isBooking : kind === "rental";
+      var show = f.getAttribute("data-for") === "booking" ? isBooking : kind === "rental" || kind === "recording";
       f.hidden = !show;
       if (!show) f.querySelector("input").value = "";
     });
@@ -244,12 +253,12 @@
     var form = $("agForm");
     form.reset();
     Array.prototype.forEach.call($("ag-kind").options, function (o) {
-      var family = o.value === "rental" || o.value === "internal" ? "booking" : "blackout";
+      var family = isBookingKind(o.value) ? "booking" : "blackout";
       o.disabled = !!entry && family !== entry.entryType;
     });
     if (entry) {
       var a = split(entry.start), b = split(entry.end);
-      $("ag-kind").value = entry.kind;
+      $("ag-kind").value = FORM_KIND[entry.kind] || entry.kind;
       $("ag-start-date").value = a.date; $("ag-start-time").value = a.time;
       $("ag-end-date").value = b.date; $("ag-end-time").value = b.time;
       $("ag-title").value = entry.title || "";
@@ -292,13 +301,13 @@
     if (!d.title) { status("Enter " + TITLE_LABEL[d.kind].toLowerCase() + ".", "error"); return; }
     if (d.priceCents !== null && !(d.priceCents >= 0)) { status("The amount is not valid.", "error"); return; }
     status("");
-    var rows = [["Type", KIND_LABEL[d.kind]], ["When", rangeLabel(d.startDate + " " + d.startTime, d.endDate + " " + d.endTime)],
+    var rows = [["Type", KIND_LABEL[d.kind === "recording" ? "session" : d.kind]], ["When", rangeLabel(d.startDate + " " + d.startTime, d.endDate + " " + d.endTime)],
       [TITLE_LABEL[d.kind], d.title]];
     if (d.email) rows.push(["E-mail", d.email]);
     if (d.phone) rows.push(["Phone", d.phone]);
     if (d.priceCents) rows.push(["Amount", euros(d.priceCents)]);
     if (d.note) rows.push(["Note", d.note]);
-    var isBooking = d.kind === "rental" || d.kind === "internal";
+    var isBooking = isBookingKind(d.kind);
     askConfirm({
       action: state.editing ? "update" : "create",
       body: Object.assign({ action: state.editing ? "update" : "create", id: state.editing ? state.editing.id : undefined }, d),
@@ -368,7 +377,7 @@
       state.editing = null;
       if (r.json.saved) {
         var s = r.json.saved;
-        status("Saved: " + KIND_LABEL[p.body.kind] + (s.reference ? " " + s.reference : "") + ", " + rangeLabel(s.start, s.end) + ".", "ok");
+        status("Saved: " + KIND_LABEL[p.body.kind === "recording" ? "session" : p.body.kind] + (s.reference ? " " + s.reference : "") + ", " + rangeLabel(s.start, s.end) + ".", "ok");
         state.month = s.start.slice(0, 7);
       } else {
         status(p.body.entryType === "booking" ? "Cancelled. The time is bookable online again." : "Removed. The time is bookable online again.", "ok");

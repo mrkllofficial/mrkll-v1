@@ -2,8 +2,9 @@
 
 // Browser tests (Chromium via Playwright) of checkout.html with the real API
 // handlers and the real SQL schema. The page ends in a WhatsApp booking
-// request: no hold, no payment, no server request. WhatsApp itself is never
-// contacted: window.open is recorded, or wa.me is answered by a local route.
+// request in two steps — registered on the server (reference MRK-R-…, no
+// personal data), then a real "Open WhatsApp" link — with no hold and no
+// payment. WhatsApp itself is never contacted: wa.me is answered by a local route.
 // (The internal Stripe checkout, switched off for the public site, is still
 // exercised through its API by "a tampered request cannot change the price".)
 
@@ -31,7 +32,7 @@ const GRID = {
 test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL not set") || (!chromium && "playwright not installed") }, async (t) => {
   const pool = createPool(DB_URL);
   const repo = createPgRepository(pool);
-  const server = await startTestServer({ repository: repo });
+  const server = await startTestServer({ repository: repo, requests: { minFillMs: 0 } });
   const browser = await chromium.launch();
   const startedAt = new Date();
   const today = time.todayIn("Europe/Madrid");
@@ -41,6 +42,9 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await browser.close();
     await server.close();
     await pool.query("delete from bookings where created_at >= $1", [startedAt]);
+    const owner = new (require("pg").Pool)({ connectionString: DB_URL, max: 1 }); // the API role cannot delete requests
+    await owner.query("delete from booking_requests where created_at >= $1 and status <> 'confirmed'", [startedAt]);
+    await owner.end();
     await pool.end();
   });
 
@@ -215,45 +219,64 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await page.fill("#rq-phone", phone);
     await page.fill("#rq-notes", notes);
   }
-  const notCalled = (page) => page.apiCalls.filter((c) => !/^GET \/api\/availability$/.test(c));
+  // Only the availability is read, plus the request registration (step 1).
+  const notCalled = (page) => page.apiCalls.filter((c) => !/^GET \/api\/availability$|^POST \/api\/contact$/.test(c));
+  const registrations = (page) => page.apiCalls.filter((c) => c === "POST /api/contact").length;
+  // Step 1: "Register Request" → the status shows the reference and the
+  // "Open WhatsApp" link (step 2). Returns the link and the message.
+  async function register(page) {
+    await page.click("#continueBtn");
+    await page.waitForSelector("#requestStatus [data-wa-open]");
+    const href = await page.getAttribute("#requestStatus [data-wa-open]", "href");
+    return { href, wa: decodeWa(href), state: await page.getAttribute("#requestStatus", "data-state"), status: await page.textContent("#requestStatus") };
+  }
+  const requestRow = async (reference) => (await pool.query("select * from booking_requests where reference = $1", [reference])).rows[0];
 
-  await t.test("WhatsApp request: complete summary → WhatsApp opens with the whole request; nothing held, paid or sent to the server", async () => {
+  await t.test("WhatsApp request: registered first (server reference), then WhatsApp opens from a real link with the whole request; nothing held or paid", async () => {
     const page = await openPage({ pkg: "legend", stubOpen: false });
     const context = page.context();
     await context.route(/^https:\/\/(wa\.me|api\.whatsapp\.com)\//, (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><title>WhatsApp</title>" }));
     const { date, start } = await pickSlot(page);
     const before = { create: server.log.create.length, contact: server.log.contact.length };
     await fillContact(page, { phone: "+34 600 000 000", notes: "Two vocalists.\nReference: an old soul track." });
-    assert.equal((await page.textContent("#continueBtn")).trim(), "Request Confirmation on WhatsApp");
-    const [popup] = await Promise.all([context.waitForEvent("page"), page.click("#continueBtn")]);
+    assert.equal((await page.textContent("#continueBtn")).trim(), "Register Request");
+    const r = await register(page);
+    assert.equal(r.state, "registered");
+    const ref = /Request registered · (MRK-R-[0-9A-HJKMNP-TV-Z]{8})/.exec(r.status)[1];
+    assert.match(r.status, /press the button below[\s\S]*press Send there[\s\S]*not a booking yet[\s\S]*nothing is reserved or charged until MRKLL confirms/);
+    assert.equal(await page.evaluate(() => window.__opened === undefined || window.__opened.length === 0), true, "WhatsApp is not opened by the page itself");
+    // Step 2: the customer presses the link.
+    const [popup] = await Promise.all([context.waitForEvent("page"), page.click("#requestStatus [data-wa-open]")]);
     await popup.waitForLoadState("domcontentloaded");
+    assert.equal(popup.url(), r.href);
     const wa = decodeWa(popup.url());
     assert.equal(wa.origin, "https://wa.me");
     assert.equal(wa.path, "/34644136936", "the official number, exactly");
     assert.deepEqual(wa.keys, ["text"], "nothing but the message in the link");
     const end = (await page.textContent("#session-time")).split("—")[1].trim();
     for (const line of [
-      "*BOOKING REQUEST — RECORDING SESSION*", "Service: Recording session with engineer", "Package: Recording Legend",
+      "*BOOKING REQUEST — RECORDING SESSION*", `Reference: ${ref}`, "Service: Recording session with engineer", "Package: Recording Legend",
       `Date: ${core.dateLabel(date)}`, `Time: ${start} – ${end} (Barcelona time)`, "Duration: 6 hours", "Recording engineer: Included",
       "Total: €189.90 (VAT included (21 %: €32.96))", "Name: Ana López", "Email: ana@example.com", "Phone: +34 600 000 000",
       "*Notes*\nTwo vocalists.\nReference: an old soul track.", "No payment has been made.",
     ]) assert.ok(wa.text.includes(line), `message has: ${line}\n---\n${wa.text}`);
-    const ref = /Reference: (MRK-REC-[0-9A-Z]{8})/.exec(wa.text)[1];
-    // The page says what happened and what did not.
-    assert.equal(await page.getAttribute("#requestStatus", "data-state"), "prepared");
-    const status = await page.textContent("#requestStatus");
-    assert.match(status, new RegExp(`Request prepared · ${ref}`));
-    assert.match(status, /press Send there[\s\S]*not a booking yet[\s\S]*nothing is reserved or charged until MRKLL confirms/);
-    assert.equal(await page.getAttribute("#requestStatus [data-whatsapp-link]", "href"), popup.url(), "a visible link opens the same request");
-    // Nothing held, paid, e-mailed or stored about the customer.
+    // The server knows the request — and nothing personal about it.
+    const row = await requestRow(ref);
+    assert.equal(row.status, "prepared");
+    assert.equal(row.kind, "recording");
+    assert.equal(row.service_id, "legend");
+    assert.equal(row.gross_cents, 18990);
+    assert.ok(!JSON.stringify(row).match(/Ana|ana@|600 000|vocalists/), "no personal data stored with the request");
+    // Nothing held, paid or e-mailed.
     assert.equal((await bookingFor(date, start)).length, 0, "no hold, no booking");
     assert.equal(server.log.create.length, before.create, "no Stripe session");
     assert.equal(server.log.contact.length, before.contact, "no e-mail request");
-    assert.deepEqual(notCalled(page), [], "only the availability was read");
+    assert.deepEqual(notCalled(page), [], "only the availability and the registration");
+    assert.equal(registrations(page), 1);
     assert.doesNotMatch(page.url(), /Ana|ana@|600/, "no personal data in the page URL");
     const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
     assert.doesNotMatch(stored, /Ana|ana@|600 000/, "no personal data in browser storage");
-    // The time stays free for everyone: opening WhatsApp blocks nothing.
+    // The time stays free for everyone: a request blocks nothing.
     await page.reload();
     await idle(page);
     while (!(await page.$(`[data-date="${date}"]`))) { await page.click("#nextMonth"); await idle(page); }
@@ -263,33 +286,48 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await context.close();
   });
 
-  await t.test("duplicates: a double click opens WhatsApp once; the same request again keeps its reference and says so", async () => {
+  await t.test("duplicates: a double click registers once; pressing again keeps the reference and says so", async () => {
     const page = await openPage();
     await pickSlot(page);
     await fillContact(page);
     await page.dblclick("#continueBtn");
     await page.click("#continueBtn", { force: true, timeout: 1000 }).catch(() => {});
-    assert.equal((await opened(page)).length, 1, "one WhatsApp window");
-    const first = await opened(page);
-    assert.equal(first[0].target, "_blank");
-    assert.match(first[0].features, /noopener/);
-    assert.equal(await page.isDisabled("#continueBtn"), true, "briefly disabled");
-    await page.waitForFunction(() => !document.getElementById("continueBtn").disabled, null, { timeout: 5000 });
-    await page.click("#continueBtn");
-    const both = await opened(page);
-    assert.equal(both.length, 2);
-    assert.equal(both[1].url, both[0].url, "same request, same message and reference");
-    assert.match(await page.textContent("#requestStatus"), /same request you already prepared/);
+    await page.waitForSelector("#requestStatus [data-wa-open]");
+    const first = await page.getAttribute("#requestStatus [data-wa-open]", "href");
+    const ref = /MRK-R-\w{8}/.exec(decodeWa(first).text)[0];
+    assert.equal((await opened(page)).length, 0, "the page never opens WhatsApp by itself");
+    assert.equal(await page.getAttribute("#requestStatus [data-wa-open]", "target"), "_blank");
+    assert.match(await page.getAttribute("#requestStatus [data-wa-open]", "rel"), /noopener/);
     await page.waitForFunction(() => !document.getElementById("continueBtn").disabled, null, { timeout: 5000 });
     await page.fill("#rq-notes", "Changed my mind: bring a guitarist.");
-    await page.click("#continueBtn");
-    const third = await opened(page);
-    assert.notEqual(/MRK-REC-\w+/.exec(decodeWa(third[2].url).text)[0], /MRK-REC-\w+/.exec(decodeWa(third[0].url).text)[0], "a changed request gets a new reference");
+    const again = await register(page);
+    assert.match(again.status, /same request you already registered/);
+    assert.equal(/MRK-R-\w{8}/.exec(again.wa.text)[0], ref, "same time, same request, same reference");
+    assert.ok(again.wa.text.includes("Changed my mind: bring a guitarist."), "the message carries the current notes");
+    assert.equal((await pool.query("select count(*)::int as c from booking_requests where reference = $1", [ref])).rows[0].c, 1, "one request on the server");
     assert.deepEqual(notCalled(page), []);
     await page.context().close();
   });
 
-  await t.test("validation: WhatsApp never opens without a time, a name and a valid e-mail", async () => {
+  await t.test("registration fails: said plainly, no invented reference, WhatsApp still offered", async () => {
+    const page = await openPage();
+    await page.route("**/api/contact?op=request", (r) => r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "REQUESTS_NOT_INSTALLED", message: "x" } }) }));
+    await pickSlot(page);
+    await fillContact(page);
+    const r = await register(page);
+    assert.equal(r.state, "not-registered");
+    assert.match(r.status, /Not registered\.[\s\S]*was not registered on our system and has no reference[\s\S]*identify it by hand/);
+    assert.doesNotMatch(r.status, /MRK-R-/);
+    assert.ok(r.wa.text.includes("Reference: none — not registered on the website"), r.wa.text);
+    assert.equal(r.wa.path, "/34644136936", "the customer can still reach MRKLL");
+    assert.equal(await page.isDisabled("#continueBtn"), false, "they can try registering again");
+    await page.unroute("**/api/contact?op=request");
+    const retry = await register(page);
+    assert.equal(retry.state, "registered", "a retry works once the service is back");
+    await page.context().close();
+  });
+
+  await t.test("validation: nothing is registered or opened without a time, a name and a valid e-mail", async () => {
     const page = await openPage();
     assert.equal(await page.isDisabled("#continueBtn"), true, "no time chosen yet");
     await pickSlot(page);
@@ -299,10 +337,11 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await fillContact(page, { email: "not-an-email", phone: "abc" });
     await page.click("#continueBtn");
     assert.match(await page.textContent("#requestStatus"), /a valid e-mail, a valid phone number/);
-    assert.equal((await opened(page)).length, 0, "nothing opened");
+    assert.equal(registrations(page), 0, "nothing registered");
+    assert.equal(await page.$("#requestStatus [data-wa-open]"), null, "no WhatsApp link");
     await fillContact(page, { phone: "+34 600 000 000" });
-    await page.click("#continueBtn");
-    assert.equal((await opened(page)).length, 1);
+    await register(page);
+    assert.equal(registrations(page), 1);
     assert.equal(await page.getAttribute("#rq-name", "aria-invalid"), null, "marks cleared");
     await page.context().close();
   });
@@ -323,10 +362,10 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await page.click(".wa-preview summary");
     await page.waitForFunction(() => document.querySelector(".wa-preview-text").textContent.length > 0);
     const preview = await page.textContent(".wa-preview-text");
-    await page.click("#continueBtn");
-    const [{ url }] = await opened(page);
-    const wa = decodeWa(url);
-    assert.equal(wa.text, preview, "the preview is exactly what WhatsApp receives");
+    assert.ok(preview.includes("Reference: given when you register the request"), "the preview says the reference comes at registration");
+    const { href: url, wa } = await register(page);
+    const ref = /Reference: (MRK-R-\w{8})/.exec(wa.text)[1];
+    assert.equal(wa.text, preview.replace("Reference: given when you register the request", `Reference: ${ref}`), "the preview is exactly what WhatsApp receives");
     assert.ok(wa.text.includes(`Name: ${name}`), "name kept, characters intact");
     assert.ok(wa.text.includes("Email: jose+studio@example.co.uk"), "a + in the e-mail is not turned into a space");
     assert.ok(wa.text.includes(`*Notes*\n${notes}\n`), "notes kept exactly, line breaks included");
@@ -509,7 +548,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await page.click("#calendarContact");
     await page.waitForURL(/\/booking\.html\?service=recording&offer=pro/);
     assert.equal(await page.inputValue("#bf-offer"), "pro");
-    assert.equal((await page.textContent("#bookingRequestForm button[type=submit]")).trim(), "Request Confirmation on WhatsApp");
+    assert.equal((await page.textContent("#bookingRequestForm button[type=submit]")).trim(), "Register Request");
     await context.close();
   });
 
@@ -563,9 +602,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     assert.ok((await page.textContent("#session-time")).includes(start));
     await page.fill("#rq-name", "Journey Test");                          // details
     await page.fill("#rq-email", "journey@example.com");
-    await page.click("#continueBtn");                                     // → WhatsApp
-    const [{ url }] = await page.evaluate(() => window.__opened);
-    const wa = decodeWa(url);
+    const { wa } = await register(page);                                  // → register → WhatsApp link
     assert.equal(`${wa.origin}${wa.path}`, "https://wa.me/34644136936");
     assert.ok(wa.text.includes("Total: €129.90 (VAT included (21 %: €22.54))"), "price from the server");
     assert.ok(wa.text.includes("Package: Recording Pro") && wa.text.includes(`Date: ${core.dateLabel(date)}`));
@@ -684,9 +721,10 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await page.fill("#rq-name", "Mobile Test");
     await page.fill("#rq-email", "mobile@example.com");
     const btn = await page.$eval("#continueBtn", (b) => { const r = b.getBoundingClientRect(); return { w: r.width, h: r.height, right: r.right }; });
-    assert.ok(btn.h >= 44 && btn.right <= 390, `WhatsApp button ${btn.w}x${btn.h}`);
-    await page.click("#continueBtn");
-    assert.equal(decodeWa((await opened(page))[0].url).path, "/34644136936");
+    assert.ok(btn.h >= 44 && btn.right <= 390, `register button ${btn.w}x${btn.h}`);
+    assert.equal((await register(page)).wa.path, "/34644136936");
+    const link = await page.$eval("#requestStatus [data-wa-open]", (a) => { const r = a.getBoundingClientRect(); return { h: r.height, right: r.right }; });
+    assert.ok(link.h >= 44 && link.right <= 390, `Open WhatsApp link ${link.h}px high`);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflow <= 0, `no horizontal overflow after the request (${overflow}px)`);
     await page.context().close();
@@ -732,8 +770,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
         await pickSlot(page);
         await page.fill("#rq-name", "Desktop Test");
         await page.fill("#rq-email", "desktop@example.com");
-        await page.click("#continueBtn");
-        assert.equal(decodeWa((await opened(page))[0].url).path, "/34644136936", "desktop opens WhatsApp too");
+        assert.equal((await register(page)).wa.path, "/34644136936", "desktop opens WhatsApp too");
       }
       await page.context().close();
     }

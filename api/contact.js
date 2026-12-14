@@ -1,7 +1,10 @@
 "use strict";
 
-// POST /api/contact — project requests from the website forms (booking.html)
-// and studio rental requests (studio-rental.html).
+// POST /api/contact — the contact form (contact.html, records.html).
+// POST /api/contact?op=request — registers a WhatsApp booking request
+//   (Recording, Studio Rental, Mix & Master, project requests) and returns
+//   its server reference: api/_lib/request-create.js. Both share this one
+//   Vercel Function (the Hobby plan allows at most 12).
 // Body (JSON): { name, email, phone?, service, projectType?, preferredDate?,
 //                preferredTime?, message, page?, website (honeypot), elapsedMs }
 //
@@ -28,7 +31,7 @@
 // 503 SERVICE_UNAVAILABLE   nothing was sent: the customer is told so
 
 const crypto = require("crypto");
-const { sendJson, sendError, allowMethods, log } = require("./_lib/http");
+const { sendJson, sendError, allowMethods, getQuery, log } = require("./_lib/http");
 const { readJsonBody, BodyError } = require("./_lib/body");
 const { getSiteConfig, getEmailConfig, EMAIL_RE } = require("./_lib/config");
 const { createRateLimiter } = require("./_lib/rate-limit");
@@ -37,6 +40,7 @@ const { templates } = require("./_lib/emails");
 const { sendBrevoEmail } = require("./_lib/brevo");
 const { previewDetail } = require("./_lib/diagnostics");
 const db = require("./_lib/db");
+const { createRequestHandler } = require("./_lib/request-create");
 
 const MAX_BODY_BYTES = 16 * 1024; // 3000 characters of non-Latin text fit
 const MIN_FILL_MS = 2500; // faster than this is a script
@@ -263,8 +267,19 @@ function createContactHandler({
   };
 }
 
-module.exports = createContactHandler();
+// ?op=request -> WhatsApp booking request; no op -> contact form.
+function createContactRouter({ contact, request }) {
+  return async function contactRouter(req, res) {
+    const op = String(getQuery(req).op || "");
+    if (op === "request") return request(req, res);
+    if (op) return sendError(res, 404, "NOT_FOUND", "Not found.");
+    return contact(req, res);
+  };
+}
+
+module.exports = createContactRouter({ contact: createContactHandler(), request: createRequestHandler({ projectServices: SERVICES }) });
 module.exports.createContactHandler = createContactHandler;
+module.exports.createContactRouter = createContactRouter;
 module.exports.validateContact = validateContact;
 module.exports.SERVICES = SERVICES;
 module.exports.createDedup = createDedup;

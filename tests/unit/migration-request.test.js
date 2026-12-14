@@ -114,7 +114,7 @@ test("dangerous SQL files are refused even with the right hash", () => {
 
 test("every setup file passes the lint used by the workflow", () => {
   for (const f of ["migrations/20261110000000_booking_system.sql", "migrations/20261111000000_closed_days.sql",
-    "migrations/20261112000000_webhook.sql", "migrations/20261213000000_occupancy.sql", "migrations/20261214000000_agenda.sql", "migrations/20261215000000_mix_orders.sql", "migrations/20261216000000_mix_portal.sql", "migrations/20261217000000_final_prices.sql", "seed.sql", "holidays.sql", "cron.sql", "status.sql", "verify.sql"]) {
+    "migrations/20261112000000_webhook.sql", "migrations/20261213000000_occupancy.sql", "migrations/20261214000000_agenda.sql", "migrations/20261215000000_mix_orders.sql", "migrations/20261216000000_mix_portal.sql", "migrations/20261217000000_final_prices.sql", "migrations/20261218000000_booking_requests.sql", "migrations/20261219000000_mix_manual_orders.sql", "seed.sql", "holidays.sql", "cron.sql", "status.sql", "verify.sql"]) {
     assert.deepEqual(lintSql(fs.readFileSync(path.join(ROOT, "supabase", f), "utf8")), [], f);
   }
 });

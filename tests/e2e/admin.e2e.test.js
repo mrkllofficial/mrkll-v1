@@ -6,6 +6,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const crypto = require("crypto");
 const auth = require("../../api/_lib/admin-auth");
 const { createPool, createPgRepository } = require("../helpers/pg-repository");
 const { startTestServer } = require("../helpers/test-server");
@@ -34,6 +35,9 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     await browser.close();
     await server.close();
     await off.close();
+    const owner = new (require("pg").Pool)({ connectionString: DB_URL, max: 1 }); // requests: owner only
+    await owner.query("delete from booking_requests where created_at >= $1", [startedAt]);
+    await owner.end();
     await pool.query("delete from bookings where admin_kind is not null and created_at >= $1", [startedAt]);
     await pool.query("delete from blackout_periods where created_by is not null and created_at >= $1", [startedAt]);
     await pool.end();
@@ -47,8 +51,22 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
                         where bp.period && tstzrange(d::timestamp at time zone 'Europe/Madrid', (d + 1)::timestamp at time zone 'Europe/Madrid'))
         and not exists (select 1 from bookings b where b.status in ('pending_payment','confirmed','needs_review')
                         and b.during && tstzrange(d::timestamp at time zone 'Europe/Madrid', (d + 1)::timestamp at time zone 'Europe/Madrid'))
-      order by d limit 1`, [today]);
+      order by d limit 2`, [today]);
   const day = rows[0].day;
+  const reqDay = rows[1].day; // WhatsApp requests (separate day)
+
+  // Step 1 of the public journey, as the browser sends it (real handler, real SQL).
+  let reqIp = 0;
+  async function registerRequest(body) {
+    reqIp += 1;
+    const r = await fetch(`${server.base}/api/contact?op=request`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: server.base, "x-real-ip": `198.19.9.${reqIp}` },
+      body: JSON.stringify({ clientRef: `Wadmin${crypto.randomBytes(8).toString("hex")}`, website: "", elapsedMs: 6000, ...body }),
+    });
+    assert.equal(r.status, 200);
+    return (await r.json()).reference;
+  }
 
   let ip = 0;
   async function open(base = server.base, viewport = { width: 1280, height: 900 }) {
@@ -157,7 +175,8 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     await pub.click(`[data-date="${day}"]`);
     const slots = await pub.$$eval("#timeSlots .slot", (els) => els.map((e) => [e.dataset.start, e.disabled]));
     assert.deepEqual(slots.slice(0, 2), [["10:00", true], ["12:30", true]]);
-    assert.doesNotMatch(await pub.content(), /E2E Band|MRK-/);
+    // No booking reference (MRK-XXXXXXXX) or name; the page's own copy only names the request format "MRK-R-…".
+    assert.doesNotMatch(await pub.content(), /E2E Band|MRK-(?!R-…)/);
     await pub.context().close();
   });
 
@@ -182,6 +201,60 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     await page.click("#agConfirmYes");
     await page.waitForFunction(() => /Removed\./.test(document.getElementById("adminStatus").textContent));
     assert.equal((await pool.query("select count(*)::int n from blackout_periods where reason = 'E2E calibration'")).rows[0].n, 0);
+    assert.deepEqual(page.errors, []);
+  });
+
+  await t.test("WhatsApp requests: found by reference, confirmed as a booking; an overlapping one is refused and stays open, then declined", async () => {
+    const refA = await registerRequest({ kind: "recording", serviceId: "pro", date: reqDay, time: "12:30" });
+    const refB = await registerRequest({ kind: "rental", serviceId: "4", date: reqDay, time: "14:00" });
+    const answer = (d) => d.accept(d.type() === "prompt" ? "Time taken" : undefined);
+    page.on("dialog", answer);
+    await page.click("#rqRefresh");
+    await page.waitForFunction((r) => document.getElementById("rqList").textContent.includes(r), refA);
+    assert.match(await page.textContent('[data-rq-status="open"]'), /Open\s*[2-9]/);
+    // Search by the reference from the customer's WhatsApp message.
+    await page.fill("#rq-search", refA);
+    await page.click("#rqFilters button[type=submit]");
+    await page.waitForFunction((r) => { const rows = document.querySelectorAll("#rqList tr"); return rows.length === 1 && rows[0].textContent.includes(r); }, refA);
+    assert.match(await page.textContent("#rqList"), new RegExp(`Recording[\\s\\S]*${reqDay} 12:30 – 16:30[\\s\\S]*Also requested by ${refB}[\\s\\S]*€129\\.90[\\s\\S]*Pending`));
+    await page.click("#rqList tr button");
+    await page.waitForSelector("#rqDetail:not([hidden]) #rqBookingForm:not([hidden])");
+    assert.match(await page.textContent("#rqConflicts"), new RegExp(`Other open requests[\\s\\S]*${refB}`));
+    assert.equal(await page.inputValue("#rq-start-time"), "12:30");
+    assert.equal(await page.inputValue("#rq-end-time"), "16:30");
+    assert.equal(await page.inputValue("#rq-price"), "129.90", "the price snapshot");
+    assert.equal(await page.isHidden("#rqShortField"), true, "no short-notice choice two months ahead");
+    assert.match(await page.textContent("#rqFacts"), /no|Requested/);
+    // Name is required (it is only in WhatsApp).
+    await page.click("#rqBookingForm button[type=submit]");
+    assert.match(await page.textContent("#rqDetailStatus"), /Enter the name/);
+    await page.fill("#rq-name", "WhatsApp Artist");
+    await page.click("#rqBookingForm button[type=submit]");
+    await page.waitForFunction(() => /^Confirmed: booking MRK-/.test(document.getElementById("rqDetailStatus").textContent));
+    const booked = (await pool.query("select b.admin_kind, b.status, b.price_cents, b.customer_name from booking_requests r join bookings b on b.id = r.booking_id where r.reference = $1", [refA])).rows[0];
+    assert.deepEqual(booked, { admin_kind: "recording", status: "confirmed", price_cents: 12990, customer_name: "WhatsApp Artist" });
+    assert.match(await page.textContent("#rqFacts"), /Confirmed[\s\S]*Booking\s*MRK-/);
+    assert.equal(await page.isHidden("#rqBookingForm"), true, "no second confirmation");
+    await page.waitForFunction((r) => document.getElementById("agAudit").textContent.includes(r), refA);
+    assert.match(await page.textContent("#agAudit"), new RegExp(`Marta confirmed Recording session request ${refA} → booking MRK-`));
+
+    // The overlapping rental: conflict shown, confirmation refused, request untouched.
+    await page.fill("#rq-search", refB);
+    await page.click("#rqFilters button[type=submit]");
+    await page.waitForFunction((r) => { const rows = document.querySelectorAll("#rqList tr"); return rows.length === 1 && rows[0].textContent.includes(r); }, refB);
+    assert.match(await page.textContent("#rqList"), /Conflict: the time is no longer free/);
+    await page.click("#rqList tr button");
+    await page.waitForFunction((r) => document.getElementById("rq-detail-title").textContent.includes(r), refB);
+    assert.match(await page.textContent("#rqConflicts"), /Conflict: recording session MRK-/);
+    await page.fill("#rq-name", "Second Band");
+    await page.click("#rqBookingForm button[type=submit]");
+    await page.waitForFunction(() => /Nothing was changed: the request is still open/.test(document.getElementById("rqDetailStatus").textContent));
+    assert.equal((await pool.query("select status from booking_requests where reference = $1", [refB])).rows[0].status, "prepared", "not declined automatically");
+    await page.click('#rqActions button:has-text("Decline")');
+    await page.waitForFunction(() => /^Declined\./.test(document.getElementById("rqDetailStatus").textContent));
+    const declined = (await pool.query("select status, staff_note, decided_by from booking_requests where reference = $1", [refB])).rows[0];
+    assert.deepEqual(declined, { status: "declined", staff_note: "Time taken", decided_by: "Marta" });
+    page.off("dialog", answer);
     assert.deepEqual(page.errors, []);
   });
 

@@ -1,9 +1,10 @@
 /* MRKLL — Mixing & Mastering order request (order.html?service=<id>).
-   Shows the service with net price, VAT and total, then writes the order
-   request out and opens it in WhatsApp Business (js/whatsapp.js); the
-   customer presses Send there. Nothing is paid and no order is created on
-   this website: MRKLL confirms the order on WhatsApp and sends the next
-   steps for the files. Prices are display copy (js/order-config.js), kept
+   Shows the service with net price, VAT and total. Two steps
+   (js/whatsapp.js): the order request is registered on the server (the
+   service only — no name, contact details or notes) and gets a reference;
+   then the customer opens WhatsApp Business from the link shown and
+   presses Send there. Nothing is paid on this website: MRKLL confirms the
+   order and sends a private link for the files. Prices are display copy (js/order-config.js), kept
    in step with the server catalogue by the tests. */
 (function () {
   "use strict";
@@ -77,15 +78,15 @@
     return bad;
   }
 
-  // The complete order request, as it is written in WhatsApp.
-  function compose() {
+  // The complete order request, as it is written in WhatsApp, with the
+  // given reference (wa.PENDING_REF in the preview, before registration).
+  function compose(ref) {
     var f = form.elements;
     var name = f.name.value, email = f.email.value, phone = f.phone.value;
     var artist = f.artistName ? f.artistName.value : "", track = f.trackTitle.value, notes = f.notes ? f.notes.value : "";
-    var ref = wa.reference("mix", [serviceId, name, email, phone, artist, track, notes]);
     var text = wa.message({
       title: "Mixing & Mastering",
-      reference: ref,
+      reference: ref || wa.PENDING_REF,
       details: [
         ["Service", service.name],
         ["Tracks", "1"],
@@ -101,11 +102,11 @@
       contact: [["Name", name], ["Email", email], ["Phone", phone]],
       notes: notes,
     });
-    return { text: text, reference: ref };
+    return text;
   }
 
-  var send = wa.createSender($("orderPay"), $("orderStatus"));
-  wa.bindPreview(form.querySelector("[data-whatsapp-preview]"), compose, form);
+  var register = wa.createRequestFlow({ button: $("orderPay"), status: $("orderStatus") });
+  wa.bindPreview(form.querySelector("[data-whatsapp-preview]"), function () { return { text: compose() }; }, form);
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
@@ -117,6 +118,6 @@
       return;
     }
     mark([]);
-    send(compose());
+    register({ kind: "mix", serviceId: serviceId, variant: wa.clean(form.elements.trackTitle.value).toLowerCase(), compose: compose });
   });
 })();

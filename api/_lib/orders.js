@@ -107,12 +107,19 @@ function uploadUrl(siteUrl, token) {
   return `${siteUrl}/upload.html#t=${token}`;
 }
 
+// An order whose portal may open: paid online (verified Stripe webhook) or
+// confirmed by staff after a WhatsApp request (migration 10, no payment).
+// Same rule as mix_order_active() in the database.
+function isActive(status) {
+  return status === "paid" || status === "confirmed";
+}
+
 // Why a link cannot be used now, or null. Same answer shape for "unknown
 // order" and "wrong version" so a guess learns nothing.
 function linkProblem(order, version, now = Date.now()) {
   if (!order || order.linkVersion !== version) return "LINK_INVALID";
   if (order.linkRevokedAt) return order.status === "refunded" ? "ORDER_REFUNDED" : "LINK_REVOKED";
-  if (order.status !== "paid") return order.status === "needs_review" ? "ORDER_UNDER_REVIEW" : "ORDER_NOT_PAID";
+  if (!isActive(order.status)) return order.status === "needs_review" ? "ORDER_UNDER_REVIEW" : "ORDER_NOT_PAID";
   if (!order.linkExpiresAt || new Date(order.linkExpiresAt).getTime() <= now) return "LINK_EXPIRED";
   return null;
 }
@@ -198,5 +205,5 @@ module.exports = {
   SERVICES, VAT_BPS, SLOTS, SLOT_LABELS, UUID_RE,
   TOKEN_RE, CUSTOMER_STATUS,
   vatOf, priceOf, getLinkSecret, deriveUploadToken, hashToken, issueUploadToken, issueUploadUrl, orderByToken, uploadUrl,
-  linkProblem, publicOrder, missingRequired, fileWarnings,
+  linkProblem, isActive, publicOrder, missingRequired, fileWarnings,
 };

@@ -11,10 +11,11 @@
    2. shows the approved fixed price of each duration, VAT included
       (data-rates on the form, in cents, written by the site generator from
       the server price catalogue api/_lib/catalog.js);
-   3. writes the complete request out and opens it in WhatsApp Business
-      (js/whatsapp.js); the customer presses Send there. Nothing is sent to
-      this website's server and nothing is paid. MRKLL confirms availability
-      and terms personally, on WhatsApp.
+   3. registers the request on the server (POST /api/contact?op=request:
+      duration, date and start time — no name, contact details or notes)
+      and receives its reference MRK-R-…; then the customer opens WhatsApp
+      Business from the link shown and presses Send there (js/whatsapp.js).
+      Nothing is paid. MRKLL confirms availability and terms personally.
    Calendar states: Available (free when the page loaded), Unavailable
    (not free), Requested (a request prepared on this device, remembered in
    this browser only — date, start and duration, no personal data). Nothing
@@ -75,7 +76,7 @@
     loading: false,
     request: 0,
   };
-  var send = wa.createSender(el.button, el.formStatus);
+  var register = wa.createRequestFlow({ button: el.button, status: el.formStatus });
   var refreshPreview = null; // set once compose() exists (below)
 
   /* ---------- helpers ---------- */
@@ -457,8 +458,9 @@
     return { date: el.fallbackDate.value || null, time: t, end: t ? addHours(t, hoursOf(state.duration)) : "" };
   }
 
-  // The complete request, as it is written in WhatsApp.
-  function compose() {
+  // The complete request, as it is written in WhatsApp, with the given
+  // reference (wa.PENDING_REF in the preview, before registration).
+  function compose(ref) {
     var when = chosenDateTime();
     var r = rates();
     var amount = r && Number(r[state.duration]);
@@ -469,10 +471,9 @@
     var availability = !state.live ? "Not checked (the calendar could not be loaded)" :
       when.other ? "Start time typed by me, not one of the free times shown — please check" :
       state.duration === "day" ? "Full day — please confirm" : "Shown as free on the website when I prepared this request";
-    var ref = wa.reference("rental", [state.duration, when.date, when.time, f.people.value, f.use.value, name, email, phone, notes]);
     var text = wa.message({
       title: "Studio rental",
-      reference: ref,
+      reference: ref || wa.PENDING_REF,
       details: [
         ["Service", "Studio rental (self-operated, no engineer)"],
         ["Date", when.date ? longDate(when.date) : ""],
@@ -486,10 +487,10 @@
       contact: [["Name", name], ["Email", email], ["Phone", phone]],
       notes: notes,
     });
-    return { text: text, reference: ref, when: when };
+    return text;
   }
 
-  refreshPreview = wa.bindPreview(el.preview, compose, form);
+  refreshPreview = wa.bindPreview(el.preview, function () { return { text: compose() }; }, form);
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
@@ -516,11 +517,12 @@
     }
     mark([]);
 
-    var composed = compose();
-    if (!send(composed)) return; // a second click within a few seconds
-    rememberRequest({ date: when.date, start: when.time || "", duration: state.duration });
-    renderDays();
-    renderSlots();
+    register({ kind: "rental", serviceId: state.duration, date: when.date, time: when.time, compose: compose }).then(function (r) {
+      if (!r) return; // already registering (a second click)
+      rememberRequest({ date: when.date, start: when.time || "", duration: state.duration });
+      renderDays();
+      renderSlots();
+    });
   });
 
   updateSummary();

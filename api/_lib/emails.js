@@ -283,6 +283,33 @@ const templates = {
     };
   },
 
+  // Confirmed by staff after a WhatsApp request (migration 10): no online
+  // payment. Never says or implies that a payment was received.
+  order_confirmed_customer(o, { link, slotLines, expires }) {
+    return {
+      subject: oneLine(`MRKLL Studios — order ${o.reference} confirmed: upload your files`),
+      ...customerLayout(
+        "Order confirmed — awaiting files",
+        [`Hi ${o.customerName},`, "MRKLL Studios has confirmed your order. Upload your files through your private link — you can leave and come back to it at any time."],
+        [
+          ["Order", o.reference],
+          ["Service", o.serviceName],
+          ...(o.trackTitle ? [["Track", o.trackTitle]] : []),
+          ["Price (VAT included)", money(o.totalCents, o.currency)],
+        ],
+        [
+          "Files to upload:",
+          ...slotLines,
+          `Your link is private — anyone who has it can upload to this order, so do not share it. It works until ${expires}.`,
+          "Nothing is charged through this link: payment is arranged directly with MRKLL Studios.",
+          "We start working on your track once we have received and checked your files. We will tell you if anything needs to be exported again.",
+          "Questions? Reply to this e-mail or write to us on WhatsApp.",
+        ],
+        { label: "Upload your files", url: link }
+      ),
+    };
+  },
+
   order_paid_studio(o) {
     return {
       subject: oneLine(`New order ${o.reference} — ${o.serviceName} — ${o.customerName}`),

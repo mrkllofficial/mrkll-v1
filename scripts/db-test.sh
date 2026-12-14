@@ -147,5 +147,42 @@ for r in 1 2 3; do
 done
 echo "ok - never a hold inside a closure: either the closure wins or it is refused with a conflict"
 
+echo "== Requests: 10 staff confirm 10 overlapping WhatsApp requests at the same time"
+DAY4="$("${PSQL[@]}" -At -c "select '$DAY'::date + 3")"
+for i in $(seq 1 10); do
+  "${PSQL[@]}" -At -c "select request_create('race-request-key-$i', 'rental', '4', '4 hours', '$DAY4', '1$((i % 4)):00', 240, 7490, 6190, 1300, 2100, null)" >/dev/null
+done
+for i in $(seq 1 10); do
+  ( "${PSQL[@]}" -At -c "select request_confirm_booking(id, null, null, null, null, null, 'Race client $i', null, null, null, null, false, 'Staff $i')->>'status'
+                           from booking_requests where client_ref = 'race-request-key-$i'" >"$WORK/q$i.out" 2>"$WORK/q$i.err" || true ) &
+done
+wait
+OK=$(cat "$WORK"/q*.out | grep -c '^confirmed$' || true)
+CONFLICT=$(cat "$WORK"/q*.err | grep -c 'AGENDA_CONFLICT' || true)
+BOOKED=$("${PSQL[@]}" -At -c "select count(*) from bookings where customer_name like 'Race client %' and status = 'confirmed'")
+OPEN=$("${PSQL[@]}" -At -c "select count(*) from booking_requests where client_ref like 'race-request-key-%' and status = 'prepared' and booking_id is null")
+LINKED=$("${PSQL[@]}" -At -c "select count(*) from booking_requests r join bookings b on b.id = r.booking_id where r.client_ref like 'race-request-key-%' and r.status = 'confirmed'")
+echo "  confirmed=$OK  refused(AGENDA_CONFLICT)=$CONFLICT  bookings=$BOOKED  still open=$OPEN  linked=$LINKED"
+if [ "$OK" != "1" ] || [ "$CONFLICT" != "9" ] || [ "$BOOKED" != "1" ] || [ "$OPEN" != "9" ] || [ "$LINKED" != "1" ]; then
+  echo "FAIL: request confirmation concurrency"; exit 1
+fi
+echo "ok - exactly one confirmation won; the others were refused and their requests stay open"
+
+echo "== Requests: the same request confirmed by 6 staff at once"
+"${PSQL[@]}" -At -c "select request_create('race-same-request-01', 'recording', 'pro', 'Recording Pro', '$DAY4'::date + 1, '12:30', 240, 12990, 10736, 2254, 2100, null)" >/dev/null
+for i in $(seq 1 6); do
+  ( "${PSQL[@]}" -At -c "select request_confirm_booking(id, null, null, null, null, null, 'Same client', null, null, null, null, false, 'Staff $i')->>'status'
+                           from booking_requests where client_ref = 'race-same-request-01'" >"$WORK/s$i.out" 2>"$WORK/s$i.err" || true ) &
+done
+wait
+OK=$(cat "$WORK"/s*.out | grep -c '^confirmed$' || true)
+NOTOPEN=$(cat "$WORK"/s*.err | grep -c 'REQUEST_NOT_OPEN' || true)
+BOOKED=$("${PSQL[@]}" -At -c "select count(*) from bookings where customer_name = 'Same client'")
+echo "  confirmed=$OK  refused(REQUEST_NOT_OPEN)=$NOTOPEN  bookings=$BOOKED"
+if [ "$OK" != "1" ] || [ "$NOTOPEN" != "5" ] || [ "$BOOKED" != "1" ]; then
+  echo "FAIL: double confirmation"; exit 1
+fi
+echo "ok - one request, one booking"
+
 echo
 echo "ALL CHECKS PASSED"

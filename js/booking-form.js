@@ -1,8 +1,9 @@
 /* MRKLL — project request form (booking.html).
-   Writes the request out and opens it in WhatsApp Business
-   (js/whatsapp.js); the customer presses Send there. Nothing is sent to
-   this website's server, nothing is paid and no time is reserved: MRKLL
-   replies and confirms personally on WhatsApp. */
+   Two steps (js/whatsapp.js): the request is registered on the server
+   (service and preferred date/time only — no name, contact details or
+   notes) and gets a reference; then the customer opens WhatsApp Business
+   from the link shown and presses Send there. Nothing is paid and no time
+   is reserved: MRKLL replies and confirms personally. */
 (function () {
   "use strict";
 
@@ -116,18 +117,18 @@
     return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   }
 
-  // The complete request, as it is written in WhatsApp.
-  function compose() {
+  // The complete request, as it is written in WhatsApp, with the given
+  // reference (wa.PENDING_REF in the preview, before registration).
+  function compose(ref) {
     var f = form.elements;
     var serviceText = select && select.value ? optionText(select) : "";
     var opt = optionText(offer);
     var date = f.preferredDate.value;
     var time = String(f.preferredTime.value || "").slice(0, 5); // some browsers add seconds
     var name = f.name.value, email = f.email.value, phone = f.phone.value, notes = f.message.value;
-    var ref = wa.reference("project", [select && select.value, opt, f.projectType.value, date, time, name, email, phone, notes]);
     var text = wa.message({
       title: "Project request",
-      reference: ref,
+      reference: ref || wa.PENDING_REF,
       details: [
         ["Service", serviceText],
         ["Option", opt],
@@ -138,11 +139,11 @@
       contact: [["Name", name], ["Email", email], ["Phone", phone]],
       notes: notes,
     });
-    return { text: text, reference: ref };
+    return text;
   }
 
-  var send = wa.createSender(button, status);
-  wa.bindPreview(form.querySelector("[data-whatsapp-preview]"), compose, form);
+  var register = wa.createRequestFlow({ button: button, status: status });
+  wa.bindPreview(form.querySelector("[data-whatsapp-preview]"), function () { return { text: compose() }; }, form);
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
@@ -155,6 +156,14 @@
       return;
     }
     mark([]);
-    send(compose());
+    var f = form.elements;
+    var date = f.preferredDate.value;
+    register({
+      kind: "project",
+      serviceId: select.value,
+      date: date,
+      time: date ? String(f.preferredTime.value || "").slice(0, 5) : "",
+      compose: compose,
+    });
   });
 })();

@@ -4,9 +4,12 @@
      GET  /api/availability   calendar + package (price, duration, VAT)
      POST /api/release-hold   only to release a hold left by the former
                               online checkout in this browser
-   No payment is taken and no time is held: the request is written out
-   and opened in WhatsApp Business (js/whatsapp.js); the customer presses
-   Send there. Only MRKLL staff confirm a booking. Prices, durations and
+   No payment is taken and no time is held. Two steps (js/whatsapp.js):
+     POST /api/contact?op=request  registers the request (package, date,
+                              time — no name, contact details or notes)
+                              and returns its reference MRK-R-…
+   then the customer opens WhatsApp Business from the link shown and
+   presses Send there. Only MRKLL staff confirm a booking. Prices, durations and
    rules always come from the server.
    ===================================================================== */
 (function () {
@@ -423,7 +426,7 @@
 
   /* ---------------- WhatsApp request ---------------- */
 
-  var send = wa.createSender(el.button, el.formStatus);
+  var register = wa.createRequestFlow({ button: el.button, status: el.formStatus });
   var refreshPreview = null;
   var LABELS = { name: "your name", email: "a valid e-mail", phone: "a valid phone number", notes: "shorter notes" };
 
@@ -443,20 +446,20 @@
     });
   }
 
-  // The complete request, as it is written in WhatsApp.
-  function compose() {
+  // The complete request, as it is written in WhatsApp, with the given
+  // reference (wa.PENDING_REF in the preview, before registration).
+  function compose(ref) {
     var f = el.form.elements;
     var pkg = state.pkg;
     var slot = state.selectedSlot;
     var name = f.name.value, email = f.email.value, phone = f.phone.value, notes = f.notes.value;
-    var ref = wa.reference("recording", [state.packageId, state.selectedDate, slot && slot.start, name, email, phone, notes]);
     var price = [];
     if (pkg) {
       price.push(["Total", core.formatPrice(pkg.priceCents, pkg.currency) + " (" + core.vatNote(pkg) + ")"]);
     }
     var text = wa.message({
       title: "Recording session",
-      reference: ref,
+      reference: ref || wa.PENDING_REF,
       details: [
         ["Service", "Recording session with engineer"],
         ["Package", pkg ? pkg.name : state.packageId],
@@ -471,7 +474,7 @@
       contact: [["Name", name], ["Email", email], ["Phone", phone]],
       notes: notes,
     });
-    return { text: text, reference: ref };
+    return text;
   }
 
   function requestOnWhatsApp(event) {
@@ -495,7 +498,11 @@
       return;
     }
     mark([]);
-    send(compose());
+    register({
+      kind: "recording", serviceId: state.packageId,
+      date: state.selectedDate, time: state.selectedSlot.start,
+      compose: compose,
+    });
   }
 
   /* ---------------- start ---------------- */
@@ -507,7 +514,7 @@
   if (el.next) el.next.addEventListener("click", function () { goToMonth(1); });
   if (el.form) {
     el.form.addEventListener("submit", requestOnWhatsApp);
-    refreshPreview = wa.bindPreview(el.preview, compose, el.form);
+    refreshPreview = wa.bindPreview(el.preview, function () { return { text: compose() }; }, el.form);
   }
   if (el.retry) el.retry.addEventListener("click", function () { loadMonth(state.month); });
 

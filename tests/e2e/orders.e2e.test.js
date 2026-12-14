@@ -40,14 +40,17 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
   const orders = { drive, linkSecret: LINK_SECRET };
   const PASSWORD = "e2e orders staff password";
   const admin = { passwordHash: await auth.hashPassword(PASSWORD, { N: 16384 }), secret: "orders-e2e-".repeat(4) };
-  const server = await startTestServer({ repository: repo, orders, admin });
+  const server = await startTestServer({ repository: repo, orders, admin, requests: { minFillMs: 0 } });
   const browser = await chromium.launch();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mrkll-orders-"));
   const created = [];
+  const startedAt = new Date();
   t.after(async () => {
     await browser.close();
     await server.close();
     const owner = new (require("pg").Pool)({ connectionString: DB_URL, max: 1 });
+    if (created.length) await owner.query("update mix_orders set request_id = null where id = any($1::uuid[])", [created]);
+    await owner.query("delete from booking_requests where created_at >= $1", [startedAt]);
     if (created.length) await owner.query("delete from mix_orders where id = any($1::uuid[])", [created]);
     await owner.end();
     await pool.end();
@@ -112,7 +115,8 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
   let uploadUrl = null;
   let sessionId = null;
 
-  await t.test("product page → review with net, VAT and total → details → WhatsApp request; no order, no payment", async () => {
+  let mixRequestRef = null;
+  await t.test("product page → review with net, VAT and total → details → registered request → WhatsApp link; no order, no payment", async () => {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       const page = await open(viewport);
       await page.context().addInitScript(() => {
@@ -120,8 +124,9 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
         window.open = function (url, target, features) { window.__opened.push({ url: String(url), target, features }); return null; };
       });
       const apiCalls = [];
-      page.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/api/")) apiCalls.push(r.url()); });
+      page.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/api/")) apiCalls.push(`${r.method()} ${new URL(r.url()).pathname}${new URL(r.url()).search}`); });
       const before = (await pool.query("select count(*)::int as n from mix_orders")).rows[0].n;
+      const iterationStart = new Date();
       await page.goto(`${page.base}/mixing-beat-vocals.html`);
       assert.match(await page.textContent("#buy"), /€89 \+ VAT[\s\S]*VAT 21 %: €18\.69[\s\S]*Total €107\.69/);
       await page.click('a[href="order.html?service=mix-bv"]');
@@ -129,7 +134,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
       assert.equal(await page.textContent("#sumNet"), "€89.00");
       assert.equal(await page.textContent("#sumVat"), "€18.69");
       assert.equal(await page.textContent("#sumTotal"), "€107.69");
-      assert.equal((await page.textContent("#orderPay")).trim(), "Request Confirmation on WhatsApp");
+      assert.equal((await page.textContent("#orderPay")).trim(), "Register Request");
 
       await page.fill("#of-name", "Ana García");
       await page.fill("#of-email", "ana@example.com");
@@ -138,13 +143,14 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
       await page.fill("#of-notes", "Stems: 24 tracks.\nReference: 100% analog vibe + punchy kick?");
       await page.click("#orderPay");
       assert.match(await page.textContent("#orderStatus"), /confirm the order conditions/, "terms are required");
-      assert.equal((await page.evaluate(() => window.__opened)).length, 0);
+      assert.deepEqual(apiCalls, [], "nothing registered before the form is complete");
       await page.check("#of-terms");
       await page.click("#orderPay");
       await page.click("#orderPay", { force: true, timeout: 500 }).catch(() => {});
-      const openedNow = await page.evaluate(() => window.__opened);
-      assert.equal(openedNow.length, 1, "one WhatsApp window, even with a second click");
-      const u = new URL(openedNow[0].url);
+      await page.waitForSelector("#orderStatus [data-wa-open]");
+      assert.ok(apiCalls.length >= 1 && apiCalls.every((c) => c === "POST /api/contact?op=request"), `only the registration: ${apiCalls}`);
+      assert.equal((await page.evaluate(() => window.__opened)).length, 0, "WhatsApp opens only from the customer's own click");
+      const u = new URL(await page.getAttribute("#orderStatus [data-wa-open]", "href"));
       assert.equal(`${u.origin}${u.pathname}`, "https://wa.me/34644136936");
       assert.deepEqual([...u.searchParams.keys()], ["text"]);
       const text = u.searchParams.get("text");
@@ -153,16 +159,75 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
         "Name: Ana García", "Email: ana@example.com", "*Notes*\nStems: 24 tracks.\nReference: 100% analog vibe + punchy kick?"]) {
         assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
       }
-      assert.match(text, /Reference: MRK-MIX-[0-9A-Z]{8}/);
-      assert.match(await page.textContent("#orderStatus"), /Request prepared · MRK-MIX-[\s\S]*press Send there/);
+      const ref = /Reference: (MRK-R-[0-9A-HJKMNP-TV-Z]{8})/.exec(text)[1];
+      assert.match(await page.textContent("#orderStatus"), new RegExp(`Request registered · ${ref}[\\s\\S]*press Send there`));
+      assert.doesNotMatch(await page.textContent("#orderStatus"), /\bpaid\b|payment (received|confirmed)/i);
+      const row = (await pool.query("select kind, service_id, gross_cents, status from booking_requests where reference = $1", [ref])).rows[0];
+      assert.deepEqual(row, { kind: "mix", service_id: "mix-bv", gross_cents: 10769, status: "prepared" });
+      assert.equal((await pool.query("select count(*)::int as n from booking_requests where kind = 'mix' and created_at >= $1", [iterationStart])).rows[0].n, 1,
+        "one request on the server, even with a second click (a retry returns the same reference)");
+      mixRequestRef = ref;
       assert.equal((await pool.query("select count(*)::int as n from mix_orders")).rows[0].n, before, "no order created");
-      assert.deepEqual(apiCalls, [], "no request to the server at all");
       assert.ok(/\/order\.html\?service=mix-bv$/.test(page.url()), "no redirect, nothing personal in the URL");
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       assert.ok(overflow <= 0, `${viewport.width}px: no horizontal overflow (${overflow}px)`);
       assert.deepEqual(page.errors, []);
       await page.context().close();
     }
+  });
+
+  await t.test("staff: the WhatsApp request is confirmed as an order without payment; the private link is shared; the customer can upload", async () => {
+    const staff = await open();
+    staff.on("dialog", (d) => d.accept());
+    await staff.goto(`${staff.base}/studio-admin.html`);
+    await staff.waitForSelector("#adminLogin:not([hidden])");
+    await staff.fill("#al-name", "Tech");
+    await staff.fill("#al-password", PASSWORD);
+    await staff.click("#adminLoginForm button[type=submit]");
+    await staff.waitForSelector("#rqList tr");
+    await staff.fill("#rq-search", mixRequestRef);
+    await staff.click("#rqFilters button[type=submit]");
+    await staff.waitForFunction((r) => { const rows = document.querySelectorAll("#rqList tr"); return rows.length === 1 && rows[0].textContent.includes(r); }, mixRequestRef);
+    assert.match(await staff.textContent("#rqList"), /Mix & Master[\s\S]*€107\.69[\s\S]*Pending/);
+    await staff.click("#rqList tr button");
+    await staff.waitForSelector("#rqDetail:not([hidden]) #rqOrderForm:not([hidden])");
+    assert.equal(await staff.isHidden("#rqBookingForm"), true, "a Mix request is never booked in the agenda");
+    assert.equal(await staff.inputValue("#rq-service"), "mix-bv");
+    assert.equal(await staff.inputValue("#rq-total"), "107.69", "the price snapshot");
+    await staff.fill("#rq-oname", "Ana García");
+    await staff.fill("#rq-oemail", "ana@example.com");
+    await staff.fill("#rq-ophone", "600 111 222");
+    await staff.fill("#rq-track", "Night Drive");
+    await staff.click("#rqOrderForm button[type=submit]");
+    await staff.waitForSelector("#rqLinkBox:not([hidden])");
+    const link = await staff.inputValue("#rq-link");
+    assert.match(link, /\/upload\.html#t=[A-Za-z0-9_-]{43}$/);
+    assert.match(await staff.textContent("#rqDetailStatus"), /confirmed — awaiting files/);
+    const share = new URL(await staff.getAttribute("#rqLinkWa", "href"));
+    assert.equal(share.pathname, "/34600111222", "shared with the customer's own WhatsApp number");
+    assert.ok(share.searchParams.get("text").includes(link));
+    assert.match(share.searchParams.get("text"), /confirmed — awaiting your files[\s\S]*No payment is taken through this link/);
+    assert.match(await staff.textContent("#rqFacts"), /Confirmed/);
+    const order = (await pool.query("select o.* from mix_orders o join booking_requests r on r.mix_order_id = o.id where r.reference = $1", [mixRequestRef])).rows[0];
+    created.push(order.id);
+    assert.deepEqual([order.status, order.payment_method, order.paid_at, order.amount_paid_cents, order.confirmed_by], ["confirmed", "manual", null, null, "Tech"]);
+    // The order list shows it as confirmed by staff, never as paid.
+    await staff.click("#orRefresh");
+    await staff.waitForFunction((r) => document.getElementById("orList").textContent.includes(r), order.reference);
+    const listed = await staff.textContent(`#orList tr:has-text("${order.reference}")`);
+    assert.match(listed, /Confirmed by staff \(no online payment\)[\s\S]*Confirmed — awaiting files/);
+    assert.doesNotMatch(listed, /Paid online/);
+    assert.deepEqual(staff.errors, []);
+    await staff.context().close();
+
+    // The customer opens the private link: the same portal as a paid order.
+    const customer = await open({ width: 390, height: 844 });
+    await customer.goto(link.replace(/^https?:\/\/[^/]+/, customer.base));
+    await customer.waitForFunction(() => document.querySelectorAll(".slot-card").length > 0);
+    assert.equal(await customer.textContent("#poRef"), order.reference);
+    assert.doesNotMatch(await customer.textContent("main"), /\bpaid\b|payment (received|confirmed)/i);
+    assert.deepEqual(customer.errors, []);
+    await customer.context().close();
   });
 
   await t.test("internal order system (off for the public site, kept intact): order API → Stripe → webhook → upload page", async () => {
@@ -284,7 +349,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     assert.ok(listed.includes(row.reference) && listed.includes("REVIEW NEEDED"), listed);
     await page.click(`#orList tr:has-text("${row.reference}") button`);
     await page.waitForSelector("#orDetail:not([hidden])");
-    assert.match(await page.textContent("#orFacts"), /Paid · €107\.69 of €107\.69 \(VAT €18\.69\)/);
+    assert.match(await page.textContent("#orFacts"), /Paid online · €107\.69 of €107\.69 \(VAT €18\.69\)/);
     assert.match(await page.textContent("#orNotes"), /BPM 92/);
     assert.equal(await page.$$eval("#orFiles .or-file", (f) => f.length), 2);
     // Exact size and the checksum Drive reports, compared with the browser's.

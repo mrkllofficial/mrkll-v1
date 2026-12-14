@@ -2,18 +2,25 @@
    MRKLL — WhatsApp booking requests (shared by the Recording, Studio
    Rental, Mixing & Mastering and project-request pages, and the tests).
 
-   A request is prepared in the browser and opened in WhatsApp Business
-   with the text already written; the customer presses Send in WhatsApp.
-   Nothing is sent to this website's server, nothing is paid, and no time
-   is reserved: a request is confirmed only by MRKLL staff.
+   Two steps, both started by the customer:
+     1. "Register request" — the page registers the request on the
+        server (/api/contact?op=request: kind, service, date and time;
+        no name, e-mail, phone or notes) and receives a reference
+        MRK-R-XXXXXXXX. Pressing again returns the same reference.
+     2. "Open WhatsApp" — a real link the customer presses, with the
+        request written out (reference included); the customer presses
+        Send in WhatsApp. This page cannot see whether it was sent.
+   If registration fails, the page says so plainly and still offers the
+   WhatsApp link: MRKLL then identifies the request by hand.
 
-     Prepared   — the summary is complete and WhatsApp has been opened
-     Sent       — the customer pressed Send in WhatsApp (this page cannot
-                  see that), awaiting MRKLL's confirmation
-     Confirmed  — confirmed by MRKLL, in WhatsApp
+     Registered — the request exists for MRKLL staff; nothing is reserved
+     Sent       — the customer pressed Send in WhatsApp (not visible here)
+     Confirmed  — confirmed by MRKLL staff; only then is the time reserved
      Declined / cancelled — MRKLL could not offer it, or it was withdrawn
 
-   Pure functions plus two small DOM helpers. Works in the browser
+   Nothing is paid on this website and a request never blocks the calendar.
+
+   Pure functions plus small DOM helpers. Works in the browser
    (window.MRKLLWhatsApp) and in Node (require) for the unit tests.
    ===================================================================== */
 (function (root, factory) {
@@ -204,6 +211,200 @@
     };
   }
 
+
+  /* ---------- Two-step request: register, then open WhatsApp ---------- */
+
+  var ENDPOINT = "/api/contact?op=request";
+  var TIMEOUT_MS = 12000;
+  // Written as the reference in the message preview before registration,
+  // and in the message itself when registration failed.
+  var PENDING_REF = "given when you register the request";
+  var UNREGISTERED_REF = "none — not registered on the website";
+  var SERVER_REF = /^MRK-R-[0-9A-HJKMNP-TV-Z]{8}$/;
+
+  // A random key for this browser tab (sessionStorage), so that the same
+  // request pressed again — double click, lost answer, page reloaded —
+  // is recognised by the server and keeps its reference. Never personal.
+  var SESSION_KEY = "mrkll-request-session";
+  var memorySession = null;
+  function randomKey() {
+    var out = "";
+    try {
+      var bytes = new Uint8Array(16);
+      (self.crypto || window.crypto).getRandomValues(bytes);
+      for (var i = 0; i < bytes.length; i++) out += ALPHABET[bytes[i] & 31];
+    } catch (e) {
+      for (var j = 0; j < 16; j++) out += ALPHABET[Math.floor(Math.random() * 32)];
+    }
+    return out;
+  }
+  function sessionKey() {
+    try {
+      var stored = window.sessionStorage.getItem(SESSION_KEY);
+      if (stored && /^[0-9A-Z]{16}$/.test(stored)) return stored;
+      var made = randomKey();
+      window.sessionStorage.setItem(SESSION_KEY, made);
+      return made;
+    } catch (e) {
+      if (!memorySession) memorySession = randomKey();
+      return memorySession;
+    }
+  }
+
+  // The idempotency key sent to the server: the tab's random key plus a
+  // short hash of what the server stores (kind, service, date, time) and,
+  // for an order, the track title (two tracks are two orders). Notes and
+  // contact details never become part of it.
+  function requestKey(session, kind, serviceId, date, time, variant) {
+    var parts = [serviceId, date, time];
+    if (variant) parts.push(variant);
+    return "W" + session + "-" + reference(kind, parts).slice(-8);
+  }
+
+  // Clears a status element and marks its state.
+  function resetStatus(statusEl, tone, state) {
+    statusEl.textContent = "";
+    if (tone) statusEl.setAttribute("data-tone", tone); else statusEl.removeAttribute("data-tone");
+    if (state) statusEl.setAttribute("data-state", state); else statusEl.removeAttribute("data-state");
+  }
+
+  function whatsappLink(link, label, primary) {
+    var a = document.createElement("a");
+    a.className = primary ? "btn btn--primary btn--whatsapp wa-open" : "inline-link";
+    a.href = link;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.setAttribute("data-whatsapp-link", "");
+    a.textContent = label;
+    return a;
+  }
+
+  // Step 2, after a successful registration.
+  function showRegistered(statusEl, link, ref, duplicate) {
+    if (!statusEl) return null;
+    resetStatus(statusEl, "ok", "registered");
+    var lead = document.createElement("strong");
+    lead.textContent = "Request registered · " + ref + ". ";
+    statusEl.appendChild(lead);
+    statusEl.appendChild(document.createTextNode(
+      (duplicate ? "This is the same request you already registered — it keeps its reference. If you have already sent it on WhatsApp, there is no need to send it again. " : "") +
+      "Now press the button below: WhatsApp opens with your request written out, and you press Send there. " +
+      "It is not a booking yet — nothing is reserved or charged until MRKLL confirms it with you."));
+    var p = document.createElement("span");
+    p.className = "wa-open-row";
+    var a = whatsappLink(link, "Open WhatsApp to send", true);
+    a.setAttribute("data-wa-open", "registered");
+    p.appendChild(a);
+    statusEl.appendChild(p);
+    statusEl.appendChild(document.createTextNode("WhatsApp Business " + DISPLAY_NUMBER + "."));
+    return a;
+  }
+
+  // Registration failed: said plainly, and WhatsApp still offered.
+  function showNotRegistered(statusEl, link, reason) {
+    if (!statusEl) return null;
+    resetStatus(statusEl, "error", "not-registered");
+    var lead = document.createElement("strong");
+    lead.textContent = "Not registered. ";
+    statusEl.appendChild(lead);
+    statusEl.appendChild(document.createTextNode(
+      (reason ? reason + " " : "") +
+      "Your request was not registered on our system and has no reference. You can still send it to MRKLL on WhatsApp — " +
+      "we will identify it by hand — or try registering again. Nothing is reserved or charged."));
+    var p = document.createElement("span");
+    p.className = "wa-open-row";
+    var a = whatsappLink(link, "Open WhatsApp to send it anyway", true);
+    a.setAttribute("data-wa-open", "unregistered");
+    p.appendChild(a);
+    statusEl.appendChild(p);
+    statusEl.appendChild(document.createTextNode("WhatsApp Business " + DISPLAY_NUMBER + "."));
+    return a;
+  }
+
+  // The server's message for a refusal, when it is one a customer can act on.
+  var REASONS = {
+    REQUEST_IN_PAST: "This date or time has already passed.",
+    REQUEST_TOO_FAR: "This date is too far ahead to register online.",
+    RATE_LIMITED: "Too many requests were registered from here just now.",
+    INVALID_INPUT: "Some of the choices could not be read.",
+  };
+
+  /* createRequestFlow({ button, status, startedAt, endpoint, fetch })
+     returns submit(req), with
+       req = { kind, serviceId, date, time, variant?, compose: function (ref) → text }
+     compose(ref) writes the WhatsApp message with that reference
+     (a server reference, or UNREGISTERED_REF).
+     Resolves to { registered, reference, link } — or null when ignored
+     (already registering). Never opens WhatsApp by itself: the customer
+     presses the link that it shows. */
+  function createRequestFlow(opts) {
+    opts = opts || {};
+    var button = opts.button, statusEl = opts.status;
+    var endpoint = opts.endpoint || ENDPOINT;
+    var startedAt = opts.startedAt || Date.now();
+    var doFetch = opts.fetch || (typeof fetch === "function" ? fetch.bind(typeof window !== "undefined" ? window : self) : null);
+    var busy = false;
+    var known = {}; // idempotency key → reference registered from this page
+
+    function setBusy(on) {
+      busy = on;
+      if (!button) return;
+      button.disabled = on;
+      if (on) button.setAttribute("aria-busy", "true"); else button.removeAttribute("aria-busy");
+    }
+
+    function post(body) {
+      if (!doFetch) return Promise.resolve({ status: 0, json: null });
+      var ctrl = typeof AbortController === "function" ? new AbortController() : null;
+      var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, opts.timeoutMs || TIMEOUT_MS);
+      return doFetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        credentials: "same-origin",
+        signal: ctrl ? ctrl.signal : undefined,
+      }).then(function (res) {
+        return res.json().catch(function () { return null; }).then(function (json) { return { status: res.status, json: json }; });
+      }).catch(function () { return { status: 0, json: null }; })
+        .then(function (r) { clearTimeout(timer); return r; });
+    }
+
+    return function submit(req) {
+      if (busy) return Promise.resolve(null);
+      setBusy(true);
+      var key = requestKey(sessionKey(), req.kind, req.serviceId || "", req.date || "", req.time || "", req.variant || "");
+      if (statusEl) {
+        resetStatus(statusEl, "", "registering");
+        statusEl.textContent = "Registering your request…";
+      }
+      var body = {
+        clientRef: key, kind: req.kind, serviceId: req.serviceId || "",
+        date: req.date || "", time: req.time || "",
+        website: req.website || "", elapsedMs: Date.now() - startedAt,
+      };
+      return post(body).then(function (r) {
+        var ok = r.status === 200 && r.json && r.json.registered === true && SERVER_REF.test(String(r.json.reference || ""));
+        var link, anchor;
+        if (ok) {
+          var ref = r.json.reference;
+          var duplicate = Boolean(r.json.duplicate) || known[key] === ref;
+          known[key] = ref;
+          link = url(req.compose(ref));
+          anchor = showRegistered(statusEl, link, ref, duplicate);
+          setBusy(false);
+          if (anchor && anchor.focus) anchor.focus();
+          return { registered: true, reference: ref, link: link, duplicate: duplicate };
+        }
+        var code = r.json && r.json.error && r.json.error.code;
+        link = url(req.compose(UNREGISTERED_REF));
+        anchor = showNotRegistered(statusEl, link, REASONS[code] || (r.status === 0 ? "We could not reach our server." : "Our server could not register it right now."));
+        setBusy(false);
+        if (anchor && anchor.focus) anchor.focus();
+        return { registered: false, reference: null, link: link, code: code || null };
+      });
+    };
+  }
+
   return {
     NUMBER: NUMBER,
     DISPLAY_NUMBER: DISPLAY_NUMBER,
@@ -220,5 +421,14 @@
     bindPreview: bindPreview,
     createSender: createSender,
     GUARD_MS: GUARD_MS,
+    ENDPOINT: ENDPOINT,
+    PENDING_REF: PENDING_REF,
+    UNREGISTERED_REF: UNREGISTERED_REF,
+    SERVER_REF: SERVER_REF,
+    sessionKey: sessionKey,
+    requestKey: requestKey,
+    showRegistered: showRegistered,
+    showNotRegistered: showNotRegistered,
+    createRequestFlow: createRequestFlow,
   };
 });

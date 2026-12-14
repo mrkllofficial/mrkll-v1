@@ -21,6 +21,12 @@
 //        { action: "role", id, fileId, slot }      change a file's type (audited)
 //        { action: "organize", id, fileId }        retry a copy that failed
 //        { action: "archive", id }                 finished orders only; deletes nothing
+//        { action: "confirm_request", requestId, totalCents, name, email, phone?, track?, artist?,
+//          serviceId? (project requests), linkDays?, sendEmail? }
+//            WhatsApp Mix & Master request -> order confirmed by staff (migration 10):
+//            status "confirmed", payment_method "manual", NO payment recorded;
+//            returns the private upload link (and e-mails it when sendEmail)
+//        { action: "cancel_manual", id }           manual order with no files yet (no-show)
 //        -> { order, extras, ... }
 //
 //   Studio analysis worker (worker/audio-worker.js), Authorization: Bearer
@@ -50,7 +56,15 @@ const crypto = require("crypto");
 const ERRORS = {
   ORDER_NOT_FOUND: [404, "Order not found."],
   ORDER_FILE_NOT_FOUND: [404, "File not found or not checkable."],
-  ORDER_NOT_PAID: [409, "This order is not paid."],
+  ORDER_NOT_PAID: [409, "This order is not active (neither paid online nor confirmed by staff)."],
+  ORDER_PRICE_MISMATCH: [409, "The amount does not match the catalogue price. Nothing was created."],
+  ORDER_SERVICE_NOT_FOUND: [400, "Unknown service."],
+  ORDER_NOT_MANUAL: [409, "Only orders confirmed by staff (not paid online) can be cancelled here."],
+  ORDER_HAS_FILES: [409, "Files have already been uploaded to this order, so it cannot be cancelled here."],
+  REQUEST_NOT_FOUND: [404, "This request no longer exists. Reload the list."],
+  REQUEST_NOT_OPEN: [409, "This request has already been handled."],
+  REQUEST_WRONG_KIND: [409, "Studio time is confirmed as a booking, not as an order."],
+  REQUEST_INVALID: [400, "Please check the form."],
   ORDER_FILES_LOCKED: [409, "Files can no longer be checked: production has started or the order is closed. Move it back to \"awaiting files\" first."],
   ORDER_BAD_TRANSITION: [409, "This step is not possible from the current status."],
   ORDER_FILES_NOT_CHECKED: [409, "Accept every required file before marking the files as received."],
@@ -74,10 +88,10 @@ function orderError(res, error) {
   if (known) {
     return sendError(res, known[0], error.message, known[1], error.detail ? { detail: String(error.detail) } : {});
   }
-  // Migrations 6/7 not applied yet: say so instead of a generic failure.
-  if (error && (error.code === "42883" || error.code === "42P01" || error.code === "PGRST202")) {
+  // Migrations 6/7 (or 9/10 for manual orders) not applied yet: say so instead of a generic failure.
+  if (error && (error.code === "42883" || error.code === "42P01" || error.code === "42703" || error.code === "PGRST202")) {
     log("warn", "admin_orders_not_installed", { code: error.code });
-    return sendError(res, 503, "ORDERS_NOT_INSTALLED", "Mixing & Mastering orders need database migrations 6 and 7, which have not been applied yet.");
+    return sendError(res, 503, "ORDERS_NOT_INSTALLED", "Mixing & Mastering orders need database migrations 6 and 7 (and 9 and 10 for orders confirmed by staff), which have not all been applied yet.");
   }
   log("error", "admin_orders_failed", { message: error && error.message, code: error && error.code });
   return sendError(res, 503, "SERVICE_UNAVAILABLE", "Orders are temporarily unavailable. Nothing was changed.");
@@ -167,6 +181,34 @@ async function workerRequest(req, res, { env, getRepository }) {
   } catch (error) {
     return orderError(res, error);
   }
+}
+
+// Staff confirmation of a WhatsApp Mix & Master request. Returns { data } or { problem }.
+const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
+function validateManualOrder(body) {
+  const str = (v, max) => (v === undefined || v === null ? "" : typeof v === "string" && v.length <= max ? v.trim() : null);
+  if (!security.isUuid(body.requestId)) return { problem: "Unknown request." };
+  const name = str(body.name, 100);
+  const email = str(body.email, 254);
+  const phone = str(body.phone, 30);
+  const track = str(body.track, 120);
+  const artist = str(body.artist, 100);
+  if ([name, email, phone, track, artist].includes(null)) return { problem: "A field is too long." };
+  if (name.length < 2) return { problem: "Enter the customer's name." };
+  if (!EMAIL_RE.test(email)) return { problem: "Enter a valid e-mail address (the upload link and updates are sent there)." };
+  if (phone && !/^[+()0-9 .-]{6,30}$/.test(phone)) return { problem: "The phone number is not valid." };
+  const serviceId = body.serviceId === undefined || body.serviceId === null || body.serviceId === "" ? null : body.serviceId;
+  if (serviceId !== null && !Object.prototype.hasOwnProperty.call(orders.SERVICES, serviceId)) return { problem: "Unknown service." };
+  const totalCents = Number(body.totalCents);
+  if (!Number.isInteger(totalCents) || totalCents <= 0) return { problem: "Confirm the total." };
+  const linkDays = body.linkDays === undefined || body.linkDays === null ? 60 : Number(body.linkDays);
+  if (!Number.isInteger(linkDays) || linkDays < 1 || linkDays > 365) return { problem: "The link must stay open 1 to 365 days." };
+  return {
+    data: {
+      requestId: body.requestId, serviceId, totalCents, name, email: email.toLowerCase(), phone: phone || null,
+      track: track || null, artist: artist || null, linkDays, sendEmail: body.sendEmail === true,
+    },
+  };
 }
 
 function createAdminOrdersHandler({
@@ -330,8 +372,10 @@ function createAdminOrdersHandler({
           const order = await repository.mixAdminLink(body.id, body.mode, days, session.name);
           if (body.mode === "revoke") return sendJson(res, 200, { order });
           const link = await orders.issueUploadUrl(repository, site.siteUrl, order.id, getSecret());
-          const emailed = await emailCustomer(`order:${order.id}:link:v${order.linkVersion}`, "order_paid_customer",
-            templates.order_paid_customer(order, { link, slotLines: slotLines(order), expires: longDate(order.linkExpiresAt, "Europe/Madrid") }), order);
+          const manual = order.paymentMethod === "manual";
+          const details = { link, slotLines: slotLines(order), expires: longDate(order.linkExpiresAt, "Europe/Madrid") };
+          const emailed = await emailCustomer(`order:${order.id}:link:v${order.linkVersion}`, manual ? "order_confirmed_customer" : "order_paid_customer",
+            manual ? templates.order_confirmed_customer(order, details) : templates.order_paid_customer(order, details), order);
           return sendJson(res, 200, { order, uploadUrl: link, emailed });
         }
         case "classify": {
@@ -393,6 +437,32 @@ function createAdminOrdersHandler({
             : file.status === "accepted" ? await organizeAccepted(order, file.id) : null;
           return sendJson(res, 200, { ...(await full(order)), organized });
         }
+        case "confirm_request": {
+          const { data, problem } = validateManualOrder(body);
+          if (problem) return sendError(res, 400, "INVALID_INPUT", problem);
+          const r = await repository.mixConfirmRequest(data.requestId, data.serviceId, data.totalCents, data.name, data.email,
+            data.phone, data.track, data.artist, data.linkDays, session.name);
+          const order = r.order;
+          log("info", "admin_order_confirmed_manually", { staff: session.name, orderId: order.id, created: r.created === true });
+          // The private link: same HMAC token mechanism as a paid order (only
+          // its SHA-256 is stored). Shown to staff to share; e-mailed on request.
+          let uploadUrl = null;
+          try {
+            if (!orders.linkProblem(order, order.linkVersion, now())) uploadUrl = await orders.issueUploadUrl(repository, site.siteUrl, order.id, getSecret());
+          } catch (error) {
+            log("error", "order_link_unavailable", { orderId: order.id, message: error && error.message });
+          }
+          let emailed = null;
+          if (uploadUrl && data.sendEmail) {
+            emailed = await emailCustomer(`order:${order.id}:link:v${order.linkVersion}`, "order_confirmed_customer",
+              templates.order_confirmed_customer(order, { link: uploadUrl, slotLines: slotLines(order), expires: longDate(order.linkExpiresAt, "Europe/Madrid") }), order);
+          }
+          return sendJson(res, 200, { ...(await full(order)), request: r.request, created: r.created === true, uploadUrl, emailed });
+        }
+        case "cancel_manual": {
+          if (!security.isUuid(body.id)) return sendError(res, 400, "INVALID_INPUT", "Unknown order.");
+          return sendJson(res, 200, await full(await repository.mixAdminCancelManual(body.id, session.name)));
+        }
         case "archive": {
           if (!security.isUuid(body.id)) return sendError(res, 400, "INVALID_INPUT", "Unknown order.");
           return sendJson(res, 200, await full(await repository.mixAdminArchive(body.id, session.name)));
@@ -408,3 +478,4 @@ function createAdminOrdersHandler({
 
 module.exports = createAdminOrdersHandler();
 module.exports.createAdminOrdersHandler = createAdminOrdersHandler;
+module.exports.validateManualOrder = validateManualOrder;

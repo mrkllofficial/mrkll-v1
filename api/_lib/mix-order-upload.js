@@ -58,13 +58,13 @@ const LINK_ERRORS = {
   LINK_INVALID: [403, "This upload link is not valid. Please use the link from your order e-mail."],
   LINK_REVOKED: [403, "This upload link has been replaced. Please use the latest link we sent you, or contact us."],
   LINK_EXPIRED: [410, "This upload link has expired. Contact us and we will send you a new one."],
-  ORDER_NOT_PAID: [403, "This order is not paid, so files cannot be uploaded."],
+  ORDER_NOT_PAID: [403, "This order is not open for uploads. Please contact us."],
   ORDER_UNDER_REVIEW: [403, "We are checking the payment of this order. We will contact you by e-mail."],
   ORDER_REFUNDED: [403, "This order has been refunded."],
 };
 
 const DB_ERRORS = {
-  ORDER_NOT_PAID: [403, "This order is not paid, so files cannot be uploaded."],
+  ORDER_NOT_PAID: [403, "This order is not open for uploads. Please contact us."],
   ORDER_LINK_REVOKED: [403, "This upload link has been replaced. Please use the latest link we sent you, or contact us."],
   ORDER_LINK_EXPIRED: [410, "This upload link has expired. Contact us and we will send you a new one."],
   ORDER_FILES_LOCKED: [409, "Your files have been checked and production has started: uploads are closed. Contact us if you need to change something."],

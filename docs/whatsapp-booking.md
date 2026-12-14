@@ -19,50 +19,140 @@ the tests read it from there.
 
 Each page shows the complete summary with the price, VAT where it applies,
 and the total, plus a **“Preview your WhatsApp message”** panel showing the
-exact text. The **“Request Confirmation on WhatsApp”** button checks the form
-(the same validation as before) and opens WhatsApp with the message already
-written. The customer presses **Send** in WhatsApp.
+exact text. Sending takes **two steps, both started by the customer**:
+
+1. **Register Request.** The form is checked (the same validation as
+   before), then the page registers the request on the server
+   (`POST /api/contact?op=request`, see `api/_lib/request-create.js`) and
+   receives a server reference such as `MRK-R-7K3QZP2A`. Only the kind of
+   request, the service, the date and the start time are sent — never the
+   name, e-mail, phone or notes.
+2. **Open WhatsApp to send.** A real link (`<a href="https://wa.me/…">`) then
+   appears with the message written out, reference included. The customer
+   presses it, and presses **Send** in WhatsApp. The page never opens
+   WhatsApp by itself and never says that the message was sent.
+
+If registration fails (no connection, server or database unavailable,
+migration 9 not applied, rate limit…), the page says **“Not registered”**:
+the request has no reference and MRKLL will identify it by hand. The
+WhatsApp link is still offered, with `Reference: none — not registered on
+the website` in the message, and the customer can try registering again.
 
 The message is written in English. It contains: the service and package or
 option, the date, time and duration, the selected options, the price (VAT
 included, or net + VAT + total for Mixing & Mastering), the contact details,
-the notes, and a reference such as `MRK-REC-7K3QZP2A`. It contains no
-payment details. Free-text notes are limited to 1,000 characters, so the
-link opens reliably on every device.
+the notes, and the server reference. It contains no payment details.
+Free-text notes are limited to 1,000 characters, so the link opens reliably
+on every device.
 
 ## Statuses
 
 | Status | Meaning | Who sets it |
 |---|---|---|
-| Prepared | The summary is complete and WhatsApp was opened. | The page shows it. |
-| Sent | The customer pressed Send in WhatsApp; it is awaiting confirmation. | Visible only in WhatsApp; the website cannot see it. |
-| Confirmed | MRKLL confirmed the booking. | MRKLL staff only, in WhatsApp (and in the staff agenda once migration 5 is applied). |
-| Declined / cancelled | It could not be offered, or it was withdrawn. | MRKLL staff, in WhatsApp. |
+| Pending (`prepared`) | Registered on the website; the customer has the WhatsApp link. | The page, through the server. |
+| Sent | The customer pressed Send in WhatsApp. | Visible only in WhatsApp; the website cannot see it. |
+| Contacted | Staff are talking to the customer about it. | Staff, *WhatsApp requests* panel. |
+| Confirmed | Booked in the agenda (Recording, Rental, project) or confirmed as an order (Mix & Master). | Staff only. |
+| Declined / Withdrawn | Could not be offered, or the customer withdrew it. Optional note. | Staff. |
+| Expired | Not confirmed and its time has passed, or 90 days old. | Automatic. |
 
-**Nothing is reserved, held, blocked or charged when a request is prepared
-or sent.** The calendars keep showing the real availability for everyone:
-shared-room conflicts, buffers, opening hours and holidays are unchanged.
-A time becomes a booking only when staff enter it (for example as a staff
-entry in the agenda), and only then does it disappear from the public calendar.
+**A request never reserves, holds or blocks anything.** It is not read by
+the public calendar (`get_availability`, `slot_is_free`, `get_occupancy`), so
+several customers may request the same time. A time leaves the public
+calendar only when staff confirm a request (or add an entry in the agenda).
+
+### Staff: the *WhatsApp requests* panel (`studio-admin.html`)
+
+- Tabs per status with counts (Open = Pending + Contacted), search by
+  reference, filters by service and date, and the full details of each
+  request: requested time, price snapshot, when it was registered, contacted
+  and decided, who decided, and when it expires.
+- Warnings: **conflicts** (bookings, cleaning buffers, closures that now
+  overlap the requested time), **other open requests** for an overlapping
+  time, and **less than 24 hours ahead**.
+- Actions: *Mark as contacted*, *Decline*, *Withdrawn by customer* (each
+  with an optional note) and:
+  - **Confirm booking** (Recording, Rental, project): staff copy the name —
+    and optionally e-mail and phone — from the WhatsApp chat, and may change
+    the time or amount (the change is recorded). A project request is booked
+    as a Recording session or a Studio rental. In one database transaction
+    the request is locked and re-checked, the agenda is checked again under
+    lock (overlaps, 30-minute buffer, closures), the booking is created and
+    linked, and the change log is written. If the time is no longer free,
+    **nothing changes**: the request stays open and the other requests are
+    not declined automatically. Two conflicting confirmations can never both
+    succeed. A start less than 24 hours ahead needs the explicit
+    *short-notice exception* tick, which is recorded in the change log and
+    never skips the overlap, buffer or closure checks.
+  - **Confirm order** (Mix & Master): see below.
+- Staff-confirmed Recording sessions appear in the agenda as *Recording
+  session (staff)*, separate from sessions booked online.
+
+### Mix & Master: confirmed by staff, without online payment
+
+*Confirm order* creates a Mixing & Mastering order with status **confirmed**
+and payment method **manual**: `confirmed_by` and `confirmed_at` are set,
+while `paid_at`, `amount_paid_cents` and every Stripe field stay empty (a
+database constraint enforces it). The total must equal the catalogue price
+(VAT included), otherwise nothing is created. The same request confirmed
+twice returns the same order.
+
+The order then works exactly like a paid one — the same private upload link
+(HMAC token, only its SHA-256 stored, expiry, revocation, renewal), the same
+portal, resumable uploads straight to Google Drive (originals never changed),
+analysis and production steps. Staff see the link once, can **copy** it or
+**share it on WhatsApp** (to the customer's number), and can also have it
+**e-mailed** (“Order confirmed — awaiting files”; it says that nothing is
+charged through the link and payment is arranged directly with MRKLL). The
+staff list shows *Confirmed by staff (no online payment)* and *Confirmed —
+awaiting files*; nothing is ever shown or recorded as paid. A manual order
+without files can be cancelled by staff (its link is revoked).
 
 ### Duplicates
 
-- One click opens one WhatsApp window. Further clicks within 3 seconds are
-  ignored, and the button is disabled for that time.
-- The reference is derived from the request content. The same request opened
-  again keeps the same reference, so a duplicate is easy to recognise in the
-  chat; the page also tells the customer they already prepared it. Any change
-  to the request gives it a new reference.
-- The Rental calendar marks a time as “Requested from this device”. This is
-  stored in this browser only (date, start time and duration, no personal
-  data), and the time is never blocked.
+- While a request is being registered the button is disabled; extra clicks
+  are ignored.
+- Each browser tab has a random key (sessionStorage). The idempotency key
+  sent to the server is that key plus a short hash of the kind, service,
+  date and time (and, for Mix & Master, the track title). Pressing again —
+  after a double click, a lost answer or a reload — returns **the same
+  request and reference**, and the page says so. Notes or contact details
+  never become part of the key.
+- The Rental calendar still marks a time as “Requested from this device”
+  (this browser only: date, start time and duration). It is never blocked.
 
-### Privacy
+### Anti-abuse
 
-The customer's details travel only inside the WhatsApp message (the `text`
-parameter of the wa.me link). They are not sent to this website's server,
-not put in the page URL, and not stored in the browser. The forms are never
-submitted to another site (CSP `form-action 'self'`).
+The registration reuses the checks of the contact form: allowed origin,
+hidden honeypot field, minimum time on the page, an in-memory limit per
+address and per instance; then, in the database, at most 10 requests per
+hour per address (keyed hash with `BOOKING_IP_SALT`, never the address
+itself) and 300 per hour in total.
+
+### Privacy and retention
+
+- The customer's details travel only inside the WhatsApp message. They are
+  not sent to this website's server, not put in the page URL and not stored
+  in the browser. The forms are never submitted to another site
+  (CSP `form-action 'self'`).
+- A request row holds no personal data: kind, service, time, price snapshot,
+  status, staff note. The address hash is removed after 2 days.
+- Unconfirmed requests expire when their time has passed (or after 90 days)
+  and are **deleted 90 days after registration**. Confirmed requests,
+  bookings and every financial record are never deleted automatically.
+- Mix & Master orders — and their audio — are never deleted automatically:
+  completed orders stay until staff archive them by hand (archiving deletes
+  nothing).
+- Housekeeping runs inside the registration and the staff list: no
+  scheduler or background job is needed.
+
+### Database
+
+Migration 9 (`20261218000000_booking_requests.sql`, needs migrations 4 and
+5) and migration 10 (`20261219000000_mix_manual_orders.sql`, needs 6, 7 and
+9). Order: 4 → 5 → (8) → 9, then 6 → 7 → 10. Until migration 9 is applied
+on a deployment, registration answers `503 REQUESTS_NOT_INSTALLED`: the page
+shows the “Not registered” fallback and WhatsApp still works.
 
 ## Online payments: switched off, infrastructure kept
 
@@ -81,13 +171,13 @@ re-introduced (the public pages would also need their payment buttons back).
 ## Known limitations
 
 - The website cannot know whether the customer pressed Send in WhatsApp.
-- Requests are recorded nowhere on the website: the WhatsApp chat is the
-  record. Staff should note confirmed bookings in the agenda (migration 5) so
-  that the public calendar stops offering the time.
-- Mixing & Mastering: the private upload portal exists only for orders paid
-  through the (now disabled) online checkout. After confirming on WhatsApp,
-  staff tell the customer how to send the files.
-- Without JavaScript the calendars and the WhatsApp button do not work. The
+- A request is linked to its WhatsApp chat only through the reference in the
+  message: a customer who deletes it must be identified by hand, like an
+  unregistered request.
+- Google Drive: the upload path is tested only against a simulated Drive
+  client. The live Google Drive test (docs/drive-poc-checklist.md) is still
+  outstanding.
+- Without JavaScript the calendars and the request buttons do not work. The
   pages then point to the WhatsApp number and the e-mail address.
 - `contact.html` and the Records demo form remain e-mail contact forms
   (`/api/contact`). They are not booking journeys.

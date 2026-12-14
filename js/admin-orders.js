@@ -25,7 +25,14 @@
     below_auto_threshold: "below the automatic threshold", silent: "silent file", unreadable: "not a readable WAV/AIFF", not_measured: "not measured",
     no_match: "no rule matched", class_not_supported: "class not supported", quality_clipping: "clipping" };
 
-  var PAY = { pending_payment: "Awaiting payment", paid: "Paid", needs_review: "CHECK PAYMENT", expired: "Expired", cancelled: "Cancelled", refunded: "Refunded" };
+  var PAY = { pending_payment: "Awaiting payment", paid: "Paid online", confirmed: "Confirmed by staff (no online payment)", needs_review: "CHECK PAYMENT", expired: "Expired", cancelled: "Cancelled", refunded: "Refunded" };
+  // Paid online (Stripe webhook) or confirmed by staff after a WhatsApp
+  // request: both open the portal and the technician's steps.
+  function active(o) { return o.status === "paid" || o.status === "confirmed"; }
+  function lifeLabel(o, lifecycle) {
+    if (o.paymentMethod === "manual" && lifecycle === "paid_awaiting_files") return "Confirmed — awaiting files";
+    return LIFE[lifecycle] || lifecycle;
+  }
   var PROD = { awaiting_files: "Waiting for files", files_submitted: "Files submitted — check them", files_received: "Files received", in_production: "In production", completed: "Completed" };
   var FILE = { uploading: "Uploading / interrupted", received: "Received — not checked", accepted: "Accepted", rejected: "Rejected" };
   var SLOT = { beat: "Instrumental / beat", lead_vocals: "Lead vocals", backing_vocals: "Backing vocals", doubles: "Doubles", adlibs: "Adlibs", reference_mix: "Reference mix",
@@ -124,7 +131,7 @@
         var c2 = el("td"); c2.appendChild(el("span", null, o.customerName || "(personal data removed)")); c2.appendChild(el("small", null, o.customerEmail || ""));
         var c3 = el("td"); c3.appendChild(el("span", null, PAY[o.status] || o.status)); c3.appendChild(el("small", null, euros(o.totalCents)));
         var c4 = el("td", null, o.filesReceived + " received" + (o.missingRequired ? " · " + o.missingRequired + " required missing" : "") + (o.toReview ? " · " + o.toReview + " to review" : ""));
-        var c5 = el("td", null, o.lifecycle ? LIFE[o.lifecycle] || o.lifecycle : o.status === "paid" ? PROD[o.productionStatus] || o.productionStatus : "—");
+        var c5 = el("td", null, o.lifecycle ? lifeLabel(o, o.lifecycle) : active(o) ? PROD[o.productionStatus] || o.productionStatus : "—");
         var c6 = el("td"); c6.appendChild(button("Open", null, function () { open(o.id); }));
         [c1, c2, c3, c4, c5, c6].forEach(function (c) { tr.appendChild(c); });
         body.appendChild(tr);
@@ -161,8 +168,10 @@
     facts.textContent = "";
     var x = current.extras || {};
     [["Customer", o.customerName || "(personal data removed)"], ["E-mail", o.customerEmail || "—"], ["Phone", o.customerPhone || "—"],
-      ["Artist", x.artistName || "—"], ["Track", o.trackTitle || "—"], ["Status", LIFE[x.lifecycle] || x.lifecycle || "—"],
-      ["Payment", (PAY[o.status] || o.status) + " · " + euros(o.amountPaidCents || 0) + " of " + euros(o.totalCents) + " (VAT " + euros(o.vatCents) + ")" + (o.paidAt ? " · " + when(o.paidAt) : "")],
+      ["Artist", x.artistName || "—"], ["Track", o.trackTitle || "—"], ["Status", x.lifecycle ? lifeLabel(o, x.lifecycle) : "—"],
+      ["Payment", o.paymentMethod === "manual"
+        ? (PAY[o.status] || o.status) + " · total " + euros(o.totalCents) + " (VAT " + euros(o.vatCents) + ") · confirmed by " + (o.confirmedBy || "staff") + " " + when(o.confirmedAt) + " · nothing recorded as paid"
+        : (PAY[o.status] || o.status) + " · " + euros(o.amountPaidCents || 0) + " of " + euros(o.totalCents) + " (VAT " + euros(o.vatCents) + ")" + (o.paidAt ? " · " + when(o.paidAt) : "")],
       ["Production", PROD[o.productionStatus] || o.productionStatus], ["Files submitted", when(o.filesSubmittedAt)],
       ["Upload link", o.linkRevokedAt ? "Revoked " + when(o.linkRevokedAt) : "Valid until " + when(o.linkExpiresAt) + " (version " + o.linkVersion + ")"],
       ["Delivery", o.deliveryUrl || "—"]].forEach(function (p) {
@@ -203,7 +212,7 @@
         if (["received", "accepted", "rejected"].indexOf(f.status) >= 0 && ["completed", "in_production"].indexOf(o.productionStatus) < 0) {
           var row = el("div", "form-actions");
           if (f.driveFileId) row.appendChild(link("Preview on Drive", "https://drive.google.com/file/d/" + encodeURIComponent(f.driveFileId) + "/view"));
-          if ((o.slots || []).length > 1 && o.status === "paid") row.appendChild(roleSelect(o, f));
+          if ((o.slots || []).length > 1 && active(o)) row.appendChild(roleSelect(o, f));
           if (f.status !== "accepted") row.appendChild(button("Accept", "btn--primary", function () { post({ action: "check_file", fileId: f.id, accept: true }, "File accepted."); }));
           if (f.status !== "rejected") row.appendChild(button("Ask for a new export", null, function () {
             var note = window.prompt("What is wrong with “" + f.fileName + "”? The customer receives this note by e-mail.");
@@ -229,9 +238,14 @@
     var steps = $("orSteps");
     steps.textContent = "";
     $("orDeliveryBox").hidden = true;
-    if (o.status === "paid") {
+    if (active(o)) {
       if (o.productionStatus === "awaiting_files") {
         steps.appendChild(el("p", "admin-hint", "Waiting for the customer to upload and confirm the files."));
+        if (o.paymentMethod === "manual" && !(o.files || []).length) {
+          steps.appendChild(button("Cancel order (customer will not go ahead)", null, function () {
+            if (window.confirm("Cancel order " + o.reference + "? Its upload link stops working. Nothing is deleted.")) post({ action: "cancel_manual", id: o.id }, "Order cancelled.");
+          }));
+        }
       }
       if (o.productionStatus === "files_submitted") {
         steps.appendChild(button("Mark files received (all required accepted)", "btn--primary", function () { post({ action: "set_status", id: o.id, status: "files_received" }, "Files marked as received."); }));
@@ -253,7 +267,7 @@
         }));
       }
     } else {
-      steps.appendChild(el("p", "admin-hint", o.status === "needs_review" ? "The amount paid does not match the order: check it in the Stripe Dashboard before doing anything." : "Not paid: nothing to do."));
+      steps.appendChild(el("p", "admin-hint", o.status === "needs_review" ? "The amount paid does not match the order: check it in the Stripe Dashboard before doing anything." : "Not active (not paid online, not confirmed by staff): nothing to do."));
     }
     var events = $("orEvents");
     events.textContent = "";
@@ -281,7 +295,7 @@
       if (pending) box.appendChild(el("p", "admin-hint", pending + " file(s) wait for your decision below."));
     }
     box.appendChild(el("p", "admin-hint", "No model is calibrated on MRKLL material yet: suggestions are rule-based hints, never applied automatically. Customer audio is not sent to any third-party service."));
-    if (o.status === "paid" && ["files_submitted", "files_received"].indexOf(o.productionStatus) >= 0) {
+    if (active(o) && ["files_submitted", "files_received"].indexOf(o.productionStatus) >= 0) {
       var row = el("div", "form-actions");
       row.appendChild(button("Analyse again", null, function () { post({ action: "reprocess", id: o.id }, current.workerEnabled ? "Analysis queued for the studio worker." : "Analysis done."); }));
       if (current.workerEnabled) row.appendChild(button("Quick analysis now (no worker)", null, function () { post({ action: "reprocess", id: o.id, inline: true }, "Quick analysis done."); }));
@@ -358,7 +372,7 @@
       if ((c.alternatives || []).length) wrap.appendChild(el("span", "admin-hint", "Alternatives: " + c.alternatives.map(function (a) { return catLabel(a.category) + " " + pct(a.score); }).join(" · ")));
       wrap.appendChild(el("span", "admin-hint", "Model: " + c.model + (c.calibrated ? " (calibrated)" : " (not calibrated — scores are not probabilities)")));
     }
-    if (o.status === "paid" && ["in_production", "completed"].indexOf(o.productionStatus) < 0) {
+    if (active(o) && ["in_production", "completed"].indexOf(o.productionStatus) < 0) {
       var row = el("div", "form-actions");
       if (!decided) row.appendChild(button("Approve " + catLabel(c.category), "btn--primary", function () { post({ action: "classify", classificationId: c.id, decision: "approve" }, "Suggestion approved."); }));
       var sel = categorySelect(decided ? c.finalCategory : c.category);
@@ -376,10 +390,12 @@
   $("orRefresh").addEventListener("click", function () { list(); });
   $("orClose").addEventListener("click", function () { $("orDetail").hidden = true; current = null; });
   $("orRenew").addEventListener("click", function () {
-    if (current && window.confirm("Send " + current.order.customerEmail + " a new upload link? The current link stops working.")) post({ action: "link", id: current.order.id, mode: "renew", days: 30 }, "New link sent.");
+    if (current && window.confirm("Send " + current.order.customerEmail + " a new upload link? The current link stops working.")) post({ action: "link", id: current.order.id, mode: "renew", days: 30 }, "New link created.");
   });
   $("orRevoke").addEventListener("click", function () {
     if (current && window.confirm("Revoke the upload link? The customer can no longer upload until you send a new one.")) post({ action: "link", id: current.order.id, mode: "revoke" }, "Link revoked.");
   });
   document.addEventListener("mrkll:admin-signed-in", function () { list(); });
+  // An order confirmed from a WhatsApp request (js/admin-requests.js).
+  document.addEventListener("mrkll:orders-changed", function () { list(true); });
 })();

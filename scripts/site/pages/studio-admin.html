@@ -1,11 +1,11 @@
 <!--{
   "title": "Studio agenda — MRKLL staff",
-  "description": "Private staff area of MRKLL Studios: technician agenda for studio rentals, internal use, maintenance and closures.",
+  "description": "Private staff area of MRKLL Studios: technician agenda, WhatsApp requests and Mixing & Mastering orders.",
   "robots": "noindex, nofollow",
   "referrer": "no-referrer",
   "chrome": false,
   "bodyClass": "admin-page",
-  "scripts": ["js/admin.js", "js/audio-analysis.js", "js/admin-orders.js"]
+  "scripts": ["js/admin.js", "js/order-config.js", "js/audio-analysis.js", "js/admin-orders.js", "js/admin-requests.js"]
 }-->
 <!-- Staff only. Every request is checked on the server (/api/admin/*,
      signed HttpOnly session cookie); this page holds no data by itself.
@@ -52,11 +52,12 @@
         </div>
         <button type="button" class="btn btn--primary" id="agAdd">Add entry</button>
       </div>
-      <p class="admin-hint">One room for everything: recording sessions booked online, studio rentals, internal use, maintenance and closures. Times are Barcelona time. A 30-minute cleaning buffer follows every rental and internal use.</p>
+      <p class="admin-hint">One room for everything: recording sessions (booked online or confirmed by staff), studio rentals, internal use, maintenance and closures. Times are Barcelona time. A 30-minute cleaning buffer follows every rental and internal use.</p>
       <ul class="admin-legend" aria-label="Entry types">
         <li><i class="ag-dot" data-kind="recording"></i>Recording (online, read-only)</li>
         <li><i class="ag-dot" data-kind="hold"></i>Payment in progress</li>
         <li><i class="ag-dot" data-kind="rental"></i>Studio rental</li>
+        <li><i class="ag-dot" data-kind="session"></i>Recording session (staff)</li>
         <li><i class="ag-dot" data-kind="internal"></i>Internal use</li>
         <li><i class="ag-dot" data-kind="maintenance"></i>Maintenance</li>
         <li><i class="ag-dot" data-kind="closure"></i>Closure / holiday</li>
@@ -73,6 +74,7 @@
             <label for="ag-kind">Type</label>
             <select id="ag-kind" name="kind" required>
               <option value="rental">Studio rental (confirmed)</option>
+              <option value="recording">Recording session (confirmed by staff)</option>
               <option value="internal">Internal use</option>
               <option value="maintenance">Maintenance</option>
               <option value="closure">Closure</option>
@@ -133,13 +135,128 @@
       </div>
     </section>
 
+    <!-- WhatsApp requests (migration 9) -->
+    <section class="admin-card" id="requests" aria-labelledby="requests-title">
+      <div class="admin-head">
+        <h2 id="requests-title" class="h3">WhatsApp requests</h2>
+        <button type="button" class="btn btn--secondary btn--small" id="rqRefresh">Refresh</button>
+      </div>
+      <p class="admin-hint">Registered on the website before the customer opened WhatsApp. Find a request by the reference (MRK-R-…) in the customer's message. A request reserves nothing and never blocks the calendar: several customers may ask for the same time, and only a confirmation here books it. Names, e-mails and phone numbers are only in WhatsApp — copy them in when you confirm. Unconfirmed requests expire when their time has passed and are deleted after 90 days.</p>
+      <div class="rq-tabs" role="group" aria-label="Request status">
+        <button type="button" class="rq-tab" data-rq-status="open" aria-pressed="true">Open <span>0</span></button>
+        <button type="button" class="rq-tab" data-rq-status="prepared" aria-pressed="false">Pending <span>0</span></button>
+        <button type="button" class="rq-tab" data-rq-status="contacted" aria-pressed="false">Contacted <span>0</span></button>
+        <button type="button" class="rq-tab" data-rq-status="confirmed" aria-pressed="false">Confirmed <span>0</span></button>
+        <button type="button" class="rq-tab" data-rq-status="declined" aria-pressed="false">Declined <span>0</span></button>
+        <button type="button" class="rq-tab" data-rq-status="cancelled" aria-pressed="false">Withdrawn <span>0</span></button>
+        <button type="button" class="rq-tab" data-rq-status="expired" aria-pressed="false">Expired <span>0</span></button>
+      </div>
+      <form class="rq-filters" id="rqFilters" novalidate>
+        <div class="field">
+          <label for="rq-search">Reference</label>
+          <input type="search" id="rq-search" maxlength="20" placeholder="MRK-R-…" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="rq-kind">Service</label>
+          <select id="rq-kind">
+            <option value="">All</option>
+            <option value="recording">Recording</option>
+            <option value="rental">Studio rental</option>
+            <option value="mix">Mix &amp; Master</option>
+            <option value="project">Project</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="rq-from">From</label>
+          <input type="date" id="rq-from">
+        </div>
+        <div class="field">
+          <label for="rq-to">To</label>
+          <input type="date" id="rq-to">
+        </div>
+        <button type="submit" class="btn btn--secondary btn--small">Search</button>
+      </form>
+      <p class="form-status" id="rqStatus" role="status" aria-live="polite"></p>
+      <div class="or-table-wrap">
+        <table class="or-table">
+          <thead><tr><th scope="col">Reference</th><th scope="col">Service</th><th scope="col">Requested time</th><th scope="col">Price</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Open</span></th></tr></thead>
+          <tbody id="rqList"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="admin-card" id="rqDetail" aria-labelledby="rq-detail-title" tabindex="-1" hidden>
+      <div class="admin-head">
+        <h2 id="rq-detail-title" class="h3">Request</h2>
+        <button type="button" class="btn btn--secondary btn--small" id="rqClose">Close</button>
+      </div>
+      <dl class="ag-summary" id="rqFacts"></dl>
+      <ul class="rq-conflicts" id="rqConflicts" hidden></ul>
+      <p class="form-status" id="rqDetailStatus" role="status" aria-live="polite"></p>
+      <div class="form-actions" id="rqActions"></div>
+
+      <form class="form" id="rqBookingForm" novalidate hidden>
+        <h3 class="h4">Confirm as a booking</h3>
+        <p class="admin-hint">The agenda is checked again when you confirm (overlaps, 30-minute cleaning buffer, closures). If the time is no longer free nothing changes and the request stays open.</p>
+        <div class="form-grid">
+          <div class="field span-2" id="rqKindField" hidden>
+            <label for="rq-bkind">Book as</label>
+            <select id="rq-bkind">
+              <option value="recording">Recording session</option>
+              <option value="rental">Studio rental</option>
+            </select>
+          </div>
+          <div class="field"><label for="rq-start-date">Start date</label><input type="date" id="rq-start-date" required></div>
+          <div class="field"><label for="rq-start-time">Start time</label><input type="time" id="rq-start-time" step="900" required></div>
+          <div class="field"><label for="rq-end-date">End date</label><input type="date" id="rq-end-date" required></div>
+          <div class="field"><label for="rq-end-time">End time</label><input type="time" id="rq-end-time" step="900" required></div>
+          <div class="field span-2"><label for="rq-name">Client or artist</label><input type="text" id="rq-name" maxlength="120" autocomplete="off" required></div>
+          <div class="field"><label for="rq-email">E-mail (optional)</label><input type="email" id="rq-email" maxlength="254" autocomplete="off"></div>
+          <div class="field"><label for="rq-phone">Phone (optional)</label><input type="tel" id="rq-phone" maxlength="40" autocomplete="off"></div>
+          <div class="field"><label for="rq-price">Amount, € VAT included</label><input type="number" id="rq-price" min="0" max="100000" step="0.01" inputmode="decimal"></div>
+          <div class="field span-2"><label for="rq-note">Note (optional)</label><textarea id="rq-note" maxlength="900" rows="2"></textarea></div>
+          <div class="field span-2" id="rqShortField" hidden>
+            <label class="check" for="rq-short"><input type="checkbox" id="rq-short"> <span>Short-notice exception: confirm although it starts in less than 24 hours. Recorded in the change log; overlaps, buffer and closures are still checked.</span></label>
+          </div>
+        </div>
+        <div class="form-actions"><button type="submit" class="btn btn--primary">Confirm booking</button></div>
+      </form>
+
+      <form class="form" id="rqOrderForm" novalidate hidden>
+        <h3 class="h4">Confirm the Mixing &amp; Mastering order</h3>
+        <p class="admin-hint">The order becomes “Confirmed — awaiting files”. No online payment: nothing is recorded as paid, and payment is arranged directly with the customer. A private upload link is created for the customer.</p>
+        <div class="form-grid">
+          <div class="field span-2"><label for="rq-service">Service</label><select id="rq-service"></select></div>
+          <div class="field"><label for="rq-total">Total, € VAT included</label><input type="number" id="rq-total" min="0" step="0.01" inputmode="decimal" required></div>
+          <div class="field"><label for="rq-days">Upload link valid for (days)</label><input type="number" id="rq-days" min="1" max="365" step="1" value="60"></div>
+          <div class="field"><label for="rq-oname">Customer name</label><input type="text" id="rq-oname" maxlength="100" autocomplete="off" required></div>
+          <div class="field"><label for="rq-oemail">E-mail</label><input type="email" id="rq-oemail" maxlength="254" autocomplete="off" required></div>
+          <div class="field"><label for="rq-ophone">Phone (optional)</label><input type="tel" id="rq-ophone" maxlength="30" autocomplete="off"></div>
+          <div class="field"><label for="rq-track">Track title (optional)</label><input type="text" id="rq-track" maxlength="120" autocomplete="off"></div>
+          <div class="field span-2"><label for="rq-artist">Artist (optional)</label><input type="text" id="rq-artist" maxlength="100" autocomplete="off"></div>
+          <div class="field span-2"><label class="check" for="rq-send"><input type="checkbox" id="rq-send"> <span>Also e-mail the upload link to the customer</span></label></div>
+        </div>
+        <div class="form-actions"><button type="submit" class="btn btn--primary">Confirm order</button></div>
+      </form>
+
+      <div class="rq-link" id="rqLinkBox" hidden>
+        <h3 class="h4">Upload link</h3>
+        <p class="admin-hint" id="rqLinkHint"></p>
+        <div class="form-actions">
+          <input type="text" id="rq-link" readonly aria-label="Private upload link">
+          <button type="button" class="btn btn--secondary btn--small" id="rqCopy">Copy link</button>
+          <a class="btn btn--primary btn--small" id="rqLinkWa" href="https://wa.me/" target="_blank" rel="noopener noreferrer" hidden>Share on WhatsApp</a>
+        </div>
+      </div>
+    </section>
+
     <!-- Mixing & Mastering orders -->
     <section class="admin-card" id="orders" aria-labelledby="orders-title">
       <div class="admin-head">
         <h2 id="orders-title" class="h3">Mixing &amp; Mastering orders</h2>
         <button type="button" class="btn btn--secondary btn--small" id="orRefresh">Refresh</button>
       </div>
-      <p class="admin-hint">Paid online. Production never starts by itself: check the files, then move the order forward. Originals are in the order's Google Drive folder (01_ORIGINALS, never changed); organised copies appear when you accept or classify a file.</p>
+      <p class="admin-hint">Paid online, or confirmed by staff from a WhatsApp request (no online payment — shown as “Confirmed by staff”). Production never starts by itself: check the files, then move the order forward. Originals are in the order's Google Drive folder (01_ORIGINALS, never changed); organised copies appear when you accept or classify a file.</p>
       <label class="admin-hint or-archived" for="orArchived"><input type="checkbox" id="orArchived"> Show archived orders</label>
       <p class="form-status" id="orStatus" role="status" aria-live="polite"></p>
       <div class="or-table-wrap">

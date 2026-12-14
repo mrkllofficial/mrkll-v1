@@ -210,7 +210,7 @@ test("the MRKLL motto appears exactly as approved, and the old line is gone", ()
 test("studio rental: a request form, separate from recording sessions, with no public ID upload and only the approved prices", () => {
   const s = read("studio-rental.html");
   assert.match(s, /<form class="summary-card rental-form" id="rentalForm" method="post"/);
-  assert.match(s, /Request Confirmation on WhatsApp/);
+  assert.match(s, /data-wa-request>Register Request<\/button>/);
   assert.doesNotMatch(s, /type="file"/, "no document upload");
   assert.doesNotMatch(s, /checkout\.html/, "rental never starts the session checkout");
   const prices = [...s.matchAll(/€(\d+(?:\.\d{2})?)/g)].map((m) => m[1]);
@@ -220,13 +220,13 @@ test("studio rental: a request form, separate from recording sessions, with no p
   assert.match(s, /10:00 – 23:00/, "opening hours to 23:00");
   assert.match(s, /<span class="rate-time">Full day<\/span><span class="rate-price">€149\.90<\/span><span class="rate-note">8 hours<\/span>/, "full day = 8 hours");
   assert.match(s, /One fixed price per rental, VAT included/);
-  assert.match(s, /Prepared[\s\S]*Sent[\s\S]*Confirmed[\s\S]*Declined/, "the request → confirmation states are explained");
+  assert.match(s, /Registered[\s\S]*Sent[\s\S]*Confirmed[\s\S]*Declined/, "the request → confirmation states are explained");
   assert.ok(s.includes('<script src="js/rental.js" defer></script>') || /<script src="js\/rental\.js"/.test(s), "rental script");
   const config = read("js/site-config.js");
   assert.doesNotMatch(config, /assistedSessionsFrom/, "no public limit on session hours");
   const rental = read("js/rental.js");
-  assert.match(rental, /wa\.reference\("rental"/);
-  assert.doesNotMatch(rental, /\/api\/contact/, "the rental request goes to WhatsApp, not to the server");
+  assert.match(rental, /register\(\{ kind: "rental", serviceId: state\.duration, date: when\.date, time: when\.time, compose: compose \}\)/,
+    "only duration, date and time are registered; the rest goes only into the customer's WhatsApp message");
   assert.match(rental, /\/api\/availability\?package=/, "availability is read-only");
   assert.doesNotMatch(rental, /method: "POST"[\s\S]*\/api\/checkout|\/api\/checkout/, "no checkout call");
   assert.ok(read("sitemap.xml").includes("https://mrkll.com/studio-rental.html"));
@@ -346,13 +346,14 @@ test("WhatsApp-first: every public booking journey ends in a WhatsApp request, n
   };
   for (const [page, script] of Object.entries(JOURNEYS)) {
     const html = read(page);
-    assert.match(html, /<button type="submit"[^>]*data-wa-request[^>]*>Request Confirmation on WhatsApp<\/button>/, `${page}: WhatsApp button`);
+    assert.match(html, /<button type="submit"[^>]*data-wa-request[^>]*>Register Request<\/button>/, `${page}: step 1 — register the request`);
     assert.ok(html.indexOf('src="js/whatsapp.js"') >= 0 && html.indexOf('src="js/whatsapp.js"') < html.indexOf(`src="${script}"`), `${page}: whatsapp.js loads first`);
     assert.match(html, /data-whatsapp-preview/, `${page}: the message can be reviewed before sending`);
     assert.doesNotMatch(html, /<form[^>]*action="https?:/, `${page}: the form is never sent to another site`);
     const js = read(script);
     assert.match(js, /MRKLLWhatsApp/, `${script}: uses js/whatsapp.js`);
-    assert.doesNotMatch(js, /create-checkout-session|mix-orders\?op=create|\/api\/contact|window\.location\.assign/, `${script}: no payment, no server request, no redirect`);
+    assert.match(js, /wa\.createRequestFlow\(/, `${script}: two steps — register, then open WhatsApp`);
+    assert.doesNotMatch(js, /create-checkout-session|mix-orders\?op=create|window\.location\.assign|wa\.open\(|createSender/, `${script}: no payment, no redirect, WhatsApp never opened by itself`);
   }
   // No public page offers or describes an online payment any more (the
   // internal payment status pages and the staff/upload pages aside).

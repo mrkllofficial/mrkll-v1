@@ -9,7 +9,21 @@
 //        { action: "cancel", entryType: "booking" | "blackout", id }
 //        → 200 { saved: { entryType, id, reference, start, end } } | { cancelled: {...} }
 //
-// kind: rental | internal (the room is booked) | maintenance | closure.
+// kind: rental | recording | internal (the room is booked) | maintenance | closure.
+//
+// WhatsApp booking requests (migration 9), same session and same rules:
+//   GET  ?view=requests[&status=open|prepared|contacted|confirmed|declined|cancelled|expired]
+//        [&kind=rental|recording|mix|project][&from=YYYY-MM-DD&to=YYYY-MM-DD][&q=reference]
+//        → 200 { staff, items: [...], counts: {...} }
+//   GET  ?request=<uuid> → 200 { staff, request }
+//   POST { action: "request_status", id, status: "contacted" | "declined" | "cancelled", note? }
+//   POST { action: "request_confirm", id, name, email?, phone?, note?, shortNotice,
+//          bookingKind? (project requests), startDate?, startTime?, endDate?, endTime?, priceCents? }
+//        → 200 { request }   (Mix & Master requests: /api/admin/orders action "confirm_request")
+// Confirmation re-checks the real calendar under the agenda's table locks
+// (409 AGENDA_CONFLICT: nothing changes, the request stays open). Less than
+// 24 hours before the start it needs shortNotice: true (409
+// REQUEST_SHORT_NOTICE otherwise); the exception is stored in the audit log.
 // Overlaps are refused by the database under table locks, with a message
 // that says what is in the way (409 AGENDA_CONFLICT); nothing is ever
 // overwritten. Every change is written to the audit log with the staff
@@ -29,7 +43,9 @@ const security = require("../_lib/security");
 const auth = require("../_lib/admin-auth");
 const db = require("../_lib/db");
 
-const KINDS = new Set(["rental", "internal", "maintenance", "closure"]);
+const KINDS = new Set(["rental", "recording", "internal", "maintenance", "closure"]);
+const REQUEST_STATUSES = new Set(["open", "prepared", "contacted", "confirmed", "declined", "cancelled", "expired"]);
+const REQUEST_KINDS = new Set(["rental", "recording", "mix", "project"]);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -42,6 +58,11 @@ const AGENDA_ERRORS = {
   AGENDA_IN_PAST: [400, "This time is in the past."],
   AGENDA_TOO_LONG: [400, "This entry is too long."],
   INVALID_RANGE: [400, "Invalid date range."],
+  REQUEST_NOT_FOUND: [404, "This request no longer exists. Reload the list."],
+  REQUEST_NOT_OPEN: [409, "This request has already been handled."],
+  REQUEST_WRONG_KIND: [409, "This request cannot be confirmed this way."],
+  REQUEST_SHORT_NOTICE: [409, "This starts in less than 24 hours. Tick the short-notice exception to confirm it."],
+  REQUEST_INVALID: [400, "Please check the form."],
 };
 
 function validDate(value) {
@@ -79,6 +100,41 @@ function validateEntry(body) {
   };
 }
 
+// Returns { data } or { problem } for a request confirmation.
+function validateConfirm(body) {
+  if (!security.isUuid(body.id)) return { problem: "Unknown request." };
+  const name = text(body.name, 120);
+  const email = text(body.email, 254);
+  const phone = text(body.phone, 40);
+  const note = text(body.note, 900);
+  if (name === null || email === null || phone === null || note === null) return { problem: "A field is too long." };
+  if (!name) return { problem: "Enter the name of the client or artist." };
+  if (body.bookingKind !== undefined && body.bookingKind !== null && !["recording", "rental"].includes(body.bookingKind)) {
+    return { problem: "Choose Recording session or Studio rental." };
+  }
+  const times = ["startDate", "startTime", "endDate", "endTime"].map((f) => body[f]);
+  const given = times.filter((v) => v !== undefined && v !== null && v !== "").length;
+  if (given !== 0 && given !== 4) return { problem: "Enter the start and the end, or leave all four empty to keep the requested time." };
+  if (given === 4) {
+    if (!validDate(body.startDate) || !validDate(body.endDate)) return { problem: "Enter valid dates." };
+    if (!TIME_RE.test(body.startTime) || !TIME_RE.test(body.endTime)) return { problem: "Enter valid times (HH:MM)." };
+  }
+  let priceCents = null;
+  if (body.priceCents !== undefined && body.priceCents !== null && body.priceCents !== "") {
+    priceCents = Number(body.priceCents);
+    if (!Number.isInteger(priceCents) || priceCents < 0 || priceCents > 10000000) return { problem: "The amount is not valid." };
+  }
+  if (typeof body.shortNotice !== "boolean") return { problem: "Missing short-notice choice." };
+  return {
+    data: {
+      id: body.id, bookingKind: body.bookingKind || null,
+      startDate: given ? body.startDate : null, startTime: given ? body.startTime : null,
+      endDate: given ? body.endDate : null, endTime: given ? body.endTime : null,
+      name, email: email || null, phone: phone || null, note: note || null, priceCents, shortNotice: body.shortNotice,
+    },
+  };
+}
+
 function agendaError(res, error) {
   if (error && error.code === "P0001") {
     const code = String(error.message || "").trim();
@@ -87,6 +143,10 @@ function agendaError(res, error) {
       const detail = typeof error.detail === "string" && error.detail ? error.detail : undefined;
       return sendError(res, known[0], code, known[1], detail ? { detail } : {});
     }
+  }
+  if (error && (error.code === "42883" || error.code === "42P01" || error.code === "PGRST202")) {
+    log("warn", "admin_requests_not_installed", { code: error.code });
+    return sendError(res, 503, "REQUESTS_NOT_INSTALLED", "WhatsApp requests need database migration 9, which has not been applied yet.");
   }
   log("error", "admin_agenda_failed", { message: error && error.message, code: error && error.code });
   return sendError(res, 503, "SERVICE_UNAVAILABLE", "The agenda is temporarily unavailable. Nothing was changed.");
@@ -125,6 +185,33 @@ function createAgendaHandler({
 
     if (req.method === "GET") {
       const q = getQuery(req);
+      if (q.request !== undefined) {
+        if (!security.isUuid(q.request)) return sendError(res, 400, "INVALID_INPUT", "Unknown request.");
+        try {
+          const request = await repository.requestGet(q.request);
+          if (!request) return sendError(res, 404, "REQUEST_NOT_FOUND", AGENDA_ERRORS.REQUEST_NOT_FOUND[1]);
+          return sendJson(res, 200, { staff: session.name, request });
+        } catch (error) {
+          return agendaError(res, error);
+        }
+      }
+      if (q.view === "requests") {
+        const status = q.status || null;
+        const kind = q.kind || null;
+        const from = q.from || null;
+        const to = q.to || null;
+        const search = typeof q.q === "string" ? q.q.trim().slice(0, 20) : "";
+        if ((status && !REQUEST_STATUSES.has(status)) || (kind && !REQUEST_KINDS.has(kind))
+            || (from && !validDate(from)) || (to && !validDate(to)) || (from && to && to < from)) {
+          return sendError(res, 400, "INVALID_INPUT", "Unknown filter.");
+        }
+        try {
+          const list = await repository.requestAdminList(status, kind, from, to, search || null, 200);
+          return sendJson(res, 200, { staff: session.name, items: list.items || [], counts: list.counts || {} });
+        } catch (error) {
+          return agendaError(res, error);
+        }
+      }
       if (!validDate(q.from) || !validDate(q.to) || q.to < q.from || daysBetween(q.from, q.to) > 62) {
         return sendError(res, 400, "INVALID_INPUT", "Choose a period of at most 62 days.");
       }
@@ -173,6 +260,24 @@ function createAgendaHandler({
         log("info", "admin_agenda_cancel", { staff: session.name, entryType: body.entryType, id: body.id });
         return sendJson(res, 200, { cancelled: { entryType: r.entry_type, id: r.id, reference: r.reference || null } });
       }
+      if (body.action === "request_status") {
+        if (!security.isUuid(body.id) || !["contacted", "declined", "cancelled"].includes(body.status)) {
+          return sendError(res, 400, "INVALID_INPUT", "Unknown request or status.");
+        }
+        const note = text(body.note, 500);
+        if (note === null) return sendError(res, 400, "INVALID_INPUT", "The note is too long.");
+        const request = await repository.requestSetStatus(body.id, body.status, note || null, session.name);
+        log("info", "admin_request_status", { staff: session.name, id: body.id, status: body.status });
+        return sendJson(res, 200, { request });
+      }
+      if (body.action === "request_confirm") {
+        const { data, problem } = validateConfirm(body);
+        if (problem) return sendError(res, 400, "INVALID_INPUT", problem);
+        const request = await repository.requestConfirmBooking(data.id, data.bookingKind, data.startDate, data.startTime,
+          data.endDate, data.endTime, data.name, data.email, data.phone, data.priceCents, data.note, data.shortNotice, session.name);
+        log("info", "admin_request_confirmed", { staff: session.name, id: data.id, shortNotice: request && request.shortNotice === true });
+        return sendJson(res, 200, { request });
+      }
       if (body.action === "create" || body.action === "update") {
         const { data, problem } = validateEntry(body);
         if (problem) return sendError(res, 400, "INVALID_INPUT", problem);
@@ -194,3 +299,4 @@ function createAgendaHandler({
 module.exports = createAgendaHandler();
 module.exports.createAgendaHandler = createAgendaHandler;
 module.exports.validateEntry = validateEntry;
+module.exports.validateConfirm = validateConfirm;

@@ -1,0 +1,265 @@
+"use strict";
+
+// WhatsApp booking requests end to end against the real SQL (migrations 9
+// and 10), on the throw-away database of scripts/db-test.sh:
+// registration (/api/contact?op=request) → staff list/search/detail →
+// contacted / declined → confirmation as a booking (conflict, short
+// notice, audit) → Mix & Master order confirmed without payment → private
+// upload link → upload. Google Drive is SIMULATED (tests/helpers/fake-drive.js):
+// this does not prove that the real Google Drive integration works.
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("crypto");
+const { createPool, createPgRepository } = require("../helpers/pg-repository");
+const { createFakeDrive } = require("../helpers/fake-drive");
+const ev = require("../helpers/stripe-events");
+const { invoke, postJson, SITE } = require("../helpers/http");
+const { createContactRouter, SERVICES } = require("../../api/contact");
+const { createRequestHandler } = require("../../api/_lib/request-create");
+const { createAgendaHandler } = require("../../api/admin/agenda");
+const { createAdminOrdersHandler } = require("../../api/admin/orders");
+const { createOrderUploadHandler } = require("../../api/_lib/mix-order-upload");
+const { createAvailabilityHandler } = require("../../api/availability");
+const auth = require("../../api/_lib/admin-auth");
+
+const DB_URL = process.env.TEST_DATABASE_URL;
+const LINK_SECRET = "order-link-secret-for-tests-only-0123456789";
+const md5 = (b) => crypto.createHash("md5").update(b).digest("hex");
+
+test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DATABASE_URL not set" }, async (t) => {
+  const pool = createPool(DB_URL);
+  const repo = createPgRepository(pool);
+  const owner = new (require("pg").Pool)({ connectionString: DB_URL, max: 1 });
+  const site = () => ({ siteUrl: SITE, allowedOrigins: new Set([SITE]) });
+  const drive = createFakeDrive();
+  const mailer = ev.fakeMailer();
+  const startedAt = new Date();
+  t.after(async () => {
+    // Clean up as the owner (the API role cannot delete orders, by design).
+    await owner.query("update mix_orders set request_id = null where created_at >= $1", [startedAt]);
+    await owner.query("update booking_requests set booking_id = null, mix_order_id = null, status = 'cancelled', decided_at = coalesce(decided_at, now()) where created_at >= $1", [startedAt]);
+    await owner.query("delete from booking_requests where created_at >= $1", [startedAt]);
+    await owner.query("delete from mix_orders where created_at >= $1", [startedAt]);
+    await owner.query("delete from bookings where admin_kind is not null and created_at >= $1", [startedAt]);
+    await owner.end();
+    await pool.end();
+  });
+
+  const contact = createContactRouter({
+    contact: async (req, res) => { res.statusCode = 500; res.end(); },
+    request: createRequestHandler({ projectServices: SERVICES, getSite: site, getRepository: () => repo, getSalt: () => "r".repeat(40), env: {} }),
+  });
+  const env = { ADMIN_PASSWORD_HASH: await auth.hashPassword("staff password", { N: 16384 }), ADMIN_SESSION_SECRET: "b".repeat(40) };
+  const agenda = createAgendaHandler({ env, getSite: site, getRepository: () => repo });
+  const admin = createAdminOrdersHandler({
+    env, getSite: site, getRepository: () => repo, getSecret: () => LINK_SECRET,
+    getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, getDrive: () => drive,
+  });
+  const upload = createOrderUploadHandler({
+    getRepository: () => repo, getDrive: () => drive, getSite: site, getSecret: () => LINK_SECRET,
+    getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: {},
+  });
+  const availability = createAvailabilityHandler({ getRepository: () => repo });
+  const cookie = `__Host-mrkll_admin=${auth.createSessionToken("Carlo", auth.getAdminConfig(env))}`;
+  const staffGet = (query) => invoke(agenda, { method: "GET", query, headers: { cookie } });
+  const staffPost = (body) => postJson(agenda, body, { headers: { cookie } });
+  const ordersPost = (body) => postJson(admin, body, { headers: { cookie } });
+
+  // POST /api/contact?op=request, as the browser sends it.
+  const postRequest = (body, ip) => invoke(contact, {
+    method: "POST", url: "/api/contact?op=request", query: { op: "request" },
+    headers: { "content-type": "application/json", origin: SITE, "x-real-ip": ip }, body,
+  });
+  let n = 0;
+  const register = async (o, ip) => {
+    n += 1;
+    const body = { clientRef: `Wtest${crypto.randomBytes(8).toString("hex")}-${n}`, website: "", elapsedMs: 6000, ...o };
+    const r = await postRequest(body, ip || `100.80.0.${n}`);
+    return { ...r, body };
+  };
+  const register200 = async (o) => {
+    const r = await register(o);
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const row = (await owner.query("select * from booking_requests where reference = $1", [r.json.reference])).rows[0];
+    return { ...r.json, row, clientRef: r.body.clientRef };
+  };
+
+  // A free open day well inside the booking window, no holiday.
+  const { rows } = await owner.query(
+    `select d::text as day from (select (now() at time zone 'Europe/Madrid')::date + i as d from generate_series(20, 50) i) x
+      where extract(isodow from d) between 1 and 6
+        and not exists (select 1 from blackout_periods bp
+                        where bp.period && tstzrange(d::timestamp at time zone 'Europe/Madrid', (d + 1)::timestamp at time zone 'Europe/Madrid'))
+        and not exists (select 1 from bookings b where b.status in ('pending_payment','confirmed','needs_review')
+                        and b.during && tstzrange(d::timestamp at time zone 'Europe/Madrid', (d + 1)::timestamp at time zone 'Europe/Madrid'))
+      order by d limit 1`);
+  const day = rows[0].day;
+
+  let rec;
+  await t.test("registration: server reference, price snapshot from the catalogue, no personal data, duplicates keep the reference", async () => {
+    rec = await register200({ kind: "recording", serviceId: "pro", date: day, time: "12:30", name: "Ana", email: "ana@example.com" });
+    assert.match(rec.reference, /^MRK-R-[0-9A-HJKMNP-TV-Z]{8}$/);
+    assert.equal(rec.duplicate, false);
+    assert.equal(rec.row.status, "prepared");
+    assert.equal(rec.row.gross_cents, 12990);
+    assert.equal(rec.row.duration_minutes, 240);
+    assert.match(rec.row.ip_hash, /^[0-9a-f]{64}$/);
+    const personal = Object.keys(rec.row).filter((c) => /customer|name|email|phone|message|^notes?$/.test(c));
+    assert.deepEqual(personal, [], "no column for personal data");
+    assert.ok(!JSON.stringify(rec.row).includes("ana@example.com"));
+    const again = await postRequest({ clientRef: rec.clientRef, kind: "recording", serviceId: "pro", date: day, time: "12:30", website: "", elapsedMs: 9000 }, "100.80.9.9");
+    assert.equal(again.status, 200);
+    assert.equal(again.json.reference, rec.reference, "a retry returns the same reference");
+    assert.equal(again.json.duplicate, true);
+    const count = (await owner.query("select count(*)::int as c from booking_requests where client_ref = $1", [rec.clientRef])).rows[0].c;
+    assert.equal(count, 1, "never a second row");
+  });
+
+  await t.test("registration: refusals are honest and store nothing", async () => {
+    const before = (await owner.query("select count(*)::int as c from booking_requests")).rows[0].c;
+    assert.equal((await register({ kind: "rental", serviceId: "4", date: day })).status, 400, "rental without a time");
+    assert.equal((await register({ kind: "recording", serviceId: "pro", date: "2020-01-10", time: "10:00" })).json.error.code, "REQUEST_IN_PAST");
+    assert.equal((await register({ kind: "recording", serviceId: "pro", date: day, time: "12:00", website: "x" })).json.error.code, "REQUEST_NOT_ACCEPTED");
+    assert.equal((await owner.query("select count(*)::int as c from booking_requests")).rows[0].c, before);
+  });
+
+  let rival;
+  await t.test("requests never block the calendar; overlapping requests coexist and are shown to staff", async () => {
+    rival = await register200({ kind: "rental", serviceId: "4", date: day, time: "13:00" });
+    const av = await invoke(availability, { query: { package: "pro", month: day.slice(0, 7) } });
+    assert.equal(av.status, 200);
+    const slots = av.json.days.find((d) => d.date === day).slots;
+    assert.ok(slots.find((s) => s.start === "12:30").available, "the requested time is still free online");
+    const detail = await staffGet({ request: rec.row.id });
+    assert.equal(detail.status, 200);
+    assert.deepEqual(detail.json.request.overlappingRequests, [rival.reference]);
+    assert.deepEqual(detail.json.request.conflicts, []);
+  });
+
+  await t.test("staff list: open first, counts, search by reference, filters by service and date", async () => {
+    const open = await staffGet({ view: "requests", status: "open" });
+    assert.equal(open.status, 200);
+    assert.ok(open.json.items.some((i) => i.reference === rec.reference));
+    assert.ok(open.json.counts.prepared >= 2);
+    const found = await staffGet({ view: "requests", q: rec.reference.slice(-5) });
+    assert.deepEqual(found.json.items.map((i) => i.reference), [rec.reference]);
+    const rentals = await staffGet({ view: "requests", kind: "rental", from: day, to: day });
+    assert.deepEqual(rentals.json.items.map((i) => i.reference), [rival.reference]);
+    assert.equal((await staffGet({ view: "requests", status: "paid" })).status, 400);
+    assert.equal((await invoke(agenda, { method: "GET", query: { view: "requests" } })).status, 401, "staff only");
+  });
+
+  await t.test("confirm: the booking is created, linked and audited; the overlapping request then cannot be confirmed", async () => {
+    assert.equal((await staffPost({ action: "request_status", id: rec.row.id, status: "contacted" })).json.request.status, "contacted");
+    const ok = await staffPost({ action: "request_confirm", id: rec.row.id, name: "Ana García", email: "ana@example.com", shortNotice: false });
+    assert.equal(ok.status, 200, JSON.stringify(ok.json));
+    const r = ok.json.request;
+    assert.equal(r.status, "confirmed");
+    assert.equal(r.booking.kind, "recording");
+    assert.equal(r.booking.priceCents, 12990, "the snapshot price");
+    const b = (await owner.query("select * from bookings where id = $1", [r.booking.id])).rows[0];
+    assert.equal(b.status, "confirmed");
+    assert.equal(b.admin_kind, "recording");
+    const av = await invoke(availability, { query: { package: "pro", month: day.slice(0, 7) } });
+    assert.equal(av.json.days.find((d) => d.date === day).slots.find((s) => s.start === "12:30").available, false, "now the calendar is blocked");
+    const audit = (await owner.query("select * from admin_audit_log where entity = 'request' and action = 'confirm' and summary->>'reference' = $1", [rec.reference])).rows;
+    assert.equal(audit.length, 1);
+    assert.equal(audit[0].actor, "Carlo");
+    assert.ok(!JSON.stringify(audit[0].summary).includes("ana@example.com"), "no customer data in the audit summary");
+
+    const clash = await staffPost({ action: "request_confirm", id: rival.row.id, name: "Bea", shortNotice: false });
+    assert.equal(clash.status, 409);
+    assert.equal(clash.json.error.code, "AGENDA_CONFLICT");
+    const still = (await owner.query("select status, booking_id from booking_requests where id = $1", [rival.row.id])).rows[0];
+    assert.deepEqual([still.status, still.booking_id], ["prepared", null], "nothing changed: the request stays open, not declined");
+    const shown = await staffGet({ request: rival.row.id });
+    assert.equal(shown.json.request.conflicts.length, 1, "the conflict is shown to staff");
+    const twice = await staffPost({ action: "request_confirm", id: rec.row.id, name: "Ana", shortNotice: false });
+    assert.equal(twice.json.error.code, "REQUEST_NOT_OPEN");
+  });
+
+  await t.test("decline: kept with its note, no longer confirmable", async () => {
+    const d = await staffPost({ action: "request_status", id: rival.row.id, status: "declined", note: "Time taken" });
+    assert.equal(d.json.request.status, "declined");
+    assert.equal(d.json.request.staffNote, "Time taken");
+    assert.equal((await staffPost({ action: "request_confirm", id: rival.row.id, name: "Bea", shortNotice: false })).json.error.code, "REQUEST_NOT_OPEN");
+  });
+
+  await t.test("short notice: refused without the explicit exception; allowed with it, audited, never skipping conflicts", async () => {
+    const soon = (await owner.query(`select to_char(t, 'YYYY-MM-DD') as d, to_char(t, 'HH24:') || lpad((floor(extract(minute from t) / 15) * 15)::int::text, 2, '0') as tm
+                                       from (select (now() + interval '3 hours') at time zone 'Europe/Madrid' as t) x`)).rows[0];
+    const s = await register200({ kind: "rental", serviceId: "2", date: soon.d, time: soon.tm });
+    const refused = await staffPost({ action: "request_confirm", id: s.row.id, name: "Late", shortNotice: false });
+    assert.equal(refused.status, 409);
+    assert.equal(refused.json.error.code, "REQUEST_SHORT_NOTICE");
+    const allowed = await staffPost({ action: "request_confirm", id: s.row.id, name: "Late", shortNotice: true });
+    if (allowed.status === 409 && allowed.json.error.code === "AGENDA_CONFLICT") {
+      // Another booking or closure sits at that time on this database: the
+      // exception never bypasses that check — also the expected behaviour.
+      return;
+    }
+    assert.equal(allowed.status, 200, JSON.stringify(allowed.json));
+    assert.equal(allowed.json.request.shortNotice, true);
+    const audit = (await owner.query("select summary from admin_audit_log where entity = 'request' and action = 'confirm' and summary->>'reference' = $1", [s.reference])).rows[0];
+    assert.equal(audit.summary.short_notice, true);
+  });
+
+  await t.test("Mix & Master: confirmed by staff without payment, private link, e-mail wording, uploads open", async () => {
+    const m = await register200({ kind: "mix", serviceId: "mix-bv" });
+    assert.equal(m.row.starts_at, null);
+    const wrongKind = await staffPost({ action: "request_confirm", id: m.row.id, name: "Ana", shortNotice: false });
+    assert.equal(wrongKind.json.error.code, "REQUEST_WRONG_KIND");
+    const base = { action: "confirm_request", requestId: m.row.id, serviceId: "mix-bv", name: "Ana García", email: "ana@example.com", phone: "+34 600 000 000", track: "Night Drive", sendEmail: true };
+    const mismatch = await ordersPost({ ...base, totalCents: 100 });
+    assert.equal(mismatch.status, 409);
+    assert.equal(mismatch.json.error.code, "ORDER_PRICE_MISMATCH");
+    assert.equal((await owner.query("select count(*)::int as c from mix_orders where created_at >= $1", [startedAt])).rows[0].c, 0, "nothing created");
+
+    const ok = await ordersPost({ ...base, totalCents: m.row.gross_cents });
+    assert.equal(ok.status, 200, JSON.stringify(ok.json));
+    const o = ok.json.order;
+    assert.equal(o.status, "confirmed");
+    assert.equal(o.paymentMethod, "manual");
+    assert.equal(o.confirmedBy, "Carlo");
+    assert.equal(o.paidAt, null);
+    assert.equal(o.amountPaidCents ?? null, null);
+    assert.equal(ok.json.request.status, "confirmed");
+    assert.equal(ok.json.request.mixOrder.reference, o.reference);
+    assert.match(ok.json.uploadUrl, new RegExp(`^${SITE}/upload\\.html#t=[A-Za-z0-9_-]{43}$`));
+    assert.equal(ok.json.emailed, "sent");
+    const row = (await owner.query("select * from mix_orders where id = $1", [o.id])).rows[0];
+    assert.deepEqual([row.paid_at, row.amount_paid_cents, row.stripe_checkout_session_id, row.stripe_payment_intent_id], [null, null, null, null]);
+    assert.notEqual(row.upload_token_hash, ok.json.uploadUrl.split("#t=")[1], "only the hash of the token is stored");
+
+    const mail = mailer.sent[mailer.sent.length - 1];
+    assert.match(mail.subject, /confirmed: upload your files/);
+    assert.match(mail.html + mail.text, /Order confirmed — awaiting files/);
+    assert.doesNotMatch(mail.text.replace(/Nothing is charged[^\n]*/g, ""), /\bpaid\b|payment (received|confirmed)/i);
+    assert.ok(!JSON.stringify(mailer.sent.map((x) => x.subject)).includes(ok.json.uploadUrl), "the link is not in the subject");
+
+    // The same request confirmed again: the same order, never a second one.
+    const again = await ordersPost({ ...base, totalCents: m.row.gross_cents, sendEmail: false });
+    assert.equal(again.status, 200);
+    assert.equal(again.json.created, false);
+    assert.equal(again.json.order.id, o.id);
+
+    // The customer's private link works exactly like a paid order's.
+    const token = again.json.uploadUrl.split("#t=")[1];
+    const view = await postJson(upload, { token, action: "get" });
+    assert.equal(view.status, 200, JSON.stringify(view.json));
+    const bytes = crypto.randomBytes(4000);
+    const s = await postJson(upload, { token, action: "start", slot: "beat", name: "beat.wav", size: bytes.length, mimeType: "audio/wav", md5: md5(bytes) });
+    assert.equal(s.status, 200, JSON.stringify(s.json));
+    drive.receive(s.json.uploadUrl, bytes);
+    const done = await postJson(upload, { token, action: "complete", fileId: s.json.fileId, uploadUrl: s.json.uploadUrl, md5: md5(bytes) });
+    assert.equal(done.status, 200, JSON.stringify(done.json));
+    const old = ok.json.uploadUrl.split("#t=")[1];
+    if (old !== token) assert.equal((await postJson(upload, { token: old, action: "get" })).status >= 400, true, "a replaced link stops working");
+
+    // Staff cannot cancel a manual order once files exist (nothing is deleted).
+    const cancel = await ordersPost({ action: "cancel_manual", id: o.id });
+    assert.equal(cancel.status, 409);
+    assert.equal(cancel.json.error.code, "ORDER_HAS_FILES");
+  });
+});

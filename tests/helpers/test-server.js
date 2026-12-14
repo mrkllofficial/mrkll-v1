@@ -12,7 +12,8 @@ const { createAvailabilityHandler } = require("../../api/availability");
 const { createCheckoutHandler } = require("../../api/create-checkout-session");
 const { createReleaseHoldHandler } = require("../../api/release-hold");
 const { createBookingStatusHandler } = require("../../api/booking-status");
-const { createContactHandler } = require("../../api/contact");
+const { createContactHandler, createContactRouter, SERVICES: CONTACT_SERVICES } = require("../../api/contact");
+const { createRequestHandler } = require("../../api/_lib/request-create");
 const { createSessionHandler } = require("../../api/admin/session");
 const { createAgendaHandler } = require("../../api/admin/agenda");
 const { createDrivePocHandler } = require("../../api/admin/drive-poc");
@@ -48,7 +49,8 @@ function applyVercelHeaders(res, pathname) {
 // orders: { drive, linkSecret, mailer } enables Mixing & Mastering orders (fake Drive client
 //   on the server side; tests route the browser's Google requests). payMixOrder(sessionId)
 //   then delivers a signed checkout.session.completed event to the real webhook handler.
-function startTestServer({ repository, contactMailer = null, admin = null, drive = null, orders = null }) {
+// requests: { minFillMs } options for the WhatsApp request registration (op=request).
+function startTestServer({ repository, contactMailer = null, admin = null, drive = null, orders = null, requests = {} }) {
   const sessions = new Map();
   const log = { create: [], release: [], availability: 0 };
   let base = "";
@@ -87,7 +89,7 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
   // Studio notifications and customer acknowledgements are logged apart.
   const contactSent = [];
   const contactAcks = [];
-  const contact = createContactHandler({
+  const contactForm = createContactHandler({
     getSite: site,
     getRepository: () => repository, // duplicate protection on the real schema
     getEmail: () => ({ apiKey: "test", sender: { email: "studios@mrkll.test", name: "MRKLL" }, studio: { email: "studios@mrkll.test", name: "MRKLL" } }),
@@ -98,6 +100,15 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
   });
   log.contact = contactSent;
   log.contactAck = contactAcks;
+  // WhatsApp booking requests: registered on the real schema (migration 9).
+  const contact = createContactRouter({
+    contact: contactForm,
+    request: createRequestHandler({
+      projectServices: CONTACT_SERVICES, getSite: site, getRepository: () => repository,
+      getSalt: () => "e2e-request-salt-".repeat(3), env: {},
+      minFillMs: requests.minFillMs === undefined ? 2500 : requests.minFillMs,
+    }),
+  });
   const adminEnv = admin ? { ADMIN_PASSWORD_HASH: admin.passwordHash, ADMIN_SESSION_SECRET: admin.secret } : {};
   const orderRoutes = {};
   let webhook = null;

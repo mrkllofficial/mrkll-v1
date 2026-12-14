@@ -1,6 +1,7 @@
 "use strict";
 
-// Repository methods for Mixing & Mastering orders (migrations 6 and 7). One spec,
+// Repository methods for Mixing & Mastering orders (migrations 6, 7, 10) and
+// WhatsApp booking requests (migration 9). One spec,
 // two implementations: Supabase RPC (api/_lib/db.js) and direct PostgreSQL
 // in tests (tests/helpers/pg-repository.js). Every SQL function returns one
 // value (jsonb, uuid, boolean or text).
@@ -50,6 +51,20 @@ const ORDER_METHODS = {
   mixDecideClassification: ["mix_decide_classification", [["p_id", "bigint"], ["p_action", "text"], ["p_category", "text"], ["p_family", "text"], ["p_actor", "text"]]],
   mixAdminArchive: ["mix_admin_archive", [["p_order", "uuid"], ["p_actor", "text"]]],
   mixAdminList2: ["mix_admin_list2", [["p_limit", "int"], ["p_include_archived", "boolean"]]],
+  // migration 9 (WhatsApp booking requests)
+  requestCreate: ["request_create", [["p_client_ref", "text"], ["p_kind", "text"], ["p_service_id", "text"], ["p_service_label", "text"],
+    ["p_start_date", "date"], ["p_start_time", "time"], ["p_duration", "int"], ["p_gross_cents", "int"], ["p_net_cents", "int"],
+    ["p_vat_cents", "int"], ["p_vat_bps", "int"], ["p_ip_hash", "text"]]],
+  requestAdminList: ["request_admin_list", [["p_status", "text"], ["p_kind", "text"], ["p_from", "date"], ["p_to", "date"], ["p_search", "text"], ["p_limit", "int"]]],
+  requestGet: ["request_get", [["p_id", "uuid"]]],
+  requestSetStatus: ["request_set_status", [["p_id", "uuid"], ["p_status", "text"], ["p_note", "text"], ["p_actor", "text"]]],
+  requestConfirmBooking: ["request_confirm_booking", [["p_id", "uuid"], ["p_booking_kind", "text"], ["p_start_date", "date"], ["p_start_time", "time"],
+    ["p_end_date", "date"], ["p_end_time", "time"], ["p_name", "text"], ["p_email", "text"], ["p_phone", "text"], ["p_price_cents", "int"],
+    ["p_note", "text"], ["p_short_notice", "boolean"], ["p_actor", "text"]]],
+  // migration 10 (Mix & Master orders confirmed by staff, no payment)
+  mixConfirmRequest: ["mix_confirm_request", [["p_request", "uuid"], ["p_service_id", "text"], ["p_total_cents", "int"], ["p_name", "text"],
+    ["p_email", "text"], ["p_phone", "text"], ["p_track", "text"], ["p_artist", "text"], ["p_link_days", "int"], ["p_actor", "text"]]],
+  mixAdminCancelManual: ["mix_admin_cancel_manual", [["p_order", "uuid"], ["p_actor", "text"]]],
 };
 
 // Positional arguments of a method, in spec order.
