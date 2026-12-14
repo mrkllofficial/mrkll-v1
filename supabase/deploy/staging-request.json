@@ -1,9 +1,9 @@
 {
   "version": 1,
   "target": "staging",
-  "file": "supabase/inspect/staging_bookings.sql",
-  "sha256": "ea2341e72eb2fca8946b58bdc87c9f0d0f7c7961058cb035f18d2156e12862e5",
-  "request_id": "staging-2026-12-14-inspect-bookings",
-  "reason": "Read-only inspection of the staging bookings (metadata only, nothing applied)",
+  "file": "supabase/maintenance/20261214230000_remove_staging_test_holds.sql",
+  "sha256": "4bbfe973a4aaec23f86135d7e56f7e230c0a54064633375af69e654a8f666647",
+  "request_id": "staging-2026-12-14-cleanup-test-holds",
+  "reason": "Remove the six Stripe test holds from the Preview tests (staging only, guarded)",
   "post_check": "status"
 }
