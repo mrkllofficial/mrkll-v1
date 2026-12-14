@@ -179,6 +179,39 @@ test("upload completion: ownership is decided by the server only", { skip: !DB_U
     assert.equal(driveCalls("trashFile", f.id), 0);
   });
 
+  await t.test("a duplicate completion that finishes first, between the two reads: answered like a replay", async () => {
+    // Deterministic version of the race above: request 2 has already read
+    // the order (file "uploading") when request 1 completes the file.
+    const a = await start(A, "reference_mix", crypto.randomBytes(1600));
+    const f = drive.receive(a.uploadUrl, a.bytes);
+    const events = await received(A.id);
+    let raced = false;
+    const racingRepo = {
+      ...repo,
+      mixFileBySession: async (...args) => {
+        if (!raced) {
+          raced = true;
+          const first = await complete(A, a);
+          assert.equal(first.status, 200, first.body);
+        }
+        return repo.mixFileBySession(...args);
+      },
+    };
+    const racingUpload = createOrderUploadHandler({
+      getRepository: () => racingRepo, getDrive: () => drive, getSite: site, getSecret: () => LINK_SECRET,
+      getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: {},
+    });
+    const second = await postJson(racingUpload, { token: A.token, action: "complete", fileId: a.fileId, uploadUrl: a.uploadUrl, md5: md5(a.bytes) });
+    assert.ok(raced, "the race was exercised");
+    assert.equal(second.status, 200, second.body);
+    assert.equal(second.json.order.files.find((x) => x.id === a.fileId).status, "received");
+    assert.equal(await received(A.id), events + 1, "received exactly once");
+    assert.equal((await fileRow(a.fileId)).drive_file_id, f.id);
+    assert.equal(f.trashed, false);
+    assert.equal(driveCalls("trashFile", f.id), 0);
+    assert.equal((await call(A.token, "remove", { fileId: a.fileId })).status, 200);
+  });
+
   await t.test("invalid or expired upload sessions", async () => {
     const trashedBefore = drive.state.trashed.length;
     const a = await start(A, "adlibs", crypto.randomBytes(2400));

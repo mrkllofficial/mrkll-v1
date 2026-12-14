@@ -300,6 +300,16 @@ function createOrderUploadHandler({
           return dbFail(error, "complete");
         }
         if (!bySession || bySession.id !== fileId || bySession.status !== "uploading") {
+          // A concurrent duplicate request may have completed this same file
+          // between the order read above and this lookup (completion clears
+          // the session hash): same answer as a replay, nothing changes.
+          try {
+            const again = await orders.orderByToken(repository, body.token);
+            const r2 = again && (again.files || []).find((x) => x.id === fileId);
+            if (r2 && (r2.status === "received" || r2.status === "accepted")) return reply(again);
+          } catch (error) {
+            return dbFail(error, "complete");
+          }
           log("warn", "upload_session_mismatch", { orderId: order.id, slot: row.slot });
           return sendError(res, 404, "UPLOAD_NOT_FOUND", "This upload does not belong to your order.");
         }
