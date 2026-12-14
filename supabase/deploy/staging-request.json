@@ -1,9 +1,9 @@
 {
   "version": 1,
   "target": "staging",
-  "file": "supabase/holidays.sql",
-  "sha256": "0717d14b7bf117bcdd10bf60c143d31c0aac0f32892af164af3795201a8723ce",
-  "request_id": "staging-2026-12-08-holidays",
-  "reason": "Apply holidays.sql (17 verified national, Catalan and Barcelona holidays to end of 2027) to staging",
+  "file": "supabase/migrations/20261213000000_occupancy.sql",
+  "sha256": "ee347efe6ef87a862e4336cd23da43d0a723b0251f46598e0a87165233dda86e",
+  "request_id": "staging-2026-12-14-m4",
+  "reason": "Apply migration 4 (20261213000000_occupancy) to staging (project verified by the owner; Production code has no Supabase)",
   "post_check": "status"
 }
