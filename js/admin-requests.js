@@ -22,7 +22,7 @@
 
   var STATUS = { prepared: "Pending", contacted: "Contacted", confirmed: "Confirmed", declined: "Declined", cancelled: "Withdrawn", expired: "Expired" };
   var KIND = { recording: "Recording", rental: "Studio rental", mix: "Mix & Master", project: "Project" };
-  var ORDERS = window.MrkllOrders || { SERVICES: {}, vatOf: function () { return 0; } };
+  var ORDERS = window.MrkllOrders || { SERVICES: {} };
   var state = { status: "open", current: null, busy: false };
 
   function el(tag, cls, text) {
@@ -136,7 +136,7 @@
     fact(dl, "Status", STATUS[q.status] || q.status);
     fact(dl, "Service", (KIND[q.kind] || q.kind) + " · " + (q.serviceLabel || ""));
     fact(dl, "Requested", when(q) + (q.startDate ? " (Barcelona time)" : ""));
-    if (q.grossCents !== null) fact(dl, "Price at registration", euros(q.grossCents) + " VAT included (" + euros(q.netCents) + " + VAT " + euros(q.vatCents) + ")");
+    if (q.grossCents !== null) fact(dl, "Price at registration", euros(q.grossCents) + " VAT included (of which VAT " + euros(q.vatCents) + ", net " + euros(q.netCents) + ")");
     fact(dl, "Registered", q.createdAt);
     fact(dl, "Contacted", q.contactedAt);
     fact(dl, "Decided", q.decidedAt ? q.decidedAt + (q.decidedBy ? " by " + q.decidedBy : "") : "");
@@ -244,7 +244,7 @@
 
   function totalOf(serviceId) {
     var s = ORDERS.SERVICES[serviceId];
-    return s ? s.netCents + ORDERS.vatOf(s.netCents) : null;
+    return s ? s.grossCents : null; // final price, VAT included
   }
 
   function fillOrderForm(q) {

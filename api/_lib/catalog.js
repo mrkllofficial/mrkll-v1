@@ -2,19 +2,24 @@
 
 // MRKLL price catalogue: the ONE server-side source of every price.
 //
-//   * Recording Sessions (paid online): final prices INCLUDING VAT. The
-//     booking database holds the same amounts (supabase/seed.sql, table
-//     packages); the checkout charges the database amount and refuses to
-//     start a payment when it differs from this catalogue (no price drift).
-//   * Studio Rental (request, nothing charged online): final prices
-//     INCLUDING VAT, shown on the page and repeated in the request.
-//   * Mixing & Mastering (paid online): the approved net prices of
-//     migration 6 (table mix_services) + 21 % VAT, charged as two Stripe
-//     lines (net + VAT). Shown publicly as the final total including VAT.
+// Pricing rule (approved December 2026): every customer price is the FINAL
+// price INCLUDING 21 % VAT and ends in ,89 (€69.89, €107.89 …). The
+// customer pays exactly that amount; VAT is never added on top. The net
+// amount and the VAT are worked out backwards from it (splitGross) and
+// only shown as a breakdown.
+//
+//   * Recording Sessions: the booking database holds the same amounts
+//     (table packages, migration 11 / supabase/seed.sql); the checkout
+//     refuses to start a payment when they differ from this catalogue.
+//   * Studio Rental: shown on the page and repeated in the request.
+//   * Mixing & Mastering: the database holds the same totals (table
+//     mix_services.gross_cents, migration 11), with net and VAT derived
+//     the same way.
 //
 // The site generator (scripts/site/build.js) renders every page price from
-// this module; tests compare it with seed.sql, migration 6 and the browser
-// display copy (js/order-config.js). The browser never decides an amount.
+// this module; tests compare it with seed.sql, migration 11 and the
+// browser display copy (js/order-config.js). The browser never decides an
+// amount.
 //
 // Tax: every service here is supplied from the studio in Barcelona to
 // consumers, so Spanish IVA at the general rate (21 %) is applied to each
@@ -28,28 +33,36 @@ const TAX = {
   ES_IVA_GENERAL: { code: "ES_IVA_GENERAL", label: "IVA", bps: 2100 },
 };
 
-// VAT-inclusive prices (gross).
+// Final prices, VAT INCLUDED (gross), in cents. Each ends in ,89.
 const RECORDING = {
-  starter: { name: "Recording Starter", minutes: 120, grossCents: 6990, tax: TAX.ES_IVA_GENERAL },
-  pro: { name: "Recording Pro", minutes: 240, grossCents: 12990, tax: TAX.ES_IVA_GENERAL },
-  legend: { name: "Recording Legend", minutes: 360, grossCents: 18990, tax: TAX.ES_IVA_GENERAL },
+  starter: { name: "Recording Starter", minutes: 120, grossCents: 6989, tax: TAX.ES_IVA_GENERAL },
+  pro: { name: "Recording Pro", minutes: 240, grossCents: 12989, tax: TAX.ES_IVA_GENERAL },
+  legend: { name: "Recording Legend", minutes: 360, grossCents: 18989, tax: TAX.ES_IVA_GENERAL },
 };
 
 const RENTAL = {
-  "2": { label: "2 hours", minutes: 120, grossCents: 3990, tax: TAX.ES_IVA_GENERAL },
-  "4": { label: "4 hours", minutes: 240, grossCents: 7490, tax: TAX.ES_IVA_GENERAL },
-  "6": { label: "6 hours", minutes: 360, grossCents: 10990, tax: TAX.ES_IVA_GENERAL },
-  day: { label: "Full day — 8 hours", minutes: 480, grossCents: 14990, tax: TAX.ES_IVA_GENERAL },
+  "2": { label: "2 hours", minutes: 120, grossCents: 3989, tax: TAX.ES_IVA_GENERAL },
+  "4": { label: "4 hours", minutes: 240, grossCents: 7489, tax: TAX.ES_IVA_GENERAL },
+  "6": { label: "6 hours", minutes: 360, grossCents: 10989, tax: TAX.ES_IVA_GENERAL },
+  day: { label: "Full day — 8 hours", minutes: 480, grossCents: 14989, tax: TAX.ES_IVA_GENERAL },
 };
 
-// VAT-exclusive approved prices (net), as in migration 6.
 const MIX = {
-  "mix-bv": { name: "Mix — Beat + Vocals", netCents: 8900, tax: TAX.ES_IVA_GENERAL },
-  "mix-stems": { name: "Mix — Full Stems", netCents: 11900, tax: TAX.ES_IVA_GENERAL },
-  master: { name: "Mastering", netCents: 4900, tax: TAX.ES_IVA_GENERAL },
-  "mixmaster-bv": { name: "Mix + Master — Beat + Vocals", netCents: 13800, tax: TAX.ES_IVA_GENERAL },
-  "mixmaster-stems": { name: "Mix + Master — Full Stems", netCents: 16800, tax: TAX.ES_IVA_GENERAL },
+  "mix-bv": { name: "Mix — Beat + Vocals", grossCents: 10789, tax: TAX.ES_IVA_GENERAL },
+  "mix-stems": { name: "Mix — Full Stems", grossCents: 14389, tax: TAX.ES_IVA_GENERAL },
+  master: { name: "Mastering", grossCents: 5989, tax: TAX.ES_IVA_GENERAL },
+  "mixmaster-bv": { name: "Mix + Master — Beat + Vocals", grossCents: 16689, tax: TAX.ES_IVA_GENERAL },
+  "mixmaster-stems": { name: "Mix + Master — Full Stems", grossCents: 20389, tax: TAX.ES_IVA_GENERAL },
 };
+
+// Every catalogue price, for checks: each ends in ,89 and is VAT-inclusive.
+function allPrices() {
+  return [
+    ...Object.entries(RECORDING).map(([id, p]) => ({ group: "recording", id, grossCents: p.grossCents })),
+    ...Object.entries(RENTAL).map(([id, p]) => ({ group: "rental", id, grossCents: p.grossCents })),
+    ...Object.entries(MIX).map(([id, p]) => ({ group: "mix", id, grossCents: p.grossCents })),
+  ];
+}
 
 // VAT contained in a VAT-inclusive amount: integer cents, gross = net + tax.
 function splitGross(grossCents, bps) {
@@ -58,7 +71,8 @@ function splitGross(grossCents, bps) {
   return { grossCents, netCents, taxCents: grossCents - netCents, taxBps: bps };
 }
 
-// VAT added to a VAT-exclusive amount (same rounding as migration 6).
+// VAT added to a VAT-exclusive amount. No longer used for any catalogue
+// price (every price is VAT-inclusive); kept for amounts typed as net.
 function fromNet(netCents, bps) {
   if (!Number.isSafeInteger(netCents) || netCents < 0 || !Number.isInteger(bps) || bps < 0) throw new Error("Invalid amount");
   const taxCents = Math.round((netCents * bps) / 10000);
@@ -77,7 +91,7 @@ function rentalPrice(duration) {
 
 function mixPrice(serviceId) {
   const m = Object.prototype.hasOwnProperty.call(MIX, serviceId) ? MIX[serviceId] : null;
-  return m ? { ...fromNet(m.netCents, m.tax.bps), taxCode: m.tax.code, currency: "eur" } : null;
+  return m ? { ...splitGross(m.grossCents, m.tax.bps), taxCode: m.tax.code, currency: "eur" } : null;
 }
 
 // Does a booking-database package row (table packages) match this catalogue?
@@ -94,9 +108,9 @@ function recordingMismatch(row) {
   return null;
 }
 
-// "€69.90" (always two decimals).
+// "€69.89" (always two decimals).
 function euros(cents) {
   return `€${(cents / 100).toFixed(2)}`;
 }
 
-module.exports = { TAX, RECORDING, RENTAL, MIX, splitGross, fromNet, recordingPrice, recordingMismatch, rentalPrice, mixPrice, euros };
+module.exports = { TAX, RECORDING, RENTAL, MIX, allPrices, splitGross, fromNet, recordingPrice, recordingMismatch, rentalPrice, mixPrice, euros };

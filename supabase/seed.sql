@@ -69,11 +69,11 @@ insert into public.opening_hours (weekday, opens_at, closes_at)
 select wd, time '10:00', time '22:00' from generate_series(1, 6) wd;
 
 -- Packages: final prices INCLUDING VAT (IVA 21 %), equal to api/_lib/catalog.js
--- (approved December 2026: Starter €69.90, Pro €129.90, Legend €189.90).
+-- (approved December 2026: Starter €69.89, Pro €129.89, Legend €189.89; migration 11).
 insert into public.packages (id, name, duration_minutes, price_cents, currency, active, sort_order) values
-  ('starter', 'Recording Starter', 120,  6990, 'eur', true, 1),
-  ('pro',     'Recording Pro',     240, 12990, 'eur', true, 2),
-  ('legend',  'Recording Legend',  360, 18990, 'eur', true, 3)
+  ('starter', 'Recording Starter', 120,  6989, 'eur', true, 1),
+  ('pro',     'Recording Pro',     240, 12989, 'eur', true, 2),
+  ('legend',  'Recording Legend',  360, 18989, 'eur', true, 3)
 on conflict (id) do update set
   name             = excluded.name,
   duration_minutes = excluded.duration_minutes,

@@ -170,8 +170,8 @@
     [["Customer", o.customerName || "(personal data removed)"], ["E-mail", o.customerEmail || "—"], ["Phone", o.customerPhone || "—"],
       ["Artist", x.artistName || "—"], ["Track", o.trackTitle || "—"], ["Status", x.lifecycle ? lifeLabel(o, x.lifecycle) : "—"],
       ["Payment", o.paymentMethod === "manual"
-        ? (PAY[o.status] || o.status) + " · total " + euros(o.totalCents) + " (VAT " + euros(o.vatCents) + ") · confirmed by " + (o.confirmedBy || "staff") + " " + when(o.confirmedAt) + " · nothing recorded as paid"
-        : (PAY[o.status] || o.status) + " · " + euros(o.amountPaidCents || 0) + " of " + euros(o.totalCents) + " (VAT " + euros(o.vatCents) + ")" + (o.paidAt ? " · " + when(o.paidAt) : "")],
+        ? (PAY[o.status] || o.status) + " · total " + euros(o.totalCents) + " VAT included (of which VAT " + euros(o.vatCents) + ", net " + euros(o.totalCents - o.vatCents) + ") · confirmed by " + (o.confirmedBy || "staff") + " " + when(o.confirmedAt) + " · nothing recorded as paid"
+        : (PAY[o.status] || o.status) + " · " + euros(o.amountPaidCents || 0) + " of " + euros(o.totalCents) + " VAT included (of which VAT " + euros(o.vatCents) + ", net " + euros(o.totalCents - o.vatCents) + ")" + (o.paidAt ? " · " + when(o.paidAt) : "")],
       ["Production", PROD[o.productionStatus] || o.productionStatus], ["Files submitted", when(o.filesSubmittedAt)],
       ["Upload link", o.linkRevokedAt ? "Revoked " + when(o.linkRevokedAt) : "Valid until " + when(o.linkExpiresAt) + " (version " + o.linkVersion + ")"],
       ["Delivery", o.deliveryUrl || "—"]].forEach(function (p) {

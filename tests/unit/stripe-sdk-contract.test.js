@@ -40,7 +40,7 @@ test("checkout: the Stripe API receives the expected request", async () => {
         booking_id: BOOKING_ID, reference: "MRK-0000ABCD", package_id: "starter", package_name: "Recording Starter",
         duration_minutes: 120, starts_at: "2026-12-03T09:00:00Z", ends_at: "2026-12-03T11:00:00Z",
         hold_expires_at: new Date(now + 35 * 60000).toISOString(), checkout_expires_at: new Date(now + 30 * 60000).toISOString(),
-        price_cents: 6990, currency: "eur", timezone: "Europe/Madrid",
+        price_cents: 6989, currency: "eur", timezone: "Europe/Madrid",
       };
     },
     async attachCheckoutSession() { return true; },
@@ -70,7 +70,7 @@ test("checkout: the Stripe API receives the expected request", async () => {
   assert.equal(b.get("payment_method_types[1]"), null, "card only (Link is not required on the account)");
   assert.equal(b.get("line_items[0][quantity]"), "1");
   assert.equal(b.get("line_items[0][price_data][currency]"), "eur");
-  assert.equal(b.get("line_items[0][price_data][unit_amount]"), "6990");
+  assert.equal(b.get("line_items[0][price_data][unit_amount]"), "6989");
   assert.equal(b.get("line_items[0][price_data][product_data][name]"), "MRKLL Recording Starter");
   assert.equal(b.get("client_reference_id"), BOOKING_ID);
   assert.equal(b.get("metadata[booking_id]"), BOOKING_ID);

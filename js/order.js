@@ -1,5 +1,5 @@
 /* MRKLL — Mixing & Mastering order request (order.html?service=<id>).
-   Shows the service with net price, VAT and total. Two steps
+   Shows the service with its final price (VAT included) and the VAT in it. Two steps
    (js/whatsapp.js): the order request is registered on the server (the
    service only — no name, contact details or notes) and gets a reference;
    then the customer opens WhatsApp Business from the link shown and
@@ -43,10 +43,12 @@
     return;
   }
 
-  var vat = cfg.vatOf(service.netCents);
-  var total = service.netCents + vat;
+  // The price is final, VAT included; net and VAT are only a breakdown.
+  var total = service.grossCents;
+  var vat = cfg.vatIncluded(total);
+  var net = total - vat;
   $("sum-title").textContent = service.name;
-  $("sumNet").textContent = cfg.euros(service.netCents);
+  $("sumNet").textContent = cfg.euros(net);
   $("sumVat").textContent = cfg.euros(vat);
   $("sumTotal").textContent = cfg.euros(total);
   $("sumTime").textContent = "Estimated time: " + service.time + " An estimate, not a guarantee.";
@@ -85,7 +87,7 @@
       ["Track", wa.clean(form.elements.trackTitle.value)],
       ["Date and time", "No studio date — done online after your files are checked"],
       ["Estimated time", service.time],
-      ["Total", wa.euros(total) + ", VAT included (" + wa.euros(service.netCents) + " + 21 % VAT " + wa.euros(vat) + ")"],
+      ["Total", wa.priceSummary(total, vat)],
     ];
   }
 
@@ -105,11 +107,7 @@
         ["Track title", track],
         ["Estimated time", service.time],
       ],
-      price: [
-        ["Price", wa.euros(service.netCents) + " + VAT"],
-        ["VAT (21 %)", wa.euros(vat)],
-        ["Total", wa.euros(total) + " (VAT included)"],
-      ],
+      price: wa.priceLines(total, vat),
       contact: [["Name", name], ["Email", email], ["Phone", phone]],
       notes: notes,
     });

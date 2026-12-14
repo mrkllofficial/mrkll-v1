@@ -45,16 +45,16 @@ test("request validation: price snapshot and duration come from the server catal
   const rec = validateRequest(body({ priceCents: 1, grossCents: 1 }), SERVICES).data;
   assert.equal(rec.kind, "recording");
   assert.equal(rec.duration, 240);
-  assert.equal(rec.price.grossCents, 12990);
+  assert.equal(rec.price.grossCents, 12989);
   assert.equal(rec.price.netCents + rec.price.taxCents, rec.price.grossCents);
   const rental = validateRequest(body({ kind: "rental", serviceId: "day", time: "10:00" }), SERVICES).data;
   assert.equal(rental.serviceLabel, "Studio rental — full day (8 hours)");
   assert.equal(rental.duration, 480);
-  assert.equal(rental.price.grossCents, 14990);
+  assert.equal(rental.price.grossCents, 14989);
   const mix = validateRequest(body({ kind: "mix", serviceId: "mix-bv" }), SERVICES).data;
   assert.equal(mix.date, null, "a mix order has no date");
   assert.equal(mix.time, null);
-  assert.equal(mix.price.netCents, 8900);
+  assert.equal(mix.price.netCents, 8917);
   const project = validateRequest(body({ kind: "project", serviceId: "content", date: "", time: "" }), SERVICES).data;
   assert.equal(project.price, null, "a project has no fixed price");
   assert.equal(project.date, null);
@@ -89,7 +89,7 @@ test("register: answers the server reference; the database gets the snapshot and
   assert.equal(calls.length, 1);
   const [clientRef, kind, serviceId, label, date, time, duration, gross, net, vat, bps, ipHash] = calls[0];
   assert.deepEqual([clientRef, kind, serviceId, label, date, time, duration], [KEY, "recording", "pro", "Recording Pro", "2027-03-10", "12:00", 240]);
-  assert.deepEqual([gross, net + vat, bps], [12990, 12990, 2100]);
+  assert.deepEqual([gross, net + vat, bps], [12989, 12989, 2100]);
   assert.match(ipHash, /^[0-9a-f]{64}$/);
   const sent = JSON.stringify(calls[0]);
   for (const s of ["203.0.113.10", "Ana", "ana@example.com", "+34 600", "hello"]) assert.ok(!sent.includes(s), `${s} never reaches the database`);
@@ -271,12 +271,12 @@ test("staff confirmation: name required, times all-or-none, explicit short-notic
   assert.match(validateConfirm({ id: ID, name: "Ana", shortNotice: false, startDate: "2027-03-10" }).problem, /all four/);
   assert.match(validateConfirm({ id: ID, name: "Ana", shortNotice: false, bookingKind: "maintenance" }).problem, /Choose/);
   assert.match(validateConfirm({ id: ID, name: "Ana", shortNotice: false, priceCents: 12.5 }).problem, /amount/);
-  const full = validateConfirm({ id: ID, name: "Ana", shortNotice: true, bookingKind: "recording", startDate: "2027-03-10", startTime: "12:00", endDate: "2027-03-10", endTime: "16:00", priceCents: 12990 }).data;
-  assert.deepEqual([full.bookingKind, full.startTime, full.endTime, full.priceCents, full.shortNotice], ["recording", "12:00", "16:00", 12990, true]);
+  const full = validateConfirm({ id: ID, name: "Ana", shortNotice: true, bookingKind: "recording", startDate: "2027-03-10", startTime: "12:00", endDate: "2027-03-10", endTime: "16:00", priceCents: 12989 }).data;
+  assert.deepEqual([full.bookingKind, full.startTime, full.endTime, full.priceCents, full.shortNotice], ["recording", "12:00", "16:00", 12989, true]);
 });
 
 test("manual order: customer name and e-mail required, known service, whole-cent total, link 1–365 days", () => {
-  const base = { requestId: ID, name: "Ana", email: "Ana@Example.com", totalCents: 10769, serviceId: "mix-bv" };
+  const base = { requestId: ID, name: "Ana", email: "Ana@Example.com", totalCents: 10789, serviceId: "mix-bv" };
   const d = validateManualOrder(base).data;
   assert.equal(d.email, "ana@example.com");
   assert.equal(d.linkDays, 60);
@@ -301,7 +301,7 @@ test("manual order: a staff-confirmed order is active (uploads open) without bei
 
 test("manual order e-mail: 'Order confirmed — awaiting files', the private link, and no payment-success wording", () => {
   const m = templates.order_confirmed_customer(
-    { reference: "MRK-M-ABCD1234", customerName: "Ana", serviceName: "Mix — Beat + Vocals", totalCents: 10769, currency: "eur", trackTitle: "Song" },
+    { reference: "MRK-M-ABCD1234", customerName: "Ana", serviceName: "Mix — Beat + Vocals", totalCents: 10789, currency: "eur", trackTitle: "Song" },
     { link: "https://mrkll.test/order-upload.html#t=secret", slotLines: ["- Beat"], expires: "1 March 2027" });
   const all = m.subject + m.html + m.text;
   assert.match(all, /Order confirmed — awaiting files/);

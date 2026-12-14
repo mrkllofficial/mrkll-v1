@@ -21,7 +21,7 @@ test("the official number, exactly", () => {
 });
 
 test("the link carries only the message, correctly encoded, and decodes back to it exactly", () => {
-  const text = "Hello & welcome? #1 100% + tax = €129.90 / día ñ ü — «quotes» \"double\" 'single' <b>x</b>\nnew line\n\n🎤🎧 emoji 漢字 a=b&c=d";
+  const text = "Hello & welcome? #1 100% + tax = €129.89 / día ñ ü — «quotes» \"double\" 'single' <b>x</b>\nnew line\n\n🎤🎧 emoji 漢字 a=b&c=d";
   const link = wa.url(text);
   const d = decode(link);
   assert.equal(d.host, "wa.me");
@@ -40,7 +40,7 @@ function sample(overrides) {
     reference: wa.reference("recording", ["pro", "2026-12-19", "14:00", "Ana López", "ana@example.com", "", ""]),
     details: [["Service", "Recording session with engineer"], ["Package", "Pro"], ["Date", "19 December 2026"],
       ["Time", "14:00 – 18:00 (Barcelona time)"], ["Duration", "4 hours"], ["Empty", ""]],
-    price: [["Total", "€129.90 (VAT included (21 %: €22.54))"]],
+    price: wa.priceLines(12989),
     contact: [["Name", "Ana López"], ["Email", "ana@example.com"], ["Phone", ""]],
     notes: "",
   }, overrides || {});
@@ -52,7 +52,7 @@ test("the message: professional, complete, in English, no empty rows, no payment
   assert.match(text, /\*BOOKING REQUEST — RECORDING SESSION\*/);
   assert.match(text, /\nReference: MRK-REC-[0-9A-Z]{8}\n/);
   for (const line of ["Service: Recording session with engineer", "Package: Pro", "Date: 19 December 2026", "Time: 14:00 – 18:00 (Barcelona time)",
-    "Duration: 4 hours", "Total: €129.90 (VAT included (21 %: €22.54))", "Name: Ana López", "Email: ana@example.com"]) {
+    "Duration: 4 hours", "Total: €129.89 (VAT included)", "of which VAT (21 %): €22.54", "Net amount: €107.35", "Name: Ana López", "Email: ana@example.com"]) {
     assert.ok(text.includes(line), line);
   }
   assert.doesNotMatch(text, /Empty:|Phone:/, "empty values are left out");
@@ -101,9 +101,9 @@ test("reference: stable for the same request (duplicates are recognisable), new 
 });
 
 test("euros", () => {
-  assert.equal(wa.euros(6990), "€69.90");
-  assert.equal(wa.euros(10769), "€107.69");
-  assert.equal(wa.euros(8900), "€89.00");
+  assert.equal(wa.euros(6989), "€69.89");
+  assert.equal(wa.euros(10789), "€107.89");
+  assert.equal(wa.euros(8917), "€89.17");
   assert.equal(wa.euros("x"), "");
 });
 
@@ -149,3 +149,24 @@ for (const [name, load] of [
     }
   });
 }
+
+test("prices: final and VAT included — the breakdown is worked out backwards, never added on top", () => {
+  const catalog = require("../../api/_lib/catalog");
+  const taxBps = 2100;
+  for (const { grossCents } of catalog.allPrices()) {
+    const server = catalog.splitGross(grossCents, taxBps);
+    const p = wa.priceSplit(grossCents, null, taxBps);
+    assert.deepEqual([p.gross, p.net, p.vat], [server.grossCents, server.netCents, server.taxCents], `${grossCents}: same rounding as the server`);
+    assert.equal(p.net + p.vat, grossCents, "net + VAT = the price shown");
+    assert.equal(grossCents % 100, 89);
+  }
+  assert.equal(wa.priceSummary(14989), "€149.89 (VAT included: €123.88 net + €26.01 VAT 21 %)");
+  assert.equal(wa.vatBreakdown(3989), "VAT included: €32.97 net + €6.92 VAT 21 %");
+  assert.deepEqual(wa.priceLines(12989, 2254, 2100), [["Total", "€129.89 (VAT included)"], ["of which VAT (21 %)", "€22.54"], ["Net amount", "€107.35"]]);
+  assert.deepEqual(wa.priceLines(12989, 99999), wa.priceLines(12989), "an impossible VAT from outside is recomputed");
+  assert.deepEqual(wa.priceLines(0), [], "no price, no price lines");
+  assert.equal(wa.priceSummary(null), "");
+  const text = wa.message(sample({ price: wa.priceLines(18989) }));
+  assert.match(text, /Total: €189\.89 \(VAT included\)\nof which VAT \(21 %\): €32\.96\nNet amount: €156\.93/);
+  assert.doesNotMatch(text, /\+ VAT|excl\. VAT|plus VAT/i);
+});

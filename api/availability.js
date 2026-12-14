@@ -192,7 +192,7 @@ function createAvailabilityHandler({
           bookableOnline: !mismatch,
         },
         ...(mismatch && !isProduction(env)
-          ? { priceCheck: { reason: "price_config_mismatch", detail: `Package ${packageId}: ${mismatch.replace(/_/g, " ")} (apply migration 20261217000000_final_prices.sql)` } }
+          ? { priceCheck: { reason: "price_config_mismatch", detail: `Package ${packageId}: ${mismatch.replace(/_/g, " ")} (apply migration 20261220000000_vat_inclusive_89.sql)` } }
           : {}),
         days: rows.map((row) => mapDay(row, occByDate)),
       });

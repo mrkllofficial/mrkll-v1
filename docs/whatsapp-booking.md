@@ -61,8 +61,9 @@ final summary is shown with “Reference: None — not registered”, and
 customer can always reach MRKLL; they can also try registering again.
 
 The message is written in English. It contains: the service and package or
-option, the date, time and duration, the selected options, the price (VAT
-included, or net + VAT + total for Mixing & Mastering), the contact details,
+option, the date, time and duration, the selected options, the price (final, VAT
+included, with "of which VAT (21 %)" and "Net amount" — the same for every
+service), the contact details,
 the notes, and the server reference. It contains no payment details.
 Free-text notes are limited to 1,000 characters, so the link opens reliably
 on every device.

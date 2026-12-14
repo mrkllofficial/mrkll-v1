@@ -216,13 +216,13 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     await page.fill("#rq-search", refA);
     await page.click("#rqFilters button[type=submit]");
     await page.waitForFunction((r) => { const rows = document.querySelectorAll("#rqList tr"); return rows.length === 1 && rows[0].textContent.includes(r); }, refA);
-    assert.match(await page.textContent("#rqList"), new RegExp(`Recording[\\s\\S]*${reqDay} 12:30 – 16:30[\\s\\S]*Also requested by ${refB}[\\s\\S]*€129\\.90[\\s\\S]*Pending`));
+    assert.match(await page.textContent("#rqList"), new RegExp(`Recording[\\s\\S]*${reqDay} 12:30 – 16:30[\\s\\S]*Also requested by ${refB}[\\s\\S]*€129\\.89[\\s\\S]*Pending`));
     await page.click("#rqList tr button");
     await page.waitForSelector("#rqDetail:not([hidden]) #rqBookingForm:not([hidden])");
     assert.match(await page.textContent("#rqConflicts"), new RegExp(`Other open requests[\\s\\S]*${refB}`));
     assert.equal(await page.inputValue("#rq-start-time"), "12:30");
     assert.equal(await page.inputValue("#rq-end-time"), "16:30");
-    assert.equal(await page.inputValue("#rq-price"), "129.90", "the price snapshot");
+    assert.equal(await page.inputValue("#rq-price"), "129.89", "the price snapshot");
     assert.equal(await page.isHidden("#rqShortField"), true, "no short-notice choice two months ahead");
     assert.match(await page.textContent("#rqFacts"), /no|Requested/);
     // Name is required (it is only in WhatsApp).
@@ -232,7 +232,7 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     await page.click("#rqBookingForm button[type=submit]");
     await page.waitForFunction(() => /^Confirmed: booking MRK-/.test(document.getElementById("rqDetailStatus").textContent));
     const booked = (await pool.query("select b.admin_kind, b.status, b.price_cents, b.customer_name from booking_requests r join bookings b on b.id = r.booking_id where r.reference = $1", [refA])).rows[0];
-    assert.deepEqual(booked, { admin_kind: "recording", status: "confirmed", price_cents: 12990, customer_name: "WhatsApp Artist" });
+    assert.deepEqual(booked, { admin_kind: "recording", status: "confirmed", price_cents: 12989, customer_name: "WhatsApp Artist" });
     assert.match(await page.textContent("#rqFacts"), /Confirmed[\s\S]*Booking\s*MRK-/);
     assert.equal(await page.isHidden("#rqBookingForm"), true, "no second confirmation");
     await page.waitForFunction((r) => document.getElementById("agAudit").textContent.includes(r), refA);

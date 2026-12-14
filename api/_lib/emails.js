@@ -267,9 +267,9 @@ const templates = {
           ["Order", o.reference],
           ["Service", o.serviceName],
           ...(o.trackTitle ? [["Track", o.trackTitle]] : []),
-          ["Price (excl. VAT)", money(o.netCents, o.currency)],
-          [`VAT ${o.vatBps / 100} %`, money(o.vatCents, o.currency)],
-          ["Total paid", money(o.amountPaidCents || o.totalCents, o.currency)],
+          ["Total paid (VAT included)", money(o.amountPaidCents || o.totalCents, o.currency)],
+          [`of which VAT ${o.vatBps / 100} %`, money(o.vatCents, o.currency)],
+          ["Net amount", money(o.netCents, o.currency)],
         ],
         [
           "Files to upload:",

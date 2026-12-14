@@ -202,13 +202,13 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.click("#bookingRequestForm button[type=submit]");
     const text = waText(await waLink(page, "#bookingFormStatus"));
     assert.equal((await openedOn(page)).length, 0, "WhatsApp opens only from the customer's own click on the link");
-    for (const line of ["*BOOKING REQUEST — PROJECT REQUEST*", "Reference: MRK-R-7K3M9Q", "Service: Recording session", "Option: Starter · 2 hours · €69.90", "Project type: EP",
+    for (const line of ["*BOOKING REQUEST — PROJECT REQUEST*", "Reference: MRK-R-7K3M9Q", "Service: Recording session", "Option: Starter · 2 hours · €69.89", "Project type: EP",
       "Preferred date: Flexible", "Name: Ana García", "Email: ana@example.com", "*Notes*\nWe want to record a five-track EP in spring."]) {
       assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
     }
     assert.match(await page.textContent("#bookingFormStatus"), /Request registered · MRK-R-[0-9A-Z]{8}[\s\S]*not a booking yet/);
     const rows = await page.$$eval("#bookingFormStatus [data-request-summary] .request-final-row", (rs) => rs.map((x) => [x.querySelector("dt").textContent, x.querySelector("dd").textContent]));
-    assert.deepEqual(rows.slice(0, 4), [["Service", "Recording session"], ["Package", "Starter · 2 hours · €69.90"], ["Date and time", "Flexible"],
+    assert.deepEqual(rows.slice(0, 4), [["Service", "Recording session"], ["Package", "Starter · 2 hours · €69.89"], ["Date and time", "Flexible"],
       ["Total", "Quoted by MRKLL before anything is agreed"]]);
     assert.match(rows[4][1], /^MRK-R-7K3M9Q\d\d$/);
     assert.deepEqual(rows[5], ["Status", "Awaiting MRKLL confirmation — not a booking yet"]);
@@ -333,8 +333,8 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.equal(await page.locator("#rtTimeSlots .slot.unavailable").count(), 1, "taken slots are shown as unavailable");
       await page.click("#rtTimeSlots .slot:not(.unavailable)");
       assert.equal(await page.textContent("#rtSumTime"), "10:00 – 12:00");
-      assert.equal(await page.textContent("#rtSumPrice"), "€39.90", "approved 2-hour rate, VAT included");
-      assert.match(await page.textContent("#rtPriceNote"), /VAT included\. Nothing is charged online/);
+      assert.equal(await page.textContent("#rtSumPrice"), "€39.89", "approved 2-hour rate, VAT included");
+      assert.equal(await page.textContent("#rtPriceNote"), "Fixed price for 2 hours — VAT included: €32.97 net + €6.92 VAT 21 %. You pay exactly this price; nothing is charged online.");
       assert.equal((await page.textContent("#rentalForm button[type=submit]")).trim(), "Register Request");
       await page.fill("#rt-name", "Ana García");
       await page.fill("#rt-email", "ana@example.com");
@@ -349,7 +349,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.doesNotMatch(JSON.stringify(seen), /Ana|ana@|Production/, "no personal data or notes sent");
       for (const line of ["*BOOKING REQUEST — STUDIO RENTAL*", "Service: Studio rental (self-operated, no engineer)", "Time: 10:00 – 12:00 (Barcelona time)",
         "Duration: 2 hours", "People: 2", "Use: Recording", "Availability: Shown as free on the website when I prepared this request",
-        "Price: €39.90 (VAT included)", "Name: Ana García", "Email: ana@example.com", "*Notes*\nProduction session for two people."]) {
+        "Total: €39.89 (VAT included)", "of which VAT (21 %): €6.92", "Net amount: €32.97", "Name: Ana García", "Email: ana@example.com", "*Notes*\nProduction session for two people."]) {
         assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
       }
       assert.match(text, /Date: \w{3},? \d{1,2} Feb 2027/);
@@ -362,7 +362,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.deepEqual(rows.map((r) => r[0]), ["Service", "Package", "Date and time", "Duration", "Total", "Reference", "Status"]);
       assert.deepEqual(Object.fromEntries(rows.filter((r) => !/Date/.test(r[0]))), {
         Service: "Studio rental (self-operated, no engineer)", Package: "2 hours", Duration: "2 hours",
-        Total: "€39.90 (VAT included)", Reference: ref, Status: "Awaiting MRKLL confirmation — not a booking yet",
+        Total: "€39.89 (VAT included: €32.97 net + €6.92 VAT 21 %)", Reference: ref, Status: "Awaiting MRKLL confirmation — not a booking yet",
       });
       assert.match(rows[2][1], /^\w{3},? \d{1,2} Feb 2027 · 10:00 – 12:00 \(Barcelona time\)$/);
       assert.equal((await page.textContent("#rtFormStatus [data-wa-open]")).trim(), "Continue to WhatsApp");
@@ -421,6 +421,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     assert.equal(await page.getAttribute("#rtFormStatus", "data-state"), "not-registered");
     assert.match(await page.textContent("#rtFormStatus"), /Not registered\.[\s\S]*has no reference[\s\S]*identify it by hand/);
     assert.match(text, /Reference: none — not registered on the website/);
+    assert.match(await page.textContent("#rtFormStatus"), /Our server could not register it right now\./, "an automated-submission refusal (filled too fast here) never says why");
     assert.equal((await page.textContent("#rtFormStatus [data-wa-open]")).trim(), "Continue to WhatsApp without a reference");
     assert.match(await page.textContent("#rtFormStatus [data-request-summary]"), /ReferenceNone — not registered[\s\S]*Not registered on the website — not a booking/);
     assert.equal(await page.isEnabled("#rentalForm button[type=submit]"), true, "registering can be tried again");
@@ -428,7 +429,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     assert.match(text, /Duration: Full day \(8 hours\)/);
     assert.match(text, /Time: 11:00 – 19:00 \(Barcelona time\) — start time to confirm/);
     assert.match(text, /Availability: Not checked \(the calendar could not be loaded\)/);
-    assert.match(text, /Price: €149\.90 \(VAT included\)/);
+    assert.match(text, /Total: €149\.89 \(VAT included\)\nof which VAT \(21 %\): €26\.01\nNet amount: €123\.88/);
     await context.close();
   });
 
@@ -447,7 +448,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     const seen = await stubRegistration(page);
     await page.goto(`${server.base}/studio-rental.html`);
     await page.click("#rentalCalendar [data-duration='day']");
-    assert.equal(await page.textContent("#rtSumPrice"), "€149.90");
+    assert.equal(await page.textContent("#rtSumPrice"), "€149.89");
     assert.equal(await page.textContent("#rtSumDuration"), "Full day (8 hours)");
     await page.waitForFunction(() => document.querySelectorAll("#rtCalendarDays .calendar-day:not([disabled])").length > 10);
     await page.click("#rtCalendarDays .calendar-day:not([disabled]) >> nth=2");
@@ -812,11 +813,11 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     }
     // Mixing & Mastering are bought online: overview → product page → order review (net, VAT, total).
     const MIX_CTAS = [
-      ["#order a.btn:has-text('Beat + vocals · €89')", "mixing-beat-vocals.html", "Order mix · €107.69", "mix-bv", ["€89.00", "€18.69", "€107.69"]],
-      ["#order a.btn:has-text('Full stems · €119')", "mixing-full-stems.html", "Order mix · €143.99", "mix-stems", ["€119.00", "€24.99", "€143.99"]],
-      ["#order a.btn:has-text('Beat + vocals + master · €138')", "mixing-beat-vocals.html", "Order mix + master · €166.98", "mixmaster-bv", ["€138.00", "€28.98", "€166.98"]],
-      ["#order a.btn:has-text('Stems + master · €168')", "mixing-full-stems.html", "Order mix + master · €203.28", "mixmaster-stems", ["€168.00", "€35.28", "€203.28"]],
-      ["#order a.btn:has-text('Mastering · €49')", "mastering.html", "Order mastering · €59.29", "master", ["€49.00", "€10.29", "€59.29"]],
+      ["#order a.btn:has-text('Beat + vocals · €107.89')", "mixing-beat-vocals.html", "Order mix · €107.89", "mix-bv", ["€89.17", "€18.72", "€107.89"]],
+      ["#order a.btn:has-text('Full stems · €143.89')", "mixing-full-stems.html", "Order mix · €143.89", "mix-stems", ["€118.92", "€24.97", "€143.89"]],
+      ["#order a.btn:has-text('Beat + vocals + master · €166.89')", "mixing-beat-vocals.html", "Order mix + master · €166.89", "mixmaster-bv", ["€137.93", "€28.96", "€166.89"]],
+      ["#order a.btn:has-text('Stems + master · €203.89')", "mixing-full-stems.html", "Order mix + master · €203.89", "mixmaster-stems", ["€168.50", "€35.39", "€203.89"]],
+      ["#order a.btn:has-text('Mastering · €59.89')", "mastering.html", "Order mastering · €59.89", "master", ["€49.50", "€10.39", "€59.89"]],
     ];
     for (const [cta, product, buy, service, [net, vat, total]] of MIX_CTAS) {
       await page.goto(`${server.base}/mixing.html`);
@@ -825,7 +826,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       await page.waitForURL((u) => u.pathname === `/${product}`);
       await page.click(`#buy a.btn:has-text('${buy}')`);
       await page.waitForURL((u) => u.pathname === "/order.html" && u.searchParams.get("service") === service);
-      assert.equal(await page.textContent("#sumNet"), net, `${service}: price excl. VAT`);
+      assert.equal(await page.textContent("#sumNet"), net, `${service}: net part of the final price`);
       assert.equal(await page.textContent("#sumVat"), vat, `${service}: VAT shown`);
       assert.equal(await page.textContent("#sumTotal"), total, `${service}: total shown before payment`);
       assert.equal((await page.textContent("#orderPay")).trim(), "Register Request");
@@ -859,7 +860,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.click("#bookingRequestForm button[type=submit]");
     const text = waText(await waLink(page, "#bookingFormStatus"));
     assert.deepEqual([seen[0].kind, seen[0].date, seen[0].time], ["project", "2027-03-10", "11:00"]);
-    assert.match(text, /Option: Legend · 6 hours · €189\.90/);
+    assert.match(text, /Option: Legend · 6 hours · €189\.89/);
     assert.match(text, /Preferred date: Wed,? 10 Mar 2027/);
     assert.match(text, /Preferred time: 11:00 \(Barcelona time\)/);
     const status = await page.textContent("#bookingFormStatus");

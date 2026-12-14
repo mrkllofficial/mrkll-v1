@@ -76,9 +76,9 @@ test("availability API against the real database", { skip: !DB_URL && "TEST_DATA
 
   await t.test("packages: approved names, durations and final prices (VAT included, seed.sql = catalogue)", async () => {
     const expected = {
-      starter: ["Recording Starter", 120, 6990],
-      pro: ["Recording Pro", 240, 12990],
-      legend: ["Recording Legend", 360, 18990],
+      starter: ["Recording Starter", 120, 6989],
+      pro: ["Recording Pro", 240, 12989],
+      legend: ["Recording Legend", 360, 18989],
     };
     for (const [id, [name, minutes, cents]] of Object.entries(expected)) {
       const r = await get({ package: id });

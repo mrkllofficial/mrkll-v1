@@ -19,8 +19,8 @@ const { ConfigError, requireEnv } = require("./config");
 
 const catalog = require("./catalog");
 
-// Order details per service; the net price and the tax come from the one
-// catalogue (api/_lib/catalog.js), which tests keep equal to migration 6.
+// Order details per service; the price (VAT included) comes from the one
+// catalogue (api/_lib/catalog.js), which tests keep equal to migration 11.
 const SERVICE_DETAILS = {
   "mix-bv": { profile: "beat_vocals", mastering: false, page: "mixing-beat-vocals.html" },
   "mix-stems": { profile: "stems", mastering: false, page: "mixing-full-stems.html" },
@@ -29,7 +29,7 @@ const SERVICE_DETAILS = {
   "mixmaster-stems": { profile: "stems", mastering: true, page: "mixing-full-stems.html" },
 };
 const SERVICES = Object.fromEntries(Object.entries(SERVICE_DETAILS).map(([id, d]) =>
-  [id, { name: catalog.MIX[id].name, netCents: catalog.MIX[id].netCents, ...d }]));
+  [id, { name: catalog.MIX[id].name, grossCents: catalog.MIX[id].grossCents, ...d }]));
 const VAT_BPS = catalog.TAX.ES_IVA_GENERAL.bps;
 
 // File types per profile, in display order (required first).
@@ -53,8 +53,9 @@ const SLOT_LABELS = {
   reference_track: "Reference track",
 };
 
-function vatOf(netCents, bps = VAT_BPS) {
-  return Math.round((netCents * bps) / 10000);
+// The VAT contained in a VAT-inclusive price (never added on top).
+function vatIncluded(grossCents, bps = VAT_BPS) {
+  return catalog.splitGross(grossCents, bps).taxCents;
 }
 
 function priceOf(serviceId) {
@@ -204,6 +205,6 @@ function missingRequired(order) {
 module.exports = {
   SERVICES, VAT_BPS, SLOTS, SLOT_LABELS, UUID_RE,
   TOKEN_RE, CUSTOMER_STATUS,
-  vatOf, priceOf, getLinkSecret, deriveUploadToken, hashToken, issueUploadToken, issueUploadUrl, orderByToken, uploadUrl,
+  vatIncluded, priceOf, getLinkSecret, deriveUploadToken, hashToken, issueUploadToken, issueUploadUrl, orderByToken, uploadUrl,
   linkProblem, isActive, publicOrder, missingRequired, fileWarnings,
 };

@@ -68,11 +68,51 @@
     return text.length > MAX_NOTES ? text.slice(0, MAX_NOTES - 1).trim() + "…" : text;
   }
 
-  // "€69.90" from integer cents.
+  // "€69.89" from integer cents.
   function euros(cents) {
     var n = Number(cents);
     if (!isFinite(n)) return "";
     return "€" + (n / 100).toFixed(2);
+  }
+
+  /* Every public price is final, VAT included: the customer pays exactly
+     the price shown and VAT is never added on top. Net and VAT are only a
+     breakdown, worked out backwards from the price (the same rounding as
+     the server, api/_lib/catalog.js splitGross):
+       net = round(price × 10000 / (10000 + rate)), VAT = price − net.
+     vatCents may be given (from the server); otherwise it is computed. */
+  var VAT_BPS = 2100;
+  function priceSplit(grossCents, vatCents, bps) {
+    var g = Number(grossCents);
+    var b = Number(bps) > 0 ? Number(bps) : VAT_BPS;
+    if (!(g > 0) || Math.round(g) !== g) return null;
+    var v = vatCents === null || vatCents === undefined || vatCents === "" ? NaN : Number(vatCents);
+    if (!(v >= 0) || Math.round(v) !== v || v > g) v = g - Math.round((g * 10000) / (10000 + b));
+    return { gross: g, net: g - v, vat: v, rate: String(b / 100).replace(/\.0+$/, "") };
+  }
+
+  // "VAT included: €107.35 net + €22.54 VAT 21 %"
+  function vatBreakdown(grossCents, vatCents, bps) {
+    var p = priceSplit(grossCents, vatCents, bps);
+    return p ? "VAT included: " + euros(p.net) + " net + " + euros(p.vat) + " VAT " + p.rate + " %" : "VAT included";
+  }
+
+  // The "Total" of a request summary: "€129.89 (VAT included: €107.35 net + €22.54 VAT 21 %)"
+  function priceSummary(grossCents, vatCents, bps) {
+    var p = priceSplit(grossCents, vatCents, bps);
+    return p ? euros(p.gross) + " (" + vatBreakdown(grossCents, vatCents, bps) + ")" : "";
+  }
+
+  // The price block of a WhatsApp message: the final price, then the VAT in
+  // it and the net amount (never a VAT line to add).
+  function priceLines(grossCents, vatCents, bps) {
+    var p = priceSplit(grossCents, vatCents, bps);
+    if (!p) return [];
+    return [
+      ["Total", euros(p.gross) + " (VAT included)"],
+      ["of which VAT (" + p.rate + " %)", euros(p.vat)],
+      ["Net amount", euros(p.net)],
+    ];
   }
 
   // Short human reference, the same for the same request content: a request
@@ -103,7 +143,7 @@
        title: "Recording session",          // what is requested
        reference: "MRK-REC-…",
        details: [["Package", "Pro"], …],    // empty values are left out
-       price: [["Total", "€129.90 (VAT included)"], …],
+       price: priceLines(12989) — Total (VAT included), of which VAT, Net amount,
        contact: [["Name", "…"], ["Email", "…"], …],
        notes: "free text" }                 // optional
      No payment details are ever part of it. */
@@ -383,6 +423,13 @@
     REQUEST_TOO_FAR: "This date is too far ahead to register online.",
     RATE_LIMITED: "Too many requests were registered from here just now.",
     INVALID_INPUT: "Some of the choices could not be read.",
+    // Not the customer's fault: say so plainly (the website's request
+    // register is not switched on, or not reachable, on this deployment).
+    REQUESTS_NOT_INSTALLED: "Online request registration is not switched on yet on this website.",
+    SERVICE_UNAVAILABLE: "Our request register is temporarily unavailable.",
+    ORIGIN_NOT_ALLOWED: "This page's address is not allowed to register requests.",
+    // REQUEST_NOT_ACCEPTED (automated-submission check) keeps the generic
+    // wording on purpose: it never says why.
   };
 
   /* createRequestFlow({ button, status, form?, startedAt, endpoint, fetch })
@@ -502,6 +549,10 @@
     clean: clean,
     cleanNotes: cleanNotes,
     euros: euros,
+    priceSplit: priceSplit,
+    vatBreakdown: vatBreakdown,
+    priceSummary: priceSummary,
+    priceLines: priceLines,
     reference: reference,
     message: message,
     url: url,

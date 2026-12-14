@@ -50,16 +50,20 @@
     }).format(Number(cents) / 100);
   }
 
-  // "VAT included (21 %: €22.54)" for a VAT-inclusive package price; just
-  // "VAT included" when the server sent no breakdown.
+  // "VAT included: €107.35 net + €22.54 VAT 21 %" for a package price (final,
+  // VAT included; the breakdown from the server); just "VAT included" when
+  // the server sent none.
   function vatNote(pkg) {
     var tax = pkg && Number(pkg.taxCents);
     var bps = pkg && Number(pkg.taxBps);
-    if (!(tax >= 0) || !(bps > 0) || !isFinite(tax)) return "VAT included";
+    var gross = pkg && Number(pkg.priceCents);
+    if (!(tax >= 0) || !(bps > 0) || !isFinite(tax) || !(gross > tax)) return "VAT included";
     var rate = String(bps / 100).replace(/\.0+$/, "");
-    var cents = new Intl.NumberFormat("en-GB", { style: "currency", currency: String(pkg.currency || "EUR").toUpperCase(),
-      minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(tax / 100);
-    return "VAT included (" + rate + " %: " + cents + ")";
+    var fmt = function (c) {
+      return new Intl.NumberFormat("en-GB", { style: "currency", currency: String(pkg.currency || "EUR").toUpperCase(),
+        minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(c / 100);
+    };
+    return "VAT included: " + fmt(gross - tax) + " net + " + fmt(tax) + " VAT " + rate + " %";
   }
 
   // 240 -> "4 Hours"
@@ -203,7 +207,7 @@
     database_permission_denied: "This key cannot read the booking tables (a publishable key instead of the secret key?).",
     database_not_seeded: "Studio settings are missing in the database (seed not applied).",
     database_error: "Unexpected database error: see the function logs on Vercel.",
-    price_config_mismatch: "The package price in the booking database differs from the price catalogue (api/_lib/catalog.js): apply migration 20261217000000_final_prices.sql.",
+    price_config_mismatch: "The package price in the booking database differs from the price catalogue (api/_lib/catalog.js): apply migration 20261220000000_vat_inclusive_89.sql (after migration 20261217000000_final_prices.sql).",
   };
 
   function diagnosticText(error) {

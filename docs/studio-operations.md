@@ -24,13 +24,13 @@ Una richiesta di rental **non blocca nulla** finché non la confermate. Quando l
 
 Usate il pacchetto con la stessa durata: 2 h → `starter`, 4 h → `pro`, 6 h → `legend`. Il **Full day dura 8 ore** e non ha un pacchetto di 8 ore: registratelo come voce dell'Agenda tecnici (durata libera) oppure con `legend` (6 h) più una seconda prenotazione di 2 h subito dopo, così l'intera fascia resta occupata.
 
-Prezzi rental attuali (IVA inclusa, fonte unica `api/_lib/catalog.js`): 2 h €39.90 · 4 h €74.90 · 6 h €109.90 · Full day (8 h) €149.90.
+Prezzi rental attuali (IVA inclusa, fonte unica `api/_lib/catalog.js`): 2 h €39.89 · 4 h €74.89 · 6 h €109.89 · Full day (8 h) €149.89.
 
 ```sql
--- Esempio: rental di 4 ore, il 10 marzo 2027 dalle 12:30. Prezzo rental €74.90 (IVA inclusa).
+-- Esempio: rental di 4 ore, il 10 marzo 2027 dalle 12:30. Prezzo rental €74.89 (IVA inclusa).
 insert into public.bookings (package_id, starts_at, status, source, customer_name, price_cents)
 values ('pro', (date '2027-03-10' + time '12:30') at time zone 'Europe/Madrid',
-        'confirmed', 'admin', 'Rental — nome cliente', 7490);
+        'confirmed', 'admin', 'Rental — nome cliente', 7489);
 ```
 
 - Fine e buffer di 30 minuti vengono calcolati automaticamente.

@@ -18,9 +18,9 @@ function fakeRepository(overrides = {}) {
     },
     async getPackage(id) {
       const packages = {
-        starter: { id: "starter", name: "Recording Starter", duration_minutes: 120, price_cents: 6990, currency: "eur" },
-        pro: { id: "pro", name: "Recording Pro", duration_minutes: 240, price_cents: 12990, currency: "eur" },
-        legend: { id: "legend", name: "Recording Legend", duration_minutes: 360, price_cents: 18990, currency: "eur" },
+        starter: { id: "starter", name: "Recording Starter", duration_minutes: 120, price_cents: 6989, currency: "eur" },
+        pro: { id: "pro", name: "Recording Pro", duration_minutes: 240, price_cents: 12989, currency: "eur" },
+        legend: { id: "legend", name: "Recording Legend", duration_minutes: 360, price_cents: 18989, currency: "eur" },
       };
       return packages[id] || null;
     },
@@ -97,7 +97,7 @@ test("response shape: package info, days and slots", async () => {
   const r = await invoke(handlerWith(fakeRepository()), { query: { package: "pro", month: "2026-12" } });
   assert.equal(r.json.timezone, "Europe/Madrid");
   assert.deepEqual(r.json.package, {
-    id: "pro", name: "Recording Pro", durationMinutes: 240, priceCents: 12990, netCents: 10736, taxCents: 2254, taxBps: 2100, currency: "EUR", bookableOnline: true,
+    id: "pro", name: "Recording Pro", durationMinutes: 240, priceCents: 12989, netCents: 10735, taxCents: 2254, taxBps: 2100, currency: "EUR", bookableOnline: true,
   });
   assert.deepEqual(r.json.days[0], {
     date: "2026-12-07",
@@ -148,7 +148,7 @@ test("occupancy failure never breaks the calendar", async () => {
 });
 
 test("the three packages report the approved durations and prices", async () => {
-  const expected = { starter: [120, 6990], pro: [240, 12990], legend: [360, 18990] };
+  const expected = { starter: [120, 6989], pro: [240, 12989], legend: [360, 18989] };
   for (const [id, [minutes, cents]] of Object.entries(expected)) {
     const r = await invoke(handlerWith(fakeRepository()), { query: { package: id } });
     assert.equal(r.json.package.durationMinutes, minutes);
@@ -273,7 +273,7 @@ test("a package whose database price differs from the catalogue is not offered o
   const drifted = (row) => fakeRepository({ async getPackage() { return row; } });
   for (const row of [
     { id: "pro", name: "Recording Pro", duration_minutes: 240, price_cents: 20000, currency: "eur" },
-    { id: "pro", name: "Recording Pro", duration_minutes: 180, price_cents: 12990, currency: "eur" },
+    { id: "pro", name: "Recording Pro", duration_minutes: 180, price_cents: 12989, currency: "eur" },
     { id: "starter", name: "Recording Starter", duration_minutes: 120, price_cents: 12000, currency: "eur" },
   ]) {
     const repo = drifted(row);
@@ -281,9 +281,9 @@ test("a package whose database price differs from the catalogue is not offered o
       { query: { package: row.id } });
     assert.equal(r.status, 200, "the room calendar is still served (rental requests use it)");
     assert.equal(r.json.package.bookableOnline, false);
-    assert.equal(r.json.package.priceCents, row.id === "pro" ? 12990 : 6990, "the published price, never the stored one");
+    assert.equal(r.json.package.priceCents, row.id === "pro" ? 12989 : 6989, "the published price, never the stored one");
     assert.equal(r.json.priceCheck.reason, "price_config_mismatch");
-    assert.match(r.json.priceCheck.detail, /20261217000000_final_prices\.sql/);
+    assert.match(r.json.priceCheck.detail, /20261220000000_vat_inclusive_89\.sql/);
   }
   const repo = drifted({ id: "pro", name: "Recording Pro", duration_minutes: 240, price_cents: 20000, currency: "eur" });
   const prod = await invoke(createAvailabilityHandler({ getRepository: () => repo, now: () => NOW, env: { VERCEL_ENV: "production" } }),

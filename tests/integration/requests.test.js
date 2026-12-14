@@ -102,7 +102,7 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
     assert.match(rec.reference, /^MRK-R-[0-9A-HJKMNP-TV-Z]{8}$/);
     assert.equal(rec.duplicate, false);
     assert.equal(rec.row.status, "prepared");
-    assert.equal(rec.row.gross_cents, 12990);
+    assert.equal(rec.row.gross_cents, 12989);
     assert.equal(rec.row.duration_minutes, 240);
     assert.match(rec.row.ip_hash, /^[0-9a-f]{64}$/);
     const personal = Object.keys(rec.row).filter((c) => /customer|name|email|phone|message|^notes?$/.test(c));
@@ -157,7 +157,7 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
     const r = ok.json.request;
     assert.equal(r.status, "confirmed");
     assert.equal(r.booking.kind, "recording");
-    assert.equal(r.booking.priceCents, 12990, "the snapshot price");
+    assert.equal(r.booking.priceCents, 12989, "the snapshot price");
     const b = (await owner.query("select * from bookings where id = $1", [r.booking.id])).rows[0];
     assert.equal(b.status, "confirmed");
     assert.equal(b.admin_kind, "recording");
@@ -261,5 +261,40 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
     const cancel = await ordersPost({ action: "cancel_manual", id: o.id });
     assert.equal(cancel.status, 409);
     assert.equal(cancel.json.error.code, "ORDER_HAS_FILES");
+  });
+
+  // Every public journey registers against the real SQL with its final
+  // VAT-inclusive price (ending in ,89): Studio Rental (self-operated, no
+  // engineer) for every duration, every Recording package (with an
+  // engineer), every Mix & Master product. Never a booking, never a charge.
+  await t.test("every journey registers: rental 2/4/6 h/day, recording starter/pro/legend, every mix product — final ,89 price, VAT included", async () => {
+    const bookingsBefore = (await owner.query("select count(*)::int as c from bookings")).rows[0].c;
+    const ordersBefore = (await owner.query("select count(*)::int as c from mix_orders")).rows[0].c;
+    const cases = [
+      ["rental", "2", 120, 3989, 3297, 692], ["rental", "4", 240, 7489, 6189, 1300],
+      ["rental", "6", 360, 10989, 9082, 1907], ["rental", "day", 480, 14989, 12388, 2601],
+      ["recording", "starter", 120, 6989, 5776, 1213], ["recording", "pro", 240, 12989, 10735, 2254],
+      ["recording", "legend", 360, 18989, 15693, 3296],
+      ["mix", "mix-bv", null, 10789, 8917, 1872], ["mix", "mix-stems", null, 14389, 11892, 2497],
+      ["mix", "master", null, 5989, 4950, 1039], ["mix", "mixmaster-bv", null, 16689, 13793, 2896],
+      ["mix", "mixmaster-stems", null, 20389, 16850, 3539],
+    ];
+    const refs = new Set();
+    for (const [kind, serviceId, minutes, gross, net, vat] of cases) {
+      const body = kind === "mix" ? { kind, serviceId } : { kind, serviceId, date: day, time: "10:00" };
+      const r = await register200(body);
+      const label = `${kind} ${serviceId}`;
+      assert.match(r.reference, /^MRK-R-[0-9A-HJKMNP-TV-Z]{8}$/, label);
+      assert.ok(!refs.has(r.reference), `${label}: a unique reference`);
+      refs.add(r.reference);
+      assert.equal(r.row.status, "prepared", `${label}: registered, not confirmed`);
+      assert.equal(r.row.booking_id, null, `${label}: no booking`);
+      assert.deepEqual([r.row.gross_cents, r.row.net_cents, r.row.vat_cents], [gross, net, vat], `${label}: VAT included in the final price`);
+      assert.equal(r.row.gross_cents % 100, 89, `${label}: ends in ,89`);
+      assert.equal(r.row.net_cents + r.row.vat_cents, r.row.gross_cents, `${label}: net + VAT = the price shown, nothing added`);
+      if (minutes !== null) assert.equal(r.row.duration_minutes, minutes, label);
+    }
+    assert.equal((await owner.query("select count(*)::int as c from bookings")).rows[0].c, bookingsBefore, "no booking created by a request");
+    assert.equal((await owner.query("select count(*)::int as c from mix_orders")).rows[0].c, ordersBefore, "no order (and no charge) created by a request");
   });
 });

@@ -13,8 +13,8 @@ const BOOKING = "3f2b9c1e-8d4a-4b6f-9a1c-2e5d7f8a9b0c";
 
 const details = (o = {}) => ({
   id: BOOKING, reference: "MRK-1A2B3C4D", status: "confirmed", package_id: "pro", package_name: "Recording Pro",
-  duration_minutes: 240, starts_at: "2026-12-03T09:00:00Z", ends_at: "2026-12-03T13:00:00Z", price_cents: 12990,
-  amount_paid_cents: 12990, currency: "eur", customer_name: "Ana García", customer_email: "ana@example.com",
+  duration_minutes: 240, starts_at: "2026-12-03T09:00:00Z", ends_at: "2026-12-03T13:00:00Z", price_cents: 12989,
+  amount_paid_cents: 12989, currency: "eur", customer_name: "Ana García", customer_email: "ana@example.com",
   customer_phone: "+34 600", stripe_checkout_session_id: "cs_test_1", stripe_payment_intent_id: "pi_1",
   conflict_at: null, timezone: "Europe/Madrid", ...o,
 });
@@ -114,7 +114,7 @@ test("paid session: booking confirmed, customer + studio e-mails, event finished
   assert.equal(r.json.result, "confirmed");
   assert.deepEqual(repo.calls.begin[0], [e.id, "checkout.session.completed", BOOKING]);
   assert.deepEqual(repo.calls.confirm[0], {
-    bookingId: BOOKING, sessionId: "cs_test_1", paymentIntent: "pi_1", amountCents: 12990, currency: "eur",
+    bookingId: BOOKING, sessionId: "cs_test_1", paymentIntent: "pi_1", amountCents: 12989, currency: "eur",
     name: "Ana García", email: "ana@example.com", phone: "+34 600 000 000",
   });
   assert.deepEqual(mailer.kinds(), ["customer_confirmation", "studio_confirmation"]);
@@ -216,7 +216,7 @@ test("refunds: full refund e-mails, conflict refund silent, partial or unknown r
   const full = setup({ repo: fakeRepo({ refund: { booking_id: BOOKING, status: "refunded", conflict: false }, booking: details({ status: "refunded" }) }) });
   const r = await ev.deliver(full.handler, ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: "pi_1" })));
   assert.equal(r.json.result, "booking_refunded");
-  assert.deepEqual(full.repo.calls.refund[0], { paymentIntent: "pi_1", chargeId: full.repo.calls.refund[0].chargeId, amountCents: 12990, amountRefundedCents: 12990 });
+  assert.deepEqual(full.repo.calls.refund[0], { paymentIntent: "pi_1", chargeId: full.repo.calls.refund[0].chargeId, amountCents: 12989, amountRefundedCents: 12989 });
   assert.deepEqual(full.mailer.kinds(), ["customer_refund", "studio_refund"]);
 
   const conflict = setup({ repo: fakeRepo({ refund: { booking_id: BOOKING, status: "refunded", conflict: true } }) });

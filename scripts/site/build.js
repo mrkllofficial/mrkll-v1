@@ -20,9 +20,9 @@
  *   {{email}}                    the public e-mail address
  *   {{whatsapp}} {{whatsapp-url}}  official WhatsApp Business number / wa.me link
  *   {{part player}}              a shared block from scripts/site/parts/
- *   {{price rec-pro}}            approved price (api/_lib/catalog.js)
- *   {{price mix-bv}} {{vat mix-bv}} {{total mix-bv}}
- *                                (Mixing & Mastering: net, 21 % VAT, total)
+ *   {{price rec-pro}}            final price, VAT included (api/_lib/catalog.js)
+ *   {{net mix-bv}} {{vat mix-bv}}  its breakdown: net amount and the 21 % VAT
+ *                                contained in the price (never added on top)
  *
  * Nothing here runs on Vercel: the generated HTML is committed.
  */
@@ -42,10 +42,10 @@ const WA = require("../../js/whatsapp.js");
 const BRAND_LINE = "Where frequencies becomes reality";
 
 // Every public price comes from the server price catalogue
-// (api/_lib/catalog.js), the one source also used by the checkout, in
-// integer cents. Recording and Rental: final prices INCLUDING VAT.
-// Mixing & Mastering: the approved net price, shown with its 21 % VAT and
-// the total, computed exactly like the checkout (api/_lib/orders.js).
+// (api/_lib/catalog.js), the one source also used by the server, in
+// integer cents: the final price INCLUDING 21 % VAT, ending in ,89. The
+// net amount and the VAT are only a breakdown, worked out backwards
+// exactly like the server (catalog.splitGross).
 const catalog = require(path.join(ROOT, "api", "_lib", "catalog.js"));
 const PRICE_CENTS = {
   "rec-starter": catalog.RECORDING.starter.grossCents,
@@ -57,12 +57,11 @@ const PRICE_CENTS = {
   "rental-day": catalog.RENTAL.day.grossCents,
 };
 const MIX_ITEMS = Object.keys(catalog.MIX);
-for (const k of MIX_ITEMS) PRICE_CENTS[k] = catalog.MIX[k].netCents;
-const MIX_VAT_BPS = catalog.TAX.ES_IVA_GENERAL.bps;
+for (const k of MIX_ITEMS) PRICE_CENTS[k] = catalog.MIX[k].grossCents;
+const VAT_BPS = catalog.TAX.ES_IVA_GENERAL.bps;
 const euros = (cents) => `€${(cents / 100).toFixed(2)}`;
-// "€69.90"; whole amounts keep their approved short form ("€89").
-const price = (cents) => (cents % 100 === 0 ? `€${cents / 100}` : euros(cents));
-const mixVat = (key) => catalog.mixPrice(key).taxCents;
+const price = euros; // "€69.89": always the final amount, two decimals
+const part = (key, kind) => { const p = catalog.splitGross(PRICE_CENTS[key], VAT_BPS); return kind === "vat" ? p.taxCents : p.netCents; };
 const RENTAL_RATES = Object.fromEntries(Object.entries(catalog.RENTAL).map(([k, r]) => [k, r.grossCents])); // cents
 
 const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8")).images;
@@ -350,10 +349,11 @@ function render(name) {
   const raw = fs.readFileSync(path.join(PAGES_DIR, `${name}.html`), "utf8").replace(/\{\{price ([a-z0-9-]+)\}\}/g, (_, key) => {
     if (!(key in PRICE_CENTS)) throw new Error(`${name}: unknown price "${key}"`);
     return price(PRICE_CENTS[key]);
-  }).replace(/\{\{(vat|total) ([a-z0-9-]+)\}\}/g, (_, kind, key) => {
-    if (!MIX_ITEMS.includes(key)) throw new Error(`${name}: no VAT-exclusive price "${key}"`);
-    return euros(kind === "vat" ? mixVat(key) : catalog.mixPrice(key).grossCents);
+  }).replace(/\{\{(vat|net) ([a-z0-9-]+)\}\}/g, (_, kind, key) => {
+    if (!(key in PRICE_CENTS)) throw new Error(`${name}: unknown price "${key}"`);
+    return euros(part(key, kind));
   });
+  if (/\{\{(total|price|vat|net) /.test(raw)) throw new Error(`${name}: unknown price placeholder`);
   const m = raw.match(/^<!--(\{[\s\S]*?\})-->\n/);
   if (!m) throw new Error(`${name}: missing settings comment`);
   const page = { name, ...JSON.parse(m[1]) };
@@ -453,4 +453,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { render, imageTag, manifest, PRICE_CENTS, MIX_VAT_BPS, MIX_ITEMS };
+module.exports = { render, imageTag, manifest, PRICE_CENTS, VAT_BPS, MIX_ITEMS };

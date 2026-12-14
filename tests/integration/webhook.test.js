@@ -86,7 +86,7 @@ test("Stripe webhook against the real database", { skip: !DB_URL && "TEST_DATABA
 
     const b = await booking(hd.bookingId);
     assert.equal(b.status, "confirmed");
-    assert.equal(b.amount_paid_cents, 12990);
+    assert.equal(b.amount_paid_cents, 12989);
     assert.equal(b.customer_email, "ana@example.com");
     assert.equal(b.hold_expires_at, null);
     assert.ok(b.customer_email_sent_at && b.studio_email_sent_at, "booking e-mail columns updated");
@@ -148,7 +148,7 @@ test("Stripe webhook against the real database", { skip: !DB_URL && "TEST_DATABA
     const { handler, mailer } = makeWebhook();
     const pi = `pi_it_${crypto.randomBytes(4).toString("hex")}`;
     await ev.deliver(handler, completed(hd, { paymentIntent: pi }));
-    const refund = ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: pi, amount: 12990 }));
+    const refund = ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: pi, amount: 12989 }));
     assert.equal((await ev.deliver(handler, refund)).json.result, "booking_refunded");
     assert.equal((await booking(hd.bookingId)).status, "refunded");
     assert.equal(await slotFree("pro", days[4], "12:30"), true);
@@ -161,7 +161,7 @@ test("Stripe webhook against the real database", { skip: !DB_URL && "TEST_DATABA
     const { handler, mailer } = makeWebhook();
     const pi = `pi_it_${crypto.randomBytes(4).toString("hex")}`;
     await ev.deliver(handler, completed(hd, { paymentIntent: pi }));
-    const r = await ev.deliver(handler, ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: pi, amount: 6990, refunded: 3000 })));
+    const r = await ev.deliver(handler, ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: pi, amount: 6989, refunded: 3000 })));
     assert.equal(r.json.result, "partial_refund");
     assert.equal((await booking(hd.bookingId)).status, "confirmed");
     assert.equal(mailer.sent.length, 2);
@@ -171,7 +171,7 @@ test("Stripe webhook against the real database", { skip: !DB_URL && "TEST_DATABA
     const hd = await hold("legend", days[6], "10:00");
     const { handler, mailer } = makeWebhook();
     const pi = `pi_it_${crypto.randomBytes(4).toString("hex")}`;
-    const r1 = await ev.deliver(handler, ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: pi, amount: 18990 })));
+    const r1 = await ev.deliver(handler, ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: pi, amount: 18989 })));
     assert.equal(r1.json.result, "refund_recorded");
     const r2 = await ev.deliver(handler, completed(hd, { paymentIntent: pi }));
     assert.equal(r2.json.result, "refunded");
@@ -197,7 +197,7 @@ test("Stripe webhook against the real database", { skip: !DB_URL && "TEST_DATABA
     assert.equal((await booking(winner.bookingId)).status, "pending_payment", "the other customer keeps the slot");
 
     // Stripe confirms the refund: booking closed, no extra e-mails
-    const refunded = await ev.deliver(handler, ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: pi, amount: 12990 })));
+    const refunded = await ev.deliver(handler, ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: pi, amount: 12989 })));
     assert.equal(refunded.json.result, "conflict_refunded");
     assert.equal((await booking(late.bookingId)).status, "refunded");
     // replay of the payment event with a new id: no second refund call result change, no e-mails

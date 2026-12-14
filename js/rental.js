@@ -100,7 +100,7 @@
     return addHours(CLOSE, -hoursOf(state.duration));
   }
 
-  // "€74.90" from integer cents (the price VAT included).
+  // "€74.89" from integer cents (the price VAT included).
   function money(cents) {
     return "€" + (cents / 100).toFixed(2);
   }
@@ -175,7 +175,8 @@
     if (amount > 0) {
       el.sumPrice.textContent = money(amount);
       el.sumPrice.classList.remove("is-pending");
-      el.priceNote.textContent = "Fixed price for " + LABEL_FOR[state.duration].toLowerCase() + ", VAT included. Nothing is charged online.";
+      el.priceNote.textContent = "Fixed price for " + LABEL_FOR[state.duration].toLowerCase() + " — " + wa.vatBreakdown(amount) +
+        ". You pay exactly this price; nothing is charged online.";
     } else {
       el.sumPrice.textContent = "On confirmation";
       el.sumPrice.classList.add("is-pending");
@@ -467,7 +468,7 @@
       ["Date and time", (when.date ? longDate(when.date) : "") + (when.time ? " · " + when.time + " – " + when.end + " (Barcelona time)" +
         (state.duration === "day" || when.other ? ", start time to confirm" : "") : "")],
       ["Duration", hoursOf(state.duration) + " hours"],
-      ["Total", amount > 0 ? money(amount) + " (VAT included)" : "To be confirmed by MRKLL"],
+      ["Total", amount > 0 ? wa.priceSummary(amount) : "To be confirmed by MRKLL"],
     ];
   }
 
@@ -496,7 +497,7 @@
         ["Use", f.use.value],
         ["Availability", when.date ? availability : ""],
       ],
-      price: [["Price", amount > 0 ? money(amount) + " (VAT included)" : "To be confirmed"]],
+      price: amount > 0 ? wa.priceLines(amount) : [["Price", "To be confirmed"]],
       contact: [["Name", name], ["Email", email], ["Phone", phone]],
       notes: notes,
     });

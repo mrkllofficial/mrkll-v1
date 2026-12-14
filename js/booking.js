@@ -453,7 +453,7 @@
       ["Date and time", (state.selectedDate ? core.dateLabel(state.selectedDate) : "") +
         (slot ? " · " + slot.start + " – " + slot.end + " (Barcelona time)" : "")],
       ["Duration", pkg ? core.formatDuration(pkg.durationMinutes).toLowerCase() : ""],
-      ["Total", pkg ? core.formatPrice(pkg.priceCents, pkg.currency) + " (" + core.vatNote(pkg) + ")" : ""],
+      ["Total", pkg ? wa.priceSummary(pkg.priceCents, pkg.taxCents, pkg.taxBps) : ""],
     ];
   }
 
@@ -464,10 +464,8 @@
     var pkg = state.pkg;
     var slot = state.selectedSlot;
     var name = f.name.value, email = f.email.value, phone = f.phone.value, notes = f.notes.value;
-    var price = [];
-    if (pkg) {
-      price.push(["Total", core.formatPrice(pkg.priceCents, pkg.currency) + " (" + core.vatNote(pkg) + ")"]);
-    }
+    // The final price (VAT included, from the server) and the VAT in it.
+    var price = pkg ? wa.priceLines(pkg.priceCents, pkg.taxCents, pkg.taxBps) : [];
     var text = wa.message({
       title: "Recording session",
       reference: ref || wa.PENDING_REF,

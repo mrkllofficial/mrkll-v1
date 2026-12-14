@@ -220,7 +220,7 @@ function createCheckoutHandler({
       log("error", "checkout_price_mismatch", { bookingId: hold.booking_id, packageId: hold.package_id, reason: mismatch });
       await releaseQuietly("price_mismatch");
       return sendError(res, 503, "PRICE_CONFIG_MISMATCH", "Online booking is not available right now.",
-        previewDetail({ reason: "price_config_mismatch", detail: `Package ${hold.package_id}: ${mismatch.replace(/_/g, " ")} (apply migration 20261217000000_final_prices.sql)` }, env));
+        previewDetail({ reason: "price_config_mismatch", detail: `Package ${hold.package_id}: ${mismatch.replace(/_/g, " ")} (apply migration 20261220000000_vat_inclusive_89.sql)` }, env));
     }
 
     // 2. Create the Stripe Checkout Session.

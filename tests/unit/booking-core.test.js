@@ -104,7 +104,7 @@ test("error messages and follow-up actions", () => {
 test("the browser module has no price, duration or rule of its own", () => {
   const fs = require("fs");
   const src = fs.readFileSync(require.resolve("../../js/booking.js"), "utf8") + fs.readFileSync(require.resolve("../../js/booking-core.js"), "utf8");
-  assert.doesNotMatch(src, /12000|20000|28000|€120|€200|€280/, "no hard-coded prices");
+  assert.doesNotMatch(src, /\b(12000|20000|28000|6990|12990|18990)\b|€120|€200|€280|€69\.90|€129\.90|€189\.90/, "no hard-coded prices");
   assert.doesNotMatch(src, /"10:00"|"12:30"|"15:00"/, "no hard-coded time slots");
   assert.doesNotMatch(src, /bookedDays|bookedSlots/, "no simulated availability");
   assert.doesNotMatch(src, /innerHTML\s*=(?!\s*"";)/, "innerHTML only used to empty containers");
