@@ -1,9 +1,9 @@
 {
   "version": 1,
   "target": "staging",
-  "file": "supabase/migrations/20261221000000_final_catalogue.sql",
-  "sha256": "e381c1c804ca472a08cd4413c3bac8f616e6b42a19e2cb851888de5b41f0bb1f",
-  "request_id": "staging-2026-12-14-m12",
-  "reason": "Apply migration 12 (20261221000000_final_catalogue) to staging",
+  "file": "supabase/inspect/final_state.sql",
+  "sha256": "e0dbf5f041988d8e34a1c69a429649730ca5b95e4760a900a9d36b8bdf95b4e5",
+  "request_id": "staging-2026-12-14-final-inspect",
+  "reason": "Read-only final inspection of staging after migrations 1-12",
   "post_check": "status"
 }
