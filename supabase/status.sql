@@ -102,5 +102,64 @@ rows(n, step, status, detail) as (
   select 17, 'migration 7: mix & master portal (links, analysis, review)',
          case when to_regclass('public.mix_access_tokens') is not null then 'APPLIED' else 'NOT APPLIED' end,
          null
+  -- Migrations 8-12 and the data they touch. Queries on tables that may not
+  -- exist yet run through query_to_xml (parsed only when executed), so this
+  -- file works at every stage. Counts only: no personal data.
+  union all
+  select 18, 'Recording prices (cents, VAT incl.; catalogue 6489/12989/18989)',
+         case (select string_agg(id || '=' || price_cents, ',' order by id) from public.packages where id in ('starter', 'pro', 'legend'))
+              when 'legend=18989,pro=12989,starter=6489' then 'CATALOGUE'
+              when 'legend=18990,pro=12990,starter=6990' then 'MIGRATION 8'
+              when 'legend=18989,pro=12989,starter=6989' then 'MIGRATION 11'
+              when 'legend=28000,pro=20000,starter=12000' then 'SEED (OLD)'
+              else 'UNEXPECTED' end,
+         (select string_agg(id || '=' || price_cents, ' ' order by sort_order) from public.packages where id in ('starter', 'pro', 'legend'))
+  union all
+  select 19, 'migration 9: booking requests (booking_requests, request_create)',
+         case when to_regclass('public.booking_requests') is not null
+               and exists (select 1 from pg_proc where proname = 'request_create' and pronamespace = 'public'::regnamespace)
+              then 'APPLIED' else 'NOT APPLIED' end,
+         null
+  union all
+  select 20, 'migration 10: manual Mix & Master confirmation',
+         case when to_regprocedure('public.mix_confirm_request(uuid, text, integer, text, text, text, text, text, integer, text)') is not null
+              then 'APPLIED' else 'NOT APPLIED' end,
+         null
+  union all
+  select 21, 'migration 11: VAT-inclusive Mix prices (gross_cents + check)',
+         case when exists (select 1 from information_schema.columns
+                            where table_schema = 'public' and table_name = 'mix_services' and column_name = 'gross_cents')
+               and exists (select 1 from pg_constraint where conname = 'mix_services_net_from_gross')
+              then 'APPLIED' else 'NOT APPLIED' end,
+         null
+  union all
+  select 22, 'Mix & Master prices (gross cents, VAT incl.)',
+         case when not exists (select 1 from information_schema.columns
+                                where table_schema = 'public' and table_name = 'mix_services' and column_name = 'gross_cents') then 'n/a'
+              when (xpath('/row/v/text()', query_to_xml($q$select string_agg(id || '=' || gross_cents || '/' || net_cents, ',' order by id) as v from public.mix_services$q$, false, true, '')))[1]::text
+                   = 'master=4989/4123,mix-bv=8989/7429,mix-stems=14389/11892,mixmaster-bv=15889/13131,mixmaster-stems=19889/16437'
+              then 'CATALOGUE'
+              when (xpath('/row/v/text()', query_to_xml($q$select string_agg(id || '=' || gross_cents, ',' order by id) as v from public.mix_services$q$, false, true, '')))[1]::text
+                   = 'master=5989,mix-bv=10789,mix-stems=14389,mixmaster-bv=16689,mixmaster-stems=20389'
+              then 'MIGRATION 11'
+              else 'UNEXPECTED' end,
+         case when exists (select 1 from information_schema.columns
+                            where table_schema = 'public' and table_name = 'mix_services' and column_name = 'gross_cents')
+              then (xpath('/row/v/text()', query_to_xml($q$select string_agg(id || '=' || gross_cents, ' ' order by sort) as v from public.mix_services$q$, false, true, '')))[1]::text end
+  union all
+  select 23, 'mix orders stored',
+         case when to_regclass('public.mix_orders') is null then 'n/a'
+              else (xpath('/row/v/text()', query_to_xml($q$select count(*) as v from public.mix_orders$q$, false, true, '')))[1]::text end,
+         null
+  union all
+  select 24, 'booking requests stored',
+         case when to_regclass('public.booking_requests') is null then 'n/a'
+              else (xpath('/row/v/text()', query_to_xml($q$select count(*) as v from public.booking_requests$q$, false, true, '')))[1]::text end,
+         null
+  union all
+  select 25, 'orders marked paid without an online payment',
+         case when to_regclass('public.mix_orders') is null then 'n/a'
+              else (xpath('/row/v/text()', query_to_xml($q$select count(*) as v from public.mix_orders where (status = 'paid' and stripe_payment_intent_id is null) or (status <> 'paid' and amount_paid_cents is not null and status not in ('refunded', 'needs_review'))$q$, false, true, '')))[1]::text end,
+         null
 )
 select n as "#", step, status, detail from rows order by n;
