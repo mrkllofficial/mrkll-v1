@@ -60,7 +60,7 @@ async function stubRegistration(page, seen = []) {
   });
   return seen;
 }
-// Step 2: the "Open WhatsApp" link shown in the status once step 1 is done.
+// Step 2: the "Continue to WhatsApp" link shown in the final summary once step 1 is done.
 async function waLink(page, statusSel) {
   await page.waitForSelector(`${statusSel} [data-wa-open]`);
   return page.getAttribute(`${statusSel} [data-wa-open]`, "href");
@@ -149,19 +149,35 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await context.close();
   });
 
-  await t.test("WhatsApp buttons use the official number (and stay hidden if no number is configured)", async () => {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    const page = await context.newPage();
-    await page.goto(`${server.base}/contact.html`);
-    assert.equal(await page.isVisible(".whatsapp-float"), true);
-    assert.equal(await page.getAttribute(".whatsapp-float", "href"), "https://wa.me/34644136936");
-    assert.equal(await page.getAttribute(".whatsapp-float", "rel"), "noopener");
-    assert.equal(await page.locator("a[href*='XXXXXXXX']").count(), 0, "no placeholder number");
-    // Without a number in js/site-config.js nothing points to a broken link.
-    await page.route("**/js/site-config.js", (r) => r.fulfill({ contentType: "text/javascript", body: 'window.MRKLL_CONFIG = { whatsappNumber: "" };' }));
-    await page.reload();
-    assert.equal(await page.isVisible(".whatsapp-float"), false);
-    await context.close();
+  await t.test("WhatsApp only at the final step: no floating button and no WhatsApp action on any page, mobile and desktop", async () => {
+    const JOURNEYS = new Set(["checkout.html", "studio-rental.html", "order.html", "booking.html"]);
+    const ALL = [...new Set([...PAGES, "checkout.html", "order.html?service=mix-bv", "mixing-beat-vocals.html", "mixing-full-stems.html",
+      "order-success.html", "upload.html"])];
+    for (const width of [390, 1280]) {
+      const context = await browser.newContext({ viewport: { width, height: 900 } });
+      for (const path of ALL) {
+        const name = path.split("?")[0];
+        const page = await context.newPage();
+        await page.goto(`${server.base}/${path}`);
+        const found = await page.evaluate(() => {
+          const sel = "a[href*='wa.me'], a[href^='whatsapp:'], a[href*='api.whatsapp.com'], .whatsapp-float, [data-whatsapp], [data-wa-open], .wa-preview, [data-whatsapp-preview]";
+          const els = [...document.querySelectorAll(sel)].map((e) => e.outerHTML.slice(0, 120));
+          const labelled = [...document.querySelectorAll("a, button, [role=button]")]
+            .filter((e) => /whatsapp/i.test(e.textContent) || /whatsapp/i.test(e.getAttribute("aria-label") || ""))
+            .map((e) => e.outerHTML.slice(0, 120));
+          const fixed = [...document.querySelectorAll("body *")].filter((e) => getComputedStyle(e).position === "fixed" && /whatsapp/i.test(e.textContent + (e.getAttribute("aria-label") || "")))
+            .map((e) => e.outerHTML.slice(0, 120));
+          return { els, labelled, fixed };
+        });
+        assert.deepEqual(found, { els: [], labelled: [], fixed: [] }, `${width}px ${name}: no WhatsApp action before a request is registered`);
+        if (JOURNEYS.has(name)) {
+          assert.equal(await page.locator("[data-wa-request]").count(), 1, `${name}: one Register Request button`);
+          assert.equal((await page.textContent("[data-wa-request]")).trim(), "Register Request");
+        }
+        await page.close();
+      }
+      await context.close();
+    }
   });
 
   await t.test("project request form: validation, registration (no personal data), then the whole request in WhatsApp", async () => {
@@ -191,6 +207,12 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
     }
     assert.match(await page.textContent("#bookingFormStatus"), /Request registered · MRK-R-[0-9A-Z]{8}[\s\S]*not a booking yet/);
+    const rows = await page.$$eval("#bookingFormStatus [data-request-summary] .request-final-row", (rs) => rs.map((x) => [x.querySelector("dt").textContent, x.querySelector("dd").textContent]));
+    assert.deepEqual(rows.slice(0, 4), [["Service", "Recording session"], ["Package", "Starter · 2 hours · €69.90"], ["Date and time", "Flexible"],
+      ["Total", "Quoted by MRKLL before anything is agreed"]]);
+    assert.match(rows[4][1], /^MRK-R-7K3M9Q\d\d$/);
+    assert.deepEqual(rows[5], ["Status", "Awaiting MRKLL confirmation — not a booking yet"]);
+    assert.equal((await page.textContent("#bookingFormStatus [data-wa-open]")).trim(), "Continue to WhatsApp");
     assert.equal(server.log.contact.length, before, "nothing e-mailed");
     assert.equal(api.length, 1, "one request to the server: the registration");
     assert.match(api[0], /\/api\/contact\?op=request$/);
@@ -334,6 +356,25 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.match(text, /Reference: MRK-R-7K3M9Q\d\d/);
       assert.match(await page.textContent("#rtFormStatus"), /Request registered · MRK-R-[0-9A-Z]{8}[\s\S]*not a booking yet/);
       assert.equal(api.length, 1, "only the registration: no e-mail, no hold, no checkout");
+      // The final step: the complete summary, with the reference, then one WhatsApp action.
+      const rows = await page.$$eval("#rtFormStatus [data-request-summary] .request-final-row", (rs) => rs.map((r) => [r.querySelector("dt").textContent, r.querySelector("dd").textContent]));
+      const ref = /Reference: (MRK-R-\w{8})/.exec(text)[1];
+      assert.deepEqual(rows.map((r) => r[0]), ["Service", "Package", "Date and time", "Duration", "Total", "Reference", "Status"]);
+      assert.deepEqual(Object.fromEntries(rows.filter((r) => !/Date/.test(r[0]))), {
+        Service: "Studio rental (self-operated, no engineer)", Package: "2 hours", Duration: "2 hours",
+        Total: "€39.90 (VAT included)", Reference: ref, Status: "Awaiting MRKLL confirmation — not a booking yet",
+      });
+      assert.match(rows[2][1], /^\w{3},? \d{1,2} Feb 2027 · 10:00 – 12:00 \(Barcelona time\)$/);
+      assert.equal((await page.textContent("#rtFormStatus [data-wa-open]")).trim(), "Continue to WhatsApp");
+      assert.equal(await page.locator("a[href*='wa.me']").count(), 1, "the only WhatsApp link on the page is the final action");
+      const order = await page.evaluate(() => {
+        const s = document.querySelector("#rtFormStatus [data-request-summary]"), a = document.querySelector("#rtFormStatus [data-wa-open]");
+        return Boolean(s.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
+      });
+      assert.ok(order, "the WhatsApp action comes after the summary");
+      const box = await page.$eval("#rtFormStatus [data-wa-open]", (a) => { const r = a.getBoundingClientRect(); return { h: r.height, l: r.left, r: r.right }; });
+      assert.ok(box.h >= 44 && box.l >= 0 && box.r <= width, `${width}: final action ${JSON.stringify(box)}`);
+      assert.match(await page.textContent("#rtFormStatus .wa-preview-text"), new RegExp(`Reference: ${ref}`), "the exact message can be read before sending");
       // Marked on this device as Requested — never as booked, and never blocked.
       await page.click(`#rtCalendarDays [data-date="${date}"]`);
       assert.match(await page.textContent("#rtTimeSlots .slot.requested"), /10:00 – 12:00 · Requested/);
@@ -341,6 +382,22 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.equal(await page.locator("#rtCalendarDays .requested-day").count(), 1);
       const stored = await page.evaluate(() => localStorage.getItem("mrkll.rentalRequests"));
       assert.doesNotMatch(stored, /Ana|ana@|Production/, "only date, time and duration are remembered on the device");
+      if (width === 390) {
+        // Changing the request (here: the date clicked again, which clears the
+        // time) withdraws the final step — its summary and message would no
+        // longer match. Registering again keeps the reference.
+        assert.equal(await page.getAttribute("#rtFormStatus", "data-state"), "changed");
+        assert.equal(await page.locator("#rtFormStatus [data-wa-open]").count(), 0, "no stale WhatsApp action");
+        await page.click("#rtTimeSlots .slot.requested");
+        await page.fill("#rt-message", "Production session for three people.");
+        assert.equal(await page.getAttribute("#rtFormStatus", "data-state"), "changed");
+        assert.equal(await page.locator("#rtFormStatus [data-wa-open]").count(), 0, "no stale WhatsApp action");
+        assert.match(await page.textContent("#rtFormStatus"), /You changed your request[\s\S]*Register Request/);
+        await page.click("#rentalForm button[type=submit]");
+        const again = waText(await waLink(page, "#rtFormStatus"));
+        assert.ok(again.includes(`Reference: ${ref}`) && again.includes("three people"), "same reference, updated message");
+        assert.match(await page.textContent("#rtFormStatus"), /same request you already registered/);
+      }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${width}: no horizontal scroll`);
       await context.close();
     }
@@ -364,6 +421,9 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     assert.equal(await page.getAttribute("#rtFormStatus", "data-state"), "not-registered");
     assert.match(await page.textContent("#rtFormStatus"), /Not registered\.[\s\S]*has no reference[\s\S]*identify it by hand/);
     assert.match(text, /Reference: none — not registered on the website/);
+    assert.equal((await page.textContent("#rtFormStatus [data-wa-open]")).trim(), "Continue to WhatsApp without a reference");
+    assert.match(await page.textContent("#rtFormStatus [data-request-summary]"), /ReferenceNone — not registered[\s\S]*Not registered on the website — not a booking/);
+    assert.equal(await page.isEnabled("#rentalForm button[type=submit]"), true, "registering can be tried again");
     assert.doesNotMatch(text, /MRK-R-/, "no invented reference");
     assert.match(text, /Duration: Full day \(8 hours\)/);
     assert.match(text, /Time: 11:00 – 19:00 \(Barcelona time\) — start time to confirm/);

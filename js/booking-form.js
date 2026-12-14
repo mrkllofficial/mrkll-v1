@@ -117,8 +117,21 @@
     return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   }
 
+  // The final request summary, shown with the reference once registered.
+  function summary() {
+    var f = form.elements;
+    var date = f.preferredDate.value;
+    var time = String(f.preferredTime.value || "").slice(0, 5);
+    return [
+      ["Service", select && select.value ? optionText(select) : ""],
+      ["Package", optionText(offer)],
+      ["Date and time", date ? longDate(date) + (time ? " · " + time + " (Barcelona time, preferred)" : " (preferred)") : "Flexible"],
+      ["Total", "Quoted by MRKLL before anything is agreed"],
+    ];
+  }
+
   // The complete request, as it is written in WhatsApp, with the given
-  // reference (wa.PENDING_REF in the preview, before registration).
+  // reference (wa.PENDING_REF when there is none yet).
   function compose(ref) {
     var f = form.elements;
     var serviceText = select && select.value ? optionText(select) : "";
@@ -142,8 +155,7 @@
     return text;
   }
 
-  var register = wa.createRequestFlow({ button: button, status: status });
-  wa.bindPreview(form.querySelector("[data-whatsapp-preview]"), function () { return { text: compose() }; }, form);
+  var register = wa.createRequestFlow({ button: button, status: status, form: form });
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
@@ -163,7 +175,7 @@
       serviceId: select.value,
       date: date,
       time: date ? String(f.preferredTime.value || "").slice(0, 5) : "",
-      compose: compose,
+      summary: summary, compose: compose,
     });
   });
 })();

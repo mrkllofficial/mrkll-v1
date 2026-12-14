@@ -78,8 +78,19 @@
     return bad;
   }
 
+  // The final request summary, shown with the reference once registered.
+  function summary() {
+    return [
+      ["Service", service.name],
+      ["Track", wa.clean(form.elements.trackTitle.value)],
+      ["Date and time", "No studio date — done online after your files are checked"],
+      ["Estimated time", service.time],
+      ["Total", wa.euros(total) + ", VAT included (" + wa.euros(service.netCents) + " + 21 % VAT " + wa.euros(vat) + ")"],
+    ];
+  }
+
   // The complete order request, as it is written in WhatsApp, with the
-  // given reference (wa.PENDING_REF in the preview, before registration).
+  // given reference (wa.PENDING_REF when there is none yet).
   function compose(ref) {
     var f = form.elements;
     var name = f.name.value, email = f.email.value, phone = f.phone.value;
@@ -105,8 +116,7 @@
     return text;
   }
 
-  var register = wa.createRequestFlow({ button: $("orderPay"), status: $("orderStatus") });
-  wa.bindPreview(form.querySelector("[data-whatsapp-preview]"), function () { return { text: compose() }; }, form);
+  var register = wa.createRequestFlow({ button: $("orderPay"), status: $("orderStatus"), form: form });
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
@@ -118,6 +128,6 @@
       return;
     }
     mark([]);
-    register({ kind: "mix", serviceId: serviceId, variant: wa.clean(form.elements.trackTitle.value).toLowerCase(), compose: compose });
+    register({ kind: "mix", serviceId: serviceId, variant: wa.clean(form.elements.trackTitle.value).toLowerCase(), summary: summary, compose: compose });
   });
 })();

@@ -1,7 +1,7 @@
 <!--{
   "title": "Studio Rental | MRKLL Studios Barcelona",
   "ogTitle": "Studio Rental | MRKLL Studios Barcelona",
-  "description": "Rent MRKLL Studios in Barcelona without an engineer: 2 h {{price rental-2}}, 4 h {{price rental-4}}, 6 h {{price rental-6}}, full day (8 h) {{price rental-day}}, VAT included. Request it on WhatsApp.",
+  "description": "Rent MRKLL Studios in Barcelona without an engineer: 2 h {{price rental-2}}, 4 h {{price rental-4}}, 6 h {{price rental-6}}, full day (8 h) {{price rental-day}}, VAT included. Requested online.",
   "scripts": ["js/whatsapp.js", "js/rental.js"]
 }-->
 <section class="hero">
@@ -60,7 +60,7 @@
         <p class="eyebrow">Availability</p>
         <h2 id="availability-title">Choose your <span class="accent">time.</span></h2>
       </div>
-      <p class="lead">Pick a duration, a date and a start time, then send your request on WhatsApp. Nothing is charged online and nothing is reserved until we confirm it with you.</p>
+      <p class="lead">Pick a duration, a date and a start time, then register your request. Nothing is charged online and nothing is reserved until we confirm it with you.</p>
     </div>
 
     <div class="checkout-grid rental-grid">
@@ -87,7 +87,7 @@
         <div id="rtStatus" class="calendar-status booking-message info" role="status" aria-live="polite">
           <p id="rtStatusText">Loading availability…</p>
         </div>
-        <noscript><p class="booking-message">The availability calendar needs JavaScript. You can still <a class="inline-link" href="{{whatsapp-url}}">message us on WhatsApp</a> or <a class="inline-link" href="mailto:{{email}}">e-mail us</a>.</p></noscript>
+        <noscript><p class="booking-message">The availability calendar needs JavaScript. You can still <a class="inline-link" href="mailto:{{email}}">e-mail us</a> or use the <a class="inline-link" href="contact.html">contact page</a>.</p></noscript>
 
         <div class="calendar-legend" aria-hidden="true">
           <span><i class="legend-swatch available"></i>Available</span>
@@ -101,9 +101,9 @@
         </div>
         <p class="occupancy-note">One room for recording and rentals. The bar under each date shows how booked the studio is that day. A day is full when no session of the chosen length fits, even before the bar is complete.</p>
         <ol class="request-states">
-          <li><strong>Registered</strong> You register the request here and get a reference (MRK-R-…). Nothing is reserved.</li>
-          <li><strong>Sent</strong> You open WhatsApp from the button that appears and press Send there. Awaiting our confirmation; the time is not reserved yet.</li>
-          <li><strong>Confirmed</strong> We confirm availability and terms on WhatsApp. Only then is the time yours.</li>
+          <li><strong>Registered</strong> You register the request here and see its summary with a reference (MRK-R-…). Nothing is reserved.</li>
+          <li><strong>Sent</strong> As the last step, after the summary, you send the registered request to MRKLL on WhatsApp. Awaiting our confirmation; the time is not reserved yet.</li>
+          <li><strong>Confirmed</strong> MRKLL confirms availability and the rental terms with you. Only then is the time yours.</li>
           <li><strong>Declined</strong> If the time can't be offered, or the request is cancelled, we tell you. Nothing is owed.</li>
         </ol>
 
@@ -185,17 +185,13 @@
             </div>
             <label class="check" for="rt-ack">
               <input type="checkbox" id="rt-ack" name="ack" required>
-              <span>I understand that this is a request, not a booking: MRKLL confirms availability and the rental terms on WhatsApp before the time is reserved.</span>
+              <span>I understand that this is a request, not a booking: MRKLL confirms availability and the rental terms with me before the time is reserved.</span>
             </label>
           </div>
 
-          <button type="submit" class="btn btn--primary btn--whatsapp" data-wa-request>Register Request</button>
-          <p id="rtFormStatus" class="form-status" role="status" aria-live="polite"></p>
-          <details class="wa-preview" data-whatsapp-preview>
-            <summary>Preview your WhatsApp message</summary>
-            <pre class="wa-preview-text"></pre>
-          </details>
-          <p class="summary-trust">Your request is registered here with a reference — only the service, date and time, never your name or contact details — and then opens in WhatsApp Business ({{whatsapp}}); it is sent when you press Send there. No payment is taken on this website. We only use your details to reply to this request. Identity checks and the rental agreement are handled privately after confirmation — never through this website.</p>
+          <button type="submit" class="btn btn--primary" data-wa-request>Register Request</button>
+          <div id="rtFormStatus" class="form-status" role="status" aria-live="polite"></div>
+          <p class="summary-trust">Registering stores only the service, date and time with a reference — never your name or contact details. As the last step you can send the full request to MRKLL on WhatsApp Business ({{whatsapp}}); nothing is sent until you press Send there. No payment is taken on this website. We only use your details to reply to this request. Identity checks and the rental agreement are handled privately after confirmation — never through this website.</p>
         </form>
       </aside>
     </div>
@@ -212,8 +208,8 @@
       <p class="lead">A rental is confirmed personally, so you know the terms and who you are dealing with before your session.</p>
     </div>
     <ol class="steps steps--4" data-reveal-group>
-      <li class="step"><h3>Send your request</h3><p>Choose duration, date and start time, tell us about your session and send the request on WhatsApp.</p></li>
-      <li class="step"><h3>We confirm</h3><p>We reply personally on WhatsApp to confirm availability and the rental terms. From then on the time is reserved for you.</p></li>
+      <li class="step"><h3>Send your request</h3><p>Choose duration, date and start time, tell us about your session and register the request.</p></li>
+      <li class="step"><h3>We confirm</h3><p>We reply personally to confirm availability and the rental terms. From then on the time is reserved for you.</p></li>
       <li class="step"><h3>Verify and sign</h3><p>We verify your identity privately and share the rental agreement for you to accept.</p></li>
       <li class="step"><h3>Your session</h3><p>Arrive, get set up and work at your own pace in the room.</p></li>
     </ol>
@@ -271,7 +267,7 @@
   <div class="container" data-reveal>
     <p class="eyebrow">Studio rental</p>
     <h2>Make the room <span class="accent">yours.</span></h2>
-    <p class="lead">From {{price rental-2}} for 2 hours. Check availability and send your request on WhatsApp in a few minutes.</p>
+    <p class="lead">From {{price rental-2}} for 2 hours. Check availability and register your request in a few minutes.</p>
     <div class="actions">
       <a href="#availability" class="btn btn--primary">Check availability</a>
       <a href="mailto:{{email}}" class="btn btn--secondary">Email us</a>

@@ -6,14 +6,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Your Order | MRKLL Studios</title>
-<meta name="description" content="Review your Mixing &amp; Mastering order, with VAT and total, and request confirmation on WhatsApp.">
+<meta name="description" content="Review your Mixing &amp; Mastering order, with VAT and total, and register your request — MRKLL confirms it personally.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#050505">
 <meta name="color-scheme" content="dark">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MRKLL">
 <meta property="og:title" content="Your Order | MRKLL Studios">
-<meta property="og:description" content="Review your Mixing &amp; Mastering order, with VAT and total, and request confirmation on WhatsApp.">
+<meta property="og:description" content="Review your Mixing &amp; Mastering order, with VAT and total, and register your request — MRKLL confirms it personally.">
 <meta property="og:image" content="https://mrkll.com/images/opt/og-mrkll.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -58,7 +58,7 @@
   <div class="container hero-content">
     <p class="eyebrow">Studios · Mixing &amp; Mastering</p>
     <h1>Review your <span class="accent">order.</span></h1>
-    <p class="lead">Check the service and the total, add your details, then request confirmation on WhatsApp. Nothing is paid online: we confirm your order and send you the next steps for your files.</p>
+    <p class="lead">Check the service and the total, add your details, then register your request. Nothing is paid online: we confirm your order and send you the next steps for your files.</p>
   </div>
 </section>
 
@@ -95,21 +95,17 @@
       </div>
       <label class="check" for="of-terms">
         <input type="checkbox" name="terms" id="of-terms" required>
-        <span>I have read what is included, the file requirements and the estimated time. I understand this is a request: MRKLL confirms the order on WhatsApp, and production starts after my files have been received and checked.</span>
+        <span>I have read what is included, the file requirements and the estimated time. I understand this is a request: MRKLL confirms the order with me, and production starts after my files have been received and checked.</span>
       </label>
       <div class="form-trap" aria-hidden="true">
         <label for="of-website">Website</label>
         <input type="text" id="of-website" name="website" tabindex="-1" autocomplete="off">
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn btn--primary btn--whatsapp" id="orderPay" data-wa-request disabled>Register Request</button>
+        <button type="submit" class="btn btn--primary" id="orderPay" data-wa-request disabled>Register Request</button>
         <p class="form-note">We only use your details for this order.</p>
       </div>
-      <p class="form-status" id="orderStatus" role="status" aria-live="polite"></p>
-      <details class="wa-preview" data-whatsapp-preview>
-        <summary>Preview your WhatsApp message</summary>
-        <pre class="wa-preview-text"></pre>
-      </details>
+      <div class="form-status" id="orderStatus" role="status" aria-live="polite"></div>
     </form>
 
     <aside class="aside-card" aria-labelledby="sum-title">
@@ -122,12 +118,12 @@
       </div>
       <p class="small" id="sumTime"></p>
       <ol class="request-states">
-        <li><strong>Registered</strong> You register the order request here and get a reference (MRK-R-…). Nothing is charged.</li>
-        <li><strong>Sent</strong> You open WhatsApp from the button that appears and press Send there. Awaiting our confirmation.</li>
-        <li><strong>Confirmed</strong> We confirm the order on WhatsApp and send you the next steps for your files.</li>
+        <li><strong>Registered</strong> You register the order request here and see its summary with a reference (MRK-R-…). Nothing is charged.</li>
+        <li><strong>Sent</strong> As the last step, after the summary, you send the registered request to MRKLL on WhatsApp. Awaiting our confirmation.</li>
+        <li><strong>Confirmed</strong> MRKLL confirms the order with you and sends you the next steps for your files.</li>
         <li><strong>Declined</strong> If we can't take the order, or it is cancelled, we tell you. Nothing is owed.</li>
       </ol>
-      <p class="small">Your request is registered here with a reference — only the service, date and time, never your name or contact details — and then opens in WhatsApp Business (+34 644 136 936); it is sent when you press Send there. No payment is taken on this website.</p>
+      <p class="small">Registering stores only the service, date and time with a reference — never your name or contact details. As the last step you can send the full request to MRKLL on WhatsApp Business (+34 644 136 936); nothing is sent until you press Send there. No payment is taken on this website.</p>
       <p class="small"><a class="inline-link" id="sumBack" href="mixing.html#order">Change service</a></p>
     </aside>
   </div>
@@ -199,8 +195,6 @@
     <a href="booking.html" class="btn btn--secondary btn--block">REQUEST A PROJECT</a>
   </div>
 </nav>
-
-<a class="whatsapp-float" href="https://wa.me/" data-whatsapp hidden target="_blank" aria-label="Chat with MRKLL on WhatsApp">WHATSAPP</a>
 
 <script src="js/site-config.js"></script>
 <script src="js/main.js"></script>

@@ -46,7 +46,6 @@
     packageButtons: Array.prototype.slice.call(document.querySelectorAll("[data-package]")),
     form: document.getElementById("recordingRequestForm"),
     formStatus: document.getElementById("requestStatus"),
-    preview: document.querySelector("[data-whatsapp-preview]"),
   };
 
   var state = {
@@ -255,7 +254,7 @@
     if (el.button && el.button.getAttribute("aria-busy") !== "true") {
       el.button.disabled = state.loading || !state.pkg || !state.selectedDate || !state.selectedSlot;
     }
-    if (refreshPreview) refreshPreview();
+    if (register) register.check(); // a changed request withdraws the final step
   }
 
   // Calendar state, shown in the calendar itself:
@@ -426,8 +425,7 @@
 
   /* ---------------- WhatsApp request ---------------- */
 
-  var register = wa.createRequestFlow({ button: el.button, status: el.formStatus });
-  var refreshPreview = null;
+  var register = wa.createRequestFlow({ button: el.button, status: el.formStatus, form: el.form });
   var LABELS = { name: "your name", email: "a valid e-mail", phone: "a valid phone number", notes: "shorter notes" };
 
   function formSay(text, tone) {
@@ -446,8 +444,21 @@
     });
   }
 
+  // The final request summary, shown with the reference once registered.
+  function summary() {
+    var pkg = state.pkg, slot = state.selectedSlot;
+    return [
+      ["Service", "Recording session with engineer"],
+      ["Package", pkg ? pkg.name : state.packageId],
+      ["Date and time", (state.selectedDate ? core.dateLabel(state.selectedDate) : "") +
+        (slot ? " · " + slot.start + " – " + slot.end + " (Barcelona time)" : "")],
+      ["Duration", pkg ? core.formatDuration(pkg.durationMinutes).toLowerCase() : ""],
+      ["Total", pkg ? core.formatPrice(pkg.priceCents, pkg.currency) + " (" + core.vatNote(pkg) + ")" : ""],
+    ];
+  }
+
   // The complete request, as it is written in WhatsApp, with the given
-  // reference (wa.PENDING_REF in the preview, before registration).
+  // reference (wa.PENDING_REF when there is none yet).
   function compose(ref) {
     var f = el.form.elements;
     var pkg = state.pkg;
@@ -501,7 +512,7 @@
     register({
       kind: "recording", serviceId: state.packageId,
       date: state.selectedDate, time: state.selectedSlot.start,
-      compose: compose,
+      summary: summary, compose: compose,
     });
   }
 
@@ -514,7 +525,6 @@
   if (el.next) el.next.addEventListener("click", function () { goToMonth(1); });
   if (el.form) {
     el.form.addEventListener("submit", requestOnWhatsApp);
-    refreshPreview = wa.bindPreview(el.preview, function () { return { text: compose() }; }, el.form);
   }
   if (el.retry) el.retry.addEventListener("click", function () { loadMonth(state.month); });
 

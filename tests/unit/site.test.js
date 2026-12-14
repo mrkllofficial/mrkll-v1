@@ -225,7 +225,7 @@ test("studio rental: a request form, separate from recording sessions, with no p
   const config = read("js/site-config.js");
   assert.doesNotMatch(config, /assistedSessionsFrom/, "no public limit on session hours");
   const rental = read("js/rental.js");
-  assert.match(rental, /register\(\{ kind: "rental", serviceId: state\.duration, date: when\.date, time: when\.time, compose: compose \}\)/,
+  assert.match(rental, /register\(\{ kind: "rental", serviceId: state\.duration, date: when\.date, time: when\.time, summary: summary, compose: compose \}\)/,
     "only duration, date and time are registered; the rest goes only into the customer's WhatsApp message");
   assert.match(rental, /\/api\/availability\?package=/, "availability is read-only");
   assert.doesNotMatch(rental, /method: "POST"[\s\S]*\/api\/checkout|\/api\/checkout/, "no checkout call");
@@ -333,11 +333,35 @@ test("phase 4: no public 19:00 limit; Starter, Pro and Legend can always be requ
   assert.ok(read("recording.html").includes('href="booking.html?service=recording#bookingRequestForm"'), "recording → request a session");
 });
 
-test("WhatsApp-first: every public booking journey ends in a WhatsApp request, none in an online payment", () => {
+test("WhatsApp only at the final step: no floating button, no WhatsApp link or prompt on any page", () => {
   const wa = require("../../js/whatsapp.js");
   assert.equal(wa.NUMBER, "34644136936");
+  assert.equal(wa.CONTINUE_LABEL, "Continue to WhatsApp");
+  assert.doesNotMatch(read("js/site-config.js"), /whatsappNumber/, "no site-wide WhatsApp setting");
+  assert.doesNotMatch(read("js/main.js"), /data-whatsapp|wa\.me/, "main.js shows no WhatsApp button");
+  assert.doesNotMatch(read("scripts/site/build.js"), /whatsapp-float|wa\.me\/"|data-whatsapp/, "the page template has no WhatsApp button");
+  assert.doesNotMatch(read("css/mrkll.css"), /whatsapp-float/, "no floating-button style left");
+  for (const p of PAGES) {
+    const s = read(p);
+    assert.doesNotMatch(s, /whatsapp-float|data-whatsapp(?![-\w])|data-whatsapp-row/, `${p}: no floating or header/footer WhatsApp button`);
+    // The staff agenda (noindex, sign-in only) shares a confirmed order's
+    // link with a customer; it is not a public page.
+    if (p === "studio-admin.html") continue;
+    assert.doesNotMatch(s, /wa\.me|whatsapp:\/\/|api\.whatsapp\.com/i, `${p}: no WhatsApp link in the page itself`);
+    assert.doesNotMatch(s, /<a\b[^>]*>[^<]*whatsapp[^<]*<\/a>/i, `${p}: no link labelled WhatsApp`);
+    assert.doesNotMatch(s, /<button\b[^>]*>[^<]*whatsapp[^<]*<\/button>/i, `${p}: no button labelled WhatsApp`);
+    assert.doesNotMatch(s, /data-whatsapp-preview|btn--whatsapp/, `${p}: no WhatsApp element before the request is registered`);
+  }
+  // The contact page keeps the number as ordinary contact information.
+  assert.match(read("contact.html"), /<dt>WhatsApp Business<\/dt><dd>\+34 644 136 936<\/dd>/);
+  // The one WhatsApp action is created by js/whatsapp.js, after registration.
+  const src = read("js/whatsapp.js");
+  assert.match(src, /function showRegistered[\s\S]*CONTINUE_LABEL[\s\S]*function showNotRegistered/, "the final action belongs to the registered step");
+});
+
+test("every public booking journey ends in a registered request, then WhatsApp — none in an online payment", () => {
+  const wa = require("../../js/whatsapp.js");
   assert.equal(wa.BASE_URL, "https://wa.me/34644136936");
-  assert.match(read("js/site-config.js"), /whatsappNumber: "34644136936"/, "the floating WhatsApp button uses the same number");
   const JOURNEYS = {
     "checkout.html": "js/booking.js",
     "studio-rental.html": "js/rental.js",
@@ -348,11 +372,13 @@ test("WhatsApp-first: every public booking journey ends in a WhatsApp request, n
     const html = read(page);
     assert.match(html, /<button type="submit"[^>]*data-wa-request[^>]*>Register Request<\/button>/, `${page}: step 1 — register the request`);
     assert.ok(html.indexOf('src="js/whatsapp.js"') >= 0 && html.indexOf('src="js/whatsapp.js"') < html.indexOf(`src="${script}"`), `${page}: whatsapp.js loads first`);
-    assert.match(html, /data-whatsapp-preview/, `${page}: the message can be reviewed before sending`);
+    assert.match(html, /<div[^>]*class="form-status"[^>]*role="status"/, `${page}: the final step has room for the summary`);
     assert.doesNotMatch(html, /<form[^>]*action="https?:/, `${page}: the form is never sent to another site`);
     const js = read(script);
     assert.match(js, /MRKLLWhatsApp/, `${script}: uses js/whatsapp.js`);
-    assert.match(js, /wa\.createRequestFlow\(/, `${script}: two steps — register, then open WhatsApp`);
+    assert.match(js, /wa\.createRequestFlow\(\{[^}]*form: /, `${script}: two steps — register, then open WhatsApp; a change withdraws the final step`);
+    assert.match(js, /summary: summary, compose: compose/, `${script}: the final summary is shown with the reference`);
+    assert.doesNotMatch(js, /bindPreview/, `${script}: no message preview before registration`);
     assert.doesNotMatch(js, /create-checkout-session|mix-orders\?op=create|window\.location\.assign|wa\.open\(|createSender/, `${script}: no payment, no redirect, WhatsApp never opened by itself`);
   }
   // No public page offers or describes an online payment any more (the

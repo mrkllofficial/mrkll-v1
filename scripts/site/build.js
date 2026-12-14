@@ -307,7 +307,8 @@ function footer(r) {
 </footer>`;
 }
 
-const WHATSAPP = `<a class="whatsapp-float" href="https://wa.me/" data-whatsapp hidden target="_blank" aria-label="Chat with MRKLL on WhatsApp">WHATSAPP</a>`;
+// No floating WhatsApp button: WhatsApp is offered only as the final step
+// of a registered request (js/whatsapp.js), never as a site-wide element.
 
 function head(page, r) {
   const og = sources("IMG-21");
@@ -393,8 +394,6 @@ ${body.trim()}
 ${chrome ? footer(r) : ""}
 
 ${chrome ? mobileMenu(r, name) : ""}
-
-${WHATSAPP}
 
 ${scripts}
 </body>

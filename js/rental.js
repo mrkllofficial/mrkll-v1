@@ -60,7 +60,6 @@
     other: document.getElementById("rtOther"),
     otherTime: document.getElementById("rt-other-time"),
     button: form.querySelector('button[type="submit"]'),
-    preview: form.querySelector("[data-whatsapp-preview]"),
   };
 
   var state = {
@@ -76,8 +75,7 @@
     loading: false,
     request: 0,
   };
-  var register = wa.createRequestFlow({ button: el.button, status: el.formStatus });
-  var refreshPreview = null; // set once compose() exists (below)
+  var register = wa.createRequestFlow({ button: el.button, status: el.formStatus, form: form });
 
   /* ---------- helpers ---------- */
 
@@ -183,7 +181,7 @@
       el.sumPrice.classList.add("is-pending");
       el.priceNote.textContent = "Price confirmed with you before you book.";
     }
-    if (refreshPreview) refreshPreview();
+    if (register) register.check(); // a changed request withdraws the final step
   }
 
   /* ---------- calendar ---------- */
@@ -458,8 +456,23 @@
     return { date: el.fallbackDate.value || null, time: t, end: t ? addHours(t, hoursOf(state.duration)) : "" };
   }
 
+  // The final request summary, shown with the reference once registered.
+  function summary() {
+    var when = chosenDateTime();
+    var r = rates();
+    var amount = r && Number(r[state.duration]);
+    return [
+      ["Service", "Studio rental (self-operated, no engineer)"],
+      ["Package", LABEL_FOR[state.duration]],
+      ["Date and time", (when.date ? longDate(when.date) : "") + (when.time ? " · " + when.time + " – " + when.end + " (Barcelona time)" +
+        (state.duration === "day" || when.other ? ", start time to confirm" : "") : "")],
+      ["Duration", hoursOf(state.duration) + " hours"],
+      ["Total", amount > 0 ? money(amount) + " (VAT included)" : "To be confirmed by MRKLL"],
+    ];
+  }
+
   // The complete request, as it is written in WhatsApp, with the given
-  // reference (wa.PENDING_REF in the preview, before registration).
+  // reference (wa.PENDING_REF when there is none yet).
   function compose(ref) {
     var when = chosenDateTime();
     var r = rates();
@@ -490,8 +503,6 @@
     return text;
   }
 
-  refreshPreview = wa.bindPreview(el.preview, function () { return { text: compose() }; }, form);
-
   form.addEventListener("submit", function (event) {
     event.preventDefault();
     if (form.elements.website && form.elements.website.value) return; // anti-spam field filled in: not a person
@@ -517,7 +528,7 @@
     }
     mark([]);
 
-    register({ kind: "rental", serviceId: state.duration, date: when.date, time: when.time, compose: compose }).then(function (r) {
+    register({ kind: "rental", serviceId: state.duration, date: when.date, time: when.time, summary: summary, compose: compose }).then(function (r) {
       if (!r) return; // already registering (a second click)
       rememberRequest({ date: when.date, start: when.time || "", duration: state.duration });
       renderDays();

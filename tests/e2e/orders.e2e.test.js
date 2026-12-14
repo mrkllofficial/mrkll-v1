@@ -144,6 +144,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
       await page.click("#orderPay");
       assert.match(await page.textContent("#orderStatus"), /confirm the order conditions/, "terms are required");
       assert.deepEqual(apiCalls, [], "nothing registered before the form is complete");
+      assert.equal(await page.locator("a[href*='wa.me'], [data-wa-open], .wa-preview, .whatsapp-float").count(), 0, "no WhatsApp before the final step");
       await page.check("#of-terms");
       await page.click("#orderPay");
       await page.click("#orderPay", { force: true, timeout: 500 }).catch(() => {});
@@ -162,6 +163,14 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
       const ref = /Reference: (MRK-R-[0-9A-HJKMNP-TV-Z]{8})/.exec(text)[1];
       assert.match(await page.textContent("#orderStatus"), new RegExp(`Request registered · ${ref}[\\s\\S]*press Send there`));
       assert.doesNotMatch(await page.textContent("#orderStatus"), /\bpaid\b|payment (received|confirmed)/i);
+      const rows = await page.$$eval("#orderStatus [data-request-summary] .request-final-row", (rs) => rs.map((x) => [x.querySelector("dt").textContent, x.querySelector("dd").textContent]));
+      assert.deepEqual(rows.map((x) => x[0]), ["Service", "Track", "Date and time", "Estimated time", "Total", "Reference", "Status"]);
+      assert.deepEqual(rows[0], ["Service", "Mix — Beat + Vocals"]);
+      assert.deepEqual(rows[4], ["Total", "€107.69, VAT included (€89.00 + 21 % VAT €18.69)"]);
+      assert.deepEqual(rows.slice(5), [["Reference", ref], ["Status", "Awaiting MRKLL confirmation — not a booking yet"]]);
+      assert.equal((await page.textContent("#orderStatus [data-wa-open]")).trim(), "Continue to WhatsApp");
+      const btn = await page.$eval("#orderStatus [data-wa-open]", (a) => { const r = a.getBoundingClientRect(); return { h: r.height, l: r.left, r: r.right }; });
+      assert.ok(btn.h >= 44 && btn.l >= 0 && btn.r <= viewport.width, `${viewport.width}px: final action ${JSON.stringify(btn)}`);
       const row = (await pool.query("select kind, service_id, gross_cents, status from booking_requests where reference = $1", [ref])).rows[0];
       assert.deepEqual(row, { kind: "mix", service_id: "mix-bv", gross_cents: 10769, status: "prepared" });
       assert.equal((await pool.query("select count(*)::int as n from booking_requests where kind = 'mix' and created_at >= $1", [iterationStart])).rows[0].n, 1,

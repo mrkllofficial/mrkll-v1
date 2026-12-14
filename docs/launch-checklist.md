@@ -53,7 +53,7 @@ deploy. Nessuna di queste operazioni è stata eseguita: il lavoro è solo locale
 
 | # | Voce |
 |---|---|
-| C1 | **Numero WhatsApp** (formato internazionale) in `js/site-config.js` → i pulsanti WhatsApp ricompaiono automaticamente. Finché è vuoto restano nascosti (prima puntavano a `wa.me/XXXXXXXXXXX`, link rotto) |
+| C1 | ~~Numero WhatsApp~~ — fatto: +34 644 136 936 in `js/whatsapp.js`. Non c'è più un pulsante WhatsApp fisso: WhatsApp compare solo come ultimo passo di una richiesta registrata (vedi `docs/whatsapp-booking.md`) |
 | C2 | **Privacy policy / note legali** (il form raccoglie nome, email, telefono): testo da fornire o approvare |
 | C3 | Conferma dell'indirizzo email pubblico (`contact@` o `studios@`) |
 | C4 | Foto hero di Mixing e Mastering (oggi usano la foto della pagina Contact; esistono `mixing.jpg` e `mastering.jpg` non usate) — vedi report, richiede tua approvazione |

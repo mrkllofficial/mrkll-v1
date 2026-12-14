@@ -1,6 +1,6 @@
 <!--{
   "title": "Book Your Session | MRKLL",
-  "description": "Choose a date and time for your MRKLL Studios recording session and request confirmation on WhatsApp.",
+  "description": "Choose a date and time for your MRKLL Studios recording session and register your request — MRKLL confirms it personally.",
   "robots": "noindex, nofollow",
   "scripts": ["js/booking-core.js", "js/whatsapp.js", "js/booking.js"]
 }-->
@@ -8,7 +8,7 @@
   <div class="container hero-content">
     <p class="eyebrow">Studios · Recording</p>
     <h1>Book your <span class="accent">session.</span></h1>
-    <p class="lead">Choose a package, then an available date and time, add your details and request confirmation on WhatsApp. Nothing is paid online.</p>
+    <p class="lead">Choose a package, then an available date and time, add your details and register your request. MRKLL confirms it personally; nothing is paid online.</p>
   </div>
 </section>
 
@@ -102,19 +102,15 @@
           </div>
         </div>
 
-        <button type="submit" id="continueBtn" class="btn btn--primary btn--whatsapp" data-wa-request disabled>Register Request</button>
-        <p id="requestStatus" class="form-status" role="status" aria-live="polite"></p>
-        <details class="wa-preview" data-whatsapp-preview>
-          <summary>Preview your WhatsApp message</summary>
-          <pre class="wa-preview-text"></pre>
-        </details>
+        <button type="submit" id="continueBtn" class="btn btn--primary" data-wa-request disabled>Register Request</button>
+        <div id="requestStatus" class="form-status" role="status" aria-live="polite"></div>
         <ol class="request-states">
-          <li><strong>Registered</strong> You register the request here and get a reference (MRK-R-…). Nothing is reserved.</li>
-          <li><strong>Sent</strong> You open WhatsApp from the button that appears and press Send there. Awaiting our confirmation; the time is not reserved yet.</li>
-          <li><strong>Confirmed</strong> We confirm the session on WhatsApp. Only then is the time yours.</li>
+          <li><strong>Registered</strong> You register the request here and see its summary with a reference (MRK-R-…). Nothing is reserved.</li>
+          <li><strong>Sent</strong> As the last step, after the summary, you send the registered request to MRKLL on WhatsApp. Awaiting our confirmation; the time is not reserved yet.</li>
+          <li><strong>Confirmed</strong> MRKLL confirms the session with you. Only then is the time yours.</li>
           <li><strong>Declined</strong> If the time is no longer free, or the request is cancelled, we tell you. Nothing is owed.</li>
         </ol>
-        <p class="summary-trust">Your request is registered here with a reference — only the service, date and time, never your name or contact details — and then opens in WhatsApp Business ({{whatsapp}}); it is sent when you press Send there. No payment is taken on this website and the time is not held until we confirm it. We only use your details to reply to this request.</p>
+        <p class="summary-trust">Registering stores only the service, date and time with a reference — never your name or contact details. As the last step you can send the full request to MRKLL on WhatsApp Business ({{whatsapp}}); nothing is sent until you press Send there. No payment is taken on this website and the time is not held until we confirm it. We only use your details to reply to this request.</p>
       </form>
     </aside>
 

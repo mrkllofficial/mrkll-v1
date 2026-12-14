@@ -154,25 +154,8 @@ document.querySelectorAll(".mobile-submenu-toggle").forEach(button => {
 
 });
 
-/* =========================
-   WHATSAPP (js/site-config.js)
-========================= */
-
-(() => {
-
-    const config = window.MRKLL_CONFIG || {};
-    const number = String(config.whatsappNumber || "").replace(/\D/g, "");
-
-    if(number.length < 8 || number.length > 15) return; // not configured: buttons stay hidden
-
-    document.querySelectorAll("[data-whatsapp]").forEach(link => {
-        link.href = "https://wa.me/" + number;
-        link.rel = "noopener";
-        link.hidden = false;
-    });
-    document.querySelectorAll("[data-whatsapp-row]").forEach(row => { row.hidden = false; });
-
-})();
+/* WhatsApp: there is no site-wide WhatsApp button. It is offered only as
+   the final step of a registered request (js/whatsapp.js). */
 
 
 /* =========================

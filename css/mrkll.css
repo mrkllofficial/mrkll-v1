@@ -1338,25 +1338,6 @@ a.route:hover, a.route:focus-visible { border-color: var(--line-strong); backgro
   color: var(--text-3);
 }
 
-.whatsapp-float {
-  position: fixed;
-  right: 20px; bottom: 20px;
-  z-index: 90;
-  display: inline-flex;
-  align-items: center;
-  height: 48px;
-  padding: 0 20px;
-  border-radius: var(--r-pill);
-  background: var(--text);
-  color: var(--black);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: .12em;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
-  transition: background var(--fast) var(--ease);
-}
-.whatsapp-float:hover { background: var(--red); }
-
 /* 11b — Studio services: sessions vs rental, Mix & Master, rental form --- */
 
 /* Two services side by side (Studios). */
@@ -1452,17 +1433,32 @@ a.route:hover, a.route:focus-visible { border-color: var(--line-strong); backgro
 .request-states strong { display: inline-block; min-width: 88px; margin-right: 6px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text); }
 .other-time-toggle { margin-top: 14px; font-size: 13px; }
 
-/* WhatsApp booking requests: message preview and prepared state. */
+/* Booking requests: status, final summary and message preview. */
 .wa-preview { margin-top: 12px; font-size: 13px; color: var(--text-2); }
 .wa-preview summary { cursor: pointer; color: var(--text); }
 .wa-preview-text { margin: 10px 0 0; padding: 14px 16px; max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface-1); font: 13px/1.55 var(--font-text); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); }
 .form-status[data-state="prepared"] strong, .form-status[data-state="registered"] strong { color: var(--text); }
-.btn--whatsapp { white-space: normal; }
-/* Step 2: the "Open WhatsApp" link shown once the request is registered
-   (or, when registration failed, to send it anyway). */
-.wa-open-row { display: flex; margin: 14px 0 10px; }
+/* The final step, shown only once the request is registered (or, when
+   registration failed, to send it without a reference): the request
+   summary with its reference, then the one WhatsApp action. */
+.request-final { display: grid; gap: 12px; margin-top: 14px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface-1); }
+.form-status[data-state="not-registered"] .request-final { color: var(--text-2); }
+.request-final-list { display: grid; margin: 0; font-size: 14px; line-height: 1.5; }
+.request-final-row { display: grid; grid-template-columns: minmax(96px, 34%) minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.request-final-row:last-child { border-bottom: 0; }
+.request-final-row dt { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); padding-top: 2px; }
+.request-final-row dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.request-final-row dd[data-request-ref] { font-weight: 600; letter-spacing: .04em; }
+.request-final-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.request-final .wa-preview { margin-top: 0; }
+.wa-open-row { display: flex; }
 .wa-open-row .btn { white-space: normal; text-decoration: none; }
 .wa-open-row .btn:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+@media (max-width: 480px) {
+  .request-final { padding: 14px 12px; }
+  .request-final-row { grid-template-columns: 1fr; gap: 2px; }
+  .wa-open-row .btn { width: 100%; justify-content: center; }
+}
 .other-time { margin-top: 12px; max-width: 260px; }
 
 /* Clothing: design approach, collection and campaign. */
@@ -1638,7 +1634,6 @@ h2.title-s, .title-s { font-size: clamp(30px, 2.8vw, 40px); line-height: 1; -web
 }
 
 /* ---------- Staff agenda (studio-admin.html, noindex) ------------------ */
-.admin-page .whatsapp-float { display: none !important; }
 .admin-shell { padding-block: 32px 96px; display: grid; gap: 24px; max-width: 980px; }
 .admin-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
 .admin-brand { font-family: var(--font-display); font-size: 28px; letter-spacing: .04em; color: var(--red); }

@@ -4,9 +4,19 @@ Since December 2026 every public booking journey ends in a **request on
 WhatsApp Business**, not in an online payment.
 
 Official number: **+34 644 136 936** — `https://wa.me/34644136936`.
-It lives in one place, `js/whatsapp.js` (`NUMBER`), and is repeated in
-`js/site-config.js` for the floating WhatsApp button. The site generator and
+It lives in one place, `js/whatsapp.js` (`NUMBER`). The site generator and
 the tests read it from there.
+
+**WhatsApp is only the final step.** There is no floating WhatsApp button,
+no WhatsApp link in the header, footer or menus, and no WhatsApp call to
+action on the landing pages or while the customer is choosing a service.
+The only WhatsApp action on the public site is **“Continue to WhatsApp”**,
+created by `js/whatsapp.js` after the customer has chosen the service,
+configured it, entered their details and registered the request. The
+contact page lists the number as ordinary contact information (plain text,
+no link). `tests/unit/site.test.js` and `tests/e2e/site.e2e.test.js`
+(“WhatsApp only at the final step”) check every page, on mobile and
+desktop.
 
 ## Journeys
 
@@ -17,9 +27,9 @@ the tests read it from there.
 | Mixing & Mastering | `order.html?service=…` | `js/order.js` | service (from the product page), artist, track, contact, notes |
 | Other projects | `booking.html` | `js/booking-form.js` | service, option, project type, preferred date/time, contact, details |
 
-Each page shows the complete summary with the price, VAT where it applies,
-and the total, plus a **“Preview your WhatsApp message”** panel showing the
-exact text. Sending takes **two steps, both started by the customer**:
+Each page shows the summary with the price, VAT where it applies, and the
+total while the customer chooses. Sending takes **two steps, both started by
+the customer**:
 
 1. **Register Request.** The form is checked (the same validation as
    before), then the page registers the request on the server
@@ -27,16 +37,28 @@ exact text. Sending takes **two steps, both started by the customer**:
    receives a server reference such as `MRK-R-7K3QZP2A`. Only the kind of
    request, the service, the date and the start time are sent — never the
    name, e-mail, phone or notes.
-2. **Open WhatsApp to send.** A real link (`<a href="https://wa.me/…">`) then
-   appears with the message written out, reference included. The customer
-   presses it, and presses **Send** in WhatsApp. The page never opens
-   WhatsApp by itself and never says that the message was sent.
+2. **Final request summary, then “Continue to WhatsApp”.** The status area
+   shows the final summary — service, package, date and time, duration,
+   total with VAT, the reference and *“Awaiting MRKLL confirmation — not a
+   booking yet”* — then one real link (`<a href="https://wa.me/…">`,
+   “Continue to WhatsApp”) with the message written out, reference
+   included, and a “Read the message before sending” panel with the exact
+   text. The customer presses the link and presses **Send** in WhatsApp.
+   The page never opens WhatsApp by itself and never says that the message
+   was sent or that the booking is confirmed.
+   If the customer changes anything afterwards (date, time, package, a
+   detail or a note), the final step is withdrawn (“You changed your
+   request…”) so a stale summary or message can never be sent; registering
+   again keeps the same reference when the date, time and service are the
+   same.
 
 If registration fails (no connection, server or database unavailable,
 migration 9 not applied, rate limit…), the page says **“Not registered”**:
-the request has no reference and MRKLL will identify it by hand. The
-WhatsApp link is still offered, with `Reference: none — not registered on
-the website` in the message, and the customer can try registering again.
+the request has no reference and MRKLL will identify it by hand. The same
+final summary is shown with “Reference: None — not registered”, and
+“Continue to WhatsApp without a reference” is still offered, with
+`Reference: none — not registered on the website` in the message, so the
+customer can always reach MRKLL; they can also try registering again.
 
 The message is written in English. It contains: the service and package or
 option, the date, time and duration, the selected options, the price (VAT
