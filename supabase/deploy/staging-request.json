@@ -1,9 +1,9 @@
 {
   "version": 1,
   "target": "staging",
-  "file": "supabase/maintenance/20261214230000_remove_staging_test_holds.sql",
-  "sha256": "4bbfe973a4aaec23f86135d7e56f7e230c0a54064633375af69e654a8f666647",
-  "request_id": "staging-2026-12-14-cleanup-test-holds",
-  "reason": "Remove the six Stripe test holds from the Preview tests (staging only, guarded)",
+  "file": "supabase/migrations/20261214000000_agenda.sql",
+  "sha256": "d7a7525afc42eba59fd3df20f66db729ba75f7d077e1a2542c2297ac0ca46718",
+  "request_id": "staging-2026-12-14-m5b",
+  "reason": "Apply migration 5 (20261214000000_agenda) to staging (after the test-hold cleanup)",
   "post_check": "status"
 }
