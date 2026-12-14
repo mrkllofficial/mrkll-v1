@@ -19,12 +19,15 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { lintSql } = require("./sql-lint");
+const { lintSql, statements } = require("./sql-lint");
 
 const REQUEST_VERSION = 1;
 const ENVIRONMENT = "supabase-staging";
 const MAX_FILE_BYTES = 1024 * 1024;
-const ALLOWED_FILE_RE = /^supabase\/(migrations\/[0-9]{14}_[a-z0-9_]+\.sql|seed\.sql|holidays\.sql|cron\.sql)$/;
+const ALLOWED_FILE_RE = /^supabase\/(migrations\/[0-9]{14}_[a-z0-9_]+\.sql|maintenance\/[0-9]{14}_[a-z0-9_]+\.sql|inspect\/[a-z0-9_]+\.sql|seed\.sql|holidays\.sql|cron\.sql)$/;
+// Inspection files run in a read-only session (apply.sh) and may only read.
+const INSPECT_FILE_RE = /^supabase\/inspect\//;
+const READ_ONLY_STATEMENT_RE = /^(begin|commit|select|with|show|set\s+(local\s+)?(statement_timeout|timezone|time\s+zone))\b/i;
 const POST_CHECKS = { status: "supabase/status.sql", verify: "supabase/verify.sql" };
 const ALLOWED_KEYS = new Set(["version", "target", "file", "sha256", "request_id", "reason", "post_check"]);
 const REQUEST_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -91,7 +94,7 @@ function validateRequest(rawJson, root) {
   if (req.version !== REQUEST_VERSION) problems.push(`request: "version" must be ${REQUEST_VERSION}`);
   if (req.target !== "staging") problems.push('request: "target" must be "staging"');
   if (typeof req.file !== "string" || !ALLOWED_FILE_RE.test(req.file)) {
-    problems.push('request: "file" must be one of supabase/migrations/<14 digits>_<name>.sql, supabase/seed.sql, supabase/holidays.sql, supabase/cron.sql');
+    problems.push('request: "file" must be one of supabase/migrations/<14 digits>_<name>.sql, supabase/maintenance/<14 digits>_<name>.sql, supabase/inspect/<name>.sql, supabase/seed.sql, supabase/holidays.sql, supabase/cron.sql');
   }
   if (typeof req.sha256 !== "string" || !SHA256_RE.test(req.sha256)) problems.push('request: "sha256" must be 64 lowercase hex characters');
   if (typeof req.request_id !== "string" || !REQUEST_ID_RE.test(req.request_id)) {
@@ -108,7 +111,16 @@ function validateRequest(rawJson, root) {
   if (content) {
     const actual = sha256(content);
     if (actual !== req.sha256) problems.push(`file: SHA-256 mismatch for ${req.file} (expected ${req.sha256}, found ${actual})`);
-    for (const p of lintSql(content.toString("utf8"))) problems.push(`file: ${p}`);
+    const text = content.toString("utf8");
+    for (const p of lintSql(text)) problems.push(`file: ${p}`);
+    if (INSPECT_FILE_RE.test(req.file)) {
+      try {
+        for (const st of statements(text)) {
+          if (!READ_ONLY_STATEMENT_RE.test(st)) problems.push(`file: inspection files may only read (found: ${st.slice(0, 40).replace(/\s+/g, " ")}…)`);
+          else if (/^with\b/i.test(st) && /\b(insert|update|delete|merge)\b/i.test(st)) problems.push("file: inspection files may not modify data inside WITH");
+        }
+      } catch { /* reported by lintSql */ }
+    }
   }
   const check = readRepoFile(root, POST_CHECKS[postCheck], problems, "post_check");
   if (check) {
@@ -119,6 +131,7 @@ function validateRequest(rawJson, root) {
   return {
     file: req.file,
     sha256: req.sha256,
+    mode: INSPECT_FILE_RE.test(req.file) ? "inspect" : "apply",
     requestId: req.request_id,
     reason: req.reason.trim(),
     postCheckFile: POST_CHECKS[postCheck],
@@ -200,6 +213,7 @@ async function main(argv = process.argv, env = process.env) {
     appendFileSafe(env.GITHUB_OUTPUT, [
       `file=${result.file}`,
       `sha256=${result.sha256}`,
+      `mode=${result.mode}`,
       `request_id=${result.requestId}`,
       `post_check=${result.postCheckFile}`,
       `post_check_sha256=${result.postCheckSha256}`,
@@ -213,6 +227,7 @@ async function main(argv = process.argv, env = process.env) {
       `| Request | \`${result.requestId}\` |`,
       `| Reason | ${result.reason.replace(/\|/g, "/")} |`,
       `| File | \`${result.file}\` |`,
+      `| Mode | ${result.mode === "inspect" ? "inspect (read-only, nothing is applied)" : "apply"} |`,
       `| SHA-256 | \`${result.sha256}\` |`,
       `| Post-check | \`${result.postCheckFile}\` (read-only) |`,
       `| Commit | \`${commit}\` |`,
@@ -222,7 +237,7 @@ async function main(argv = process.argv, env = process.env) {
       "",
     ].join("\n"));
 
-    console.log(`Request ${result.requestId}: ${result.file} (sha256 ${result.sha256}) at commit ${commit} — valid.`);
+    console.log(`Request ${result.requestId}: ${result.file} (sha256 ${result.sha256}, mode ${result.mode}) at commit ${commit} — valid.`);
     console.log(`Post-check: ${result.postCheckFile} (read-only).`);
     return 0;
   } catch (error) {
@@ -238,4 +253,4 @@ if (require.main === module) {
   main().then((code) => process.exit(code));
 }
 
-module.exports = { validateRequest, checkEnvironmentProtection, main, RequestError, ALLOWED_FILE_RE, POST_CHECKS };
+module.exports = { validateRequest, checkEnvironmentProtection, main, RequestError, ALLOWED_FILE_RE, INSPECT_FILE_RE, POST_CHECKS };

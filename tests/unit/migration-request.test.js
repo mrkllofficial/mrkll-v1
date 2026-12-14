@@ -190,3 +190,42 @@ test("CLI writes outputs and summary, and never runs SQL", async () => {
   assert.equal(bad, 1);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
+
+test("inspection files: allow-listed, mode inspect, read-only statements only", () => {
+  const f = "supabase/inspect/staging_bookings.sql";
+  const sha = crypto.createHash("sha256").update(fs.readFileSync(path.join(ROOT, f))).digest("hex");
+  const r = validateRequest(request({ file: f, sha256: sha, request_id: "staging-inspect-1", reason: "Inspect bookings" }), ROOT);
+  assert.equal(r.mode, "inspect");
+  assert.equal(validateRequest(request(), ROOT).mode, "apply");
+  for (const ok of ["supabase/maintenance/20261214120000_remove_test_bookings.sql", "supabase/inspect/staging_bookings.sql"]) {
+    assert.match(ok, ALLOWED_FILE_RE);
+  }
+  for (const bad of ["supabase/maintenance/cleanup.sql", "supabase/inspect/Bad-Name.sql", "supabase/inspect/../seed.sql", "supabase/inspect/a/b.sql"]) {
+    rejects(request({ file: bad }), /"file" must be one of/);
+  }
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mrkll-inspect-"));
+  try {
+    fs.mkdirSync(path.join(tmp, "supabase/inspect"), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, "supabase/status.sql"), path.join(tmp, "supabase/status.sql"));
+    const write = (name, sql) => {
+      fs.writeFileSync(path.join(tmp, "supabase/inspect", name), sql);
+      return request({ file: `supabase/inspect/${name}`, sha256: crypto.createHash("sha256").update(sql).digest("hex") });
+    };
+    rejects(write("w1.sql", "begin;\ndelete from public.bookings;\ncommit;\n"), /inspection files may only read/, tmp);
+    rejects(write("w2.sql", "begin;\nupdate public.bookings set status = 'expired';\ncommit;\n"), /inspection files may only read/, tmp);
+    rejects(write("w3.sql", "begin;\nwith d as (delete from public.bookings returning 1) select count(*) from d;\ncommit;\n"), /may not modify data inside WITH/, tmp);
+    rejects(write("w4.sql", "begin;\nset default_transaction_read_only = off;\nselect 1;\ncommit;\n"), /inspection files may only read/, tmp);
+    const okSql = "begin;\nselect count(*) from public.bookings;\ncommit;\n";
+    assert.equal(validateRequest(write("ok.sql", okSql), tmp).mode, "inspect");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("workflow: connection metadata is read from masked secrets first", () => {
+  const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/supabase-staging-migration.yml"), "utf8");
+  for (const name of ["STAGING_PROJECT_REF", "STAGING_DB_HOST", "STAGING_DB_USER"]) {
+    assert.match(wf, new RegExp(`${name}: \\$\\{\\{ secrets\\.${name} \\|\\| vars\\.${name} \\}\\}`));
+  }
+  assert.match(wf, /STAGING_DB_PASSWORD: \$\{\{ secrets\.STAGING_DB_PASSWORD \}\}/);
+});

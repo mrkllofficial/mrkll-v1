@@ -7,6 +7,8 @@
 #
 # Inputs (environment variables):
 #   MIGRATION_FILE, MIGRATION_SHA256        file to run and its expected hash
+#                                           (supabase/inspect/*.sql files are
+#                                           run READ-ONLY: nothing is applied)
 #   POST_CHECK_FILE, POST_CHECK_SHA256      read-only check (status.sql/verify.sql)
 #   STAGING_PROJECT_REF, STAGING_DB_HOST, STAGING_DB_PORT, STAGING_DB_NAME,
 #   STAGING_DB_USER                         non-secret connection data (environment variables)
@@ -96,7 +98,10 @@ esac
 # ---------------------------------------------------------------------
 # 4. Files: allow-listed, unchanged since validation
 # ---------------------------------------------------------------------
-[[ "$MIGRATION_FILE" =~ ^supabase/(migrations/[0-9]{14}_[a-z0-9_]+\.sql|seed\.sql|holidays\.sql|cron\.sql)$ ]] || fail "file not allowed: $MIGRATION_FILE"
+[[ "$MIGRATION_FILE" =~ ^supabase/(migrations/[0-9]{14}_[a-z0-9_]+\.sql|maintenance/[0-9]{14}_[a-z0-9_]+\.sql|inspect/[a-z0-9_]+\.sql|seed\.sql|holidays\.sql|cron\.sql)$ ]] || fail "file not allowed: $MIGRATION_FILE"
+# Mode comes from the path only: an inspection file can never write.
+mode="apply"
+[[ "$MIGRATION_FILE" =~ ^supabase/inspect/ ]] && mode="inspect"
 [[ "$POST_CHECK_FILE" =~ ^supabase/(status|verify)\.sql$ ]] || fail "post-check not allowed: $POST_CHECK_FILE"
 for pair in "$MIGRATION_FILE:$MIGRATION_SHA256" "$POST_CHECK_FILE:$POST_CHECK_SHA256"; do
   f="${pair%%:*}"; expected="${pair##*:}"
@@ -109,6 +114,7 @@ if grep -qE '^[[:space:]]*\\' "$MIGRATION_FILE" "$POST_CHECK_FILE"; then fail "p
 
 commit="${GITHUB_SHA:-$(git rev-parse HEAD 2>/dev/null || echo unknown)}"
 echo "Migration file : $MIGRATION_FILE"
+echo "Mode           : $mode$([ "$mode" = inspect ] && echo ' (read-only session: nothing is applied)')"
 echo "SHA-256        : $MIGRATION_SHA256 (verified)"
 echo "Commit         : $commit"
 echo "Post-check     : $POST_CHECK_FILE (read-only, sha256 verified)"
@@ -142,12 +148,20 @@ run_psql() { # label, log file, psql args...
 # ---------------------------------------------------------------------
 # 6. Apply (the file is one transaction: an error changes nothing)
 # ---------------------------------------------------------------------
-echo "=== Applying $MIGRATION_FILE ==="
 rc=0
-run_psql "migration" "$WORK/apply" \
-  -c "set lock_timeout = '15s'" \
-  -c "set statement_timeout = '10min'" \
-  -f "$MIGRATION_FILE" || rc=$?
+if [ "$mode" = "inspect" ]; then
+  echo "=== Inspecting with $MIGRATION_FILE (read-only) ==="
+  run_psql "inspection" "$WORK/apply" \
+    -c "set default_transaction_read_only = on" \
+    -c "set statement_timeout = '2min'" \
+    -f "$MIGRATION_FILE" || rc=$?
+else
+  echo "=== Applying $MIGRATION_FILE ==="
+  run_psql "migration" "$WORK/apply" \
+    -c "set lock_timeout = '15s'" \
+    -c "set statement_timeout = '10min'" \
+    -f "$MIGRATION_FILE" || rc=$?
+fi
 if [ $rc -ne 0 ]; then
   case $rc in
     2) why="connection failed (check the supabase-staging variables and secret)" ;;
@@ -159,7 +173,11 @@ if [ $rc -ne 0 ]; then
   echo "RESULT: FAILED — $why" >&2
   exit 1
 fi
-echo "RESULT: $MIGRATION_FILE applied."
+if [ "$mode" = "inspect" ]; then
+  echo "RESULT: $MIGRATION_FILE inspected (read-only, nothing changed)."
+else
+  echo "RESULT: $MIGRATION_FILE applied."
+fi
 
 # ---------------------------------------------------------------------
 # 7. Read-only post-check (the session refuses any write)
@@ -179,13 +197,14 @@ elif printf '%s' "$check_output" | grep -qE '\| *(FAIL|EXPOSED|MISSING|INCOMPLET
 fi
 
 elapsed=$(( $(date -u +%s) - started ))
-summary "### Staging migration — applied" "" "| Field | Value |" "|---|---|" \
+result_word="applied"; [ "$mode" = "inspect" ] && result_word="inspected (read-only)"
+summary "### Staging migration — $result_word" "" "| Field | Value |" "|---|---|" \
   "| File | \`$MIGRATION_FILE\` |" "| SHA-256 | \`$MIGRATION_SHA256\` |" "| Commit | \`$commit\` |" \
-  "| Result | applied |" "| Post-check | \`$POST_CHECK_FILE\`: $check_result |" "| Duration | ${elapsed}s |" "" \
+  "| Result | $result_word |" "| Post-check | \`$POST_CHECK_FILE\`: $check_result |" "| Duration | ${elapsed}s |" "" \
   '```' "$check_output" '```' ""
 
 if [ "$check_result" != "OK" ]; then
-  echo "RESULT: migration applied, but $check_result" >&2
+  echo "RESULT: $result_word, but $check_result" >&2
   exit 1
 fi
 echo "RESULT: post-check OK (${elapsed}s)."

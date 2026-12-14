@@ -1,9 +1,9 @@
 {
   "version": 1,
   "target": "staging",
-  "file": "supabase/migrations/20261214000000_agenda.sql",
-  "sha256": "d7a7525afc42eba59fd3df20f66db729ba75f7d077e1a2542c2297ac0ca46718",
-  "request_id": "staging-2026-12-14-m5",
-  "reason": "Apply migration 5 (20261214000000_agenda) to staging (project verified by the owner; Production code has no Supabase)",
+  "file": "supabase/inspect/staging_bookings.sql",
+  "sha256": "ea2341e72eb2fca8946b58bdc87c9f0d0f7c7961058cb035f18d2156e12862e5",
+  "request_id": "staging-2026-12-14-inspect-bookings",
+  "reason": "Read-only inspection of the staging bookings (metadata only, nothing applied)",
   "post_check": "status"
 }

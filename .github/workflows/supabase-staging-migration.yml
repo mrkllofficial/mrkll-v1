@@ -107,11 +107,15 @@ jobs:
           MIGRATION_SHA256: ${{ needs.validate.outputs.sha256 }}
           POST_CHECK_FILE: ${{ needs.validate.outputs.post_check }}
           POST_CHECK_SHA256: ${{ needs.validate.outputs.post_check_sha256 }}
-          STAGING_PROJECT_REF: ${{ vars.STAGING_PROJECT_REF }}
-          STAGING_DB_HOST: ${{ vars.STAGING_DB_HOST }}
+          # GitHub prints a step's env values in the log header before any
+          # ::add-mask:: can run; only SECRETS are masked there. Each value is
+          # therefore read from an environment secret of the same name first
+          # (masked everywhere), falling back to the environment variable.
+          STAGING_PROJECT_REF: ${{ secrets.STAGING_PROJECT_REF || vars.STAGING_PROJECT_REF }}
+          STAGING_DB_HOST: ${{ secrets.STAGING_DB_HOST || vars.STAGING_DB_HOST }}
           STAGING_DB_PORT: ${{ vars.STAGING_DB_PORT }}
           STAGING_DB_NAME: ${{ vars.STAGING_DB_NAME }}
-          STAGING_DB_USER: ${{ vars.STAGING_DB_USER }}
+          STAGING_DB_USER: ${{ secrets.STAGING_DB_USER || vars.STAGING_DB_USER }}
           STAGING_DB_SSLMODE: ${{ vars.STAGING_DB_SSLMODE }}
           STAGING_DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
         run: bash scripts/migrations/apply.sh

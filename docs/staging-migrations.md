@@ -62,7 +62,14 @@ Repository → **Settings → Environments → New environment** → nome esatto
    | `STAGING_DB_SSLMODE` | facoltativa; vuota = `require` (cifratura obbligatoria) |
 
 4. **Environment secrets** → `STAGING_DB_PASSWORD` = la password del database del progetto
-   staging. È l'unico segreto. Non va scritta altrove.
+   staging. È l'unico vero segreto. Non va scritta altrove.
+
+   **Mascheramento nei log (consigliato):** GitHub stampa i valori `env` di un passo
+   nell'intestazione del log *prima* che `::add-mask::` possa agire, e maschera lì solo i
+   **segreti**. Crea quindi anche questi tre *Environment secrets*, con lo stesso valore delle
+   variabili omonime: `STAGING_PROJECT_REF`, `STAGING_DB_HOST`, `STAGING_DB_USER`. Il workflow li
+   legge per primi (`secrets.X || vars.X`) e da quel momento compaiono come `***` ovunque nei log.
+   Le variabili possono restare (servono da riserva) o essere rimosse.
 
 5. Repository → **Settings → Actions → General**
    - *Actions permissions*: il workflow non usa action esterne; puoi scegliere "Allow
@@ -101,8 +108,16 @@ anche se il file è stato applicato: va guardato l'output del controllo).
 ## Migrazioni future
 
 - File ammessi: `supabase/migrations/<14 cifre>_<nome>.sql`, `supabase/seed.sql`,
-  `supabase/holidays.sql`, `supabase/cron.sql`. Ogni file deve essere una sola transazione
-  (`begin; … commit;`), senza comandi psql e senza blocchi `DO` (vedi `npm test`).
+  `supabase/holidays.sql`, `supabase/cron.sql`, `supabase/maintenance/<14 cifre>_<nome>.sql`
+  (interventi una tantum sui dati dello **staging**, es. pulizia di dati di prova: revisionati
+  come una migrazione, con controlli di sicurezza nel file) e `supabase/inspect/<nome>.sql`.
+  Ogni file deve essere una sola transazione (`begin; … commit;`), senza comandi psql e senza
+  blocchi `DO` (vedi `npm test`).
+- **Ispezioni in sola lettura** (`supabase/inspect/`): il file viene eseguito in una sessione
+  `default_transaction_read_only = on` e **nulla viene applicato** (il job lo riporta come
+  `inspected (read-only)`); il validatore accetta solo `select`/`with` senza scritture. Poiché i
+  log sono pubblici, un'ispezione non deve mai restituire dati personali o di pagamento: solo
+  metadati, presenza dei campi e identificativi ridotti (hash dell'id).
 - Impronta da mettere nella richiesta: `sha256sum <file>` sul commit da eseguire.
 - Controllo dopo l'esecuzione: `"post_check": "status"` (avanzamento) oppure `"verify"` (verifica
   completa a fine installazione).
@@ -117,8 +132,11 @@ anche se il file è stato applicato: va guardato l'output del controllo).
   *apply*, solo dopo l'approvazione e solo da questo branch.
 - Non viene mai costruita una stringa di connessione: `psql` riceve i dati tramite le variabili
   standard di PostgreSQL (`PGHOST`, `PGUSER`, `PGPASSWORD`, …).
-- Host, utente e ref sono mascherati nei log; i messaggi di `psql` sono ripuliti da host, utente,
-  ref e indirizzi IP.
+- Host, utente e ref sono mascherati nei log dei comandi; i messaggi di `psql` sono ripuliti da
+  host, utente, ref e indirizzi IP. L'intestazione del passo li mostra in chiaro finché non sono
+  anche *Environment secrets* (vedi configurazione, punto 4). I log delle esecuzioni precedenti
+  (migrazioni 2, 3, seed, holidays, 4) li contengono: si possono eliminare da Actions → esecuzione
+  → ⋯ → *Delete all logs* (il riepilogo del job resta).
 - Non si può eseguire SQL arbitrario: solo file del repository al commit del push, con impronta
   verificata e regole sul contenuto.
 - ⚠️ Il repository è **pubblico**: anche i log delle Actions sono pubblici. Non contengono dati

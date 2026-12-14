@@ -242,5 +242,38 @@ check "one table missing: other tables still empty" \
   test "$("${ADMIN[@]}" -d seedmissing -At -c "select (select count(*) from studio_settings)||'/'||(select count(*) from packages)||'/'||(select count(*) from package_start_times)")" = "0/0/0"
 no_leaks "seed refusals"
 
+echo "== 9. Inspection files (supabase/inspect/) run read-only: nothing is applied"
+INSPECT="supabase/inspect/staging_bookings.sql"
+INSPECT_SHA="$(sha256sum "$ROOT/$INSPECT" | cut -d' ' -f1)"
+"${ADMIN[@]}" -d staging -c "insert into public.bookings (reference, package_id, status, starts_at, ends_at, blocked_until, price_cents, currency,
+    hold_expires_at, stripe_checkout_session_id, customer_name, customer_email)
+  select 'MRK-RUNNER-1', id, 'pending_payment', now() + interval '3 days', now() + interval '3 days 2 hours', now() + interval '3 days 2 hours 30 minutes',
+    3989, 'eur', now() - interval '1 hour', 'cs_test_runner', 'Private Name', 'private@example.com' from public.packages order by id limit 1" >/dev/null
+snapshot() { "${ADMIN[@]}" -d staging -At -c "select md5(string_agg(b::text, '|' order by id)) from public.bookings b"; }
+before="$(snapshot)"
+run MIGRATION_FILE="$INSPECT" MIGRATION_SHA256="$INSPECT_SHA" || fail "inspection run failed"
+check "inspection: reported as read-only" grep -q "RESULT: $INSPECT inspected (read-only, nothing changed)." "$WORK/out"
+check "inspection: mode logged" grep -q "Mode           : inspect (read-only session: nothing is applied)" "$WORK/out"
+check "inspection: one booking listed" grep -qE "^ +1 \| [0-9a-f]{10} \| pending_payment" "$WORK/out"
+check "inspection: Stripe mode shown, identifiers not" grep -qE "\| test +\|" "$WORK/out"
+for private in "MRK-RUNNER-1" "cs_test_runner" "Private Name" "private@example.com"; do
+  if grep -qF "$private" "$WORK/out" "$WORK/summary"; then fail "inspection leaked '$private'"; fi
+done
+pass "inspection: no reference, Stripe id, name or e-mail in output or summary"
+check "inspection: summary says inspected" grep -q "Staging migration — inspected (read-only)" "$WORK/summary"
+check "inspection: bookings byte-for-byte unchanged" test "$(snapshot)" = "$before"
+no_leaks "inspection"
+
+WRITE_TEST="supabase/inspect/zz_runner_write_test.sql"
+printf 'begin;\ndelete from public.bookings;\ncommit;\n' > "$ROOT/$WRITE_TEST"
+trap 'rm -f "$ROOT/$WRITE_TEST"; cleanup' EXIT
+if run MIGRATION_FILE="$WRITE_TEST" MIGRATION_SHA256="$(sha256sum "$ROOT/$WRITE_TEST" | cut -d' ' -f1)"; then fail "a write in an inspection file succeeded"; fi
+check "inspection write: refused by the read-only session" grep -q "read-only transaction" "$WORK/out"
+check "inspection write: bookings unchanged" test "$(snapshot)" = "$before"
+rm -f "$ROOT/$WRITE_TEST"
+expect_refused "file not allowed" MIGRATION_FILE="supabase/inspect/../seed.sql"
+expect_refused "file not allowed" MIGRATION_FILE="supabase/maintenance/cleanup.sql"
+"${ADMIN[@]}" -d staging -c "delete from public.bookings where reference = 'MRK-RUNNER-1'" >/dev/null
+
 echo
 echo "MIGRATION RUNNER TESTS PASSED"
