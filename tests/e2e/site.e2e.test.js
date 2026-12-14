@@ -6,6 +6,15 @@
 // working mobile menu (mouse and keyboard) and the booking request form.
 
 const test = require("node:test");
+// WCAG contrast ratio of two computed colours ("rgb(…)" / "rgba(…)").
+function contrast(a, b) {
+  const lum = (c) => {
+    const [r, g, bl] = c.match(/[\d.]+/g).slice(0, 3).map(Number).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
 const assert = require("node:assert/strict");
 const { startTestServer } = require("../helpers/test-server");
 
@@ -202,13 +211,13 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.click("#bookingRequestForm button[type=submit]");
     const text = waText(await waLink(page, "#bookingFormStatus"));
     assert.equal((await openedOn(page)).length, 0, "WhatsApp opens only from the customer's own click on the link");
-    for (const line of ["*BOOKING REQUEST — PROJECT REQUEST*", "Reference: MRK-R-7K3M9Q", "Service: Recording session", "Option: Starter · 2 hours · €69.89", "Project type: EP",
+    for (const line of ["*BOOKING REQUEST — PROJECT REQUEST*", "Reference: MRK-R-7K3M9Q", "Service: Recording session", "Option: Starter · 2 hours · €64.89", "Project type: EP",
       "Preferred date: Flexible", "Name: Ana García", "Email: ana@example.com", "*Notes*\nWe want to record a five-track EP in spring."]) {
       assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
     }
     assert.match(await page.textContent("#bookingFormStatus"), /Request registered · MRK-R-[0-9A-Z]{8}[\s\S]*not a booking yet/);
     const rows = await page.$$eval("#bookingFormStatus [data-request-summary] .request-final-row", (rs) => rs.map((x) => [x.querySelector("dt").textContent, x.querySelector("dd").textContent]));
-    assert.deepEqual(rows.slice(0, 4), [["Service", "Recording session"], ["Package", "Starter · 2 hours · €69.89"], ["Date and time", "Flexible"],
+    assert.deepEqual(rows.slice(0, 4), [["Service", "Recording session"], ["Package", "Starter · 2 hours · €64.89"], ["Date and time", "Flexible"],
       ["Total", "Quoted by MRKLL before anything is agreed"]]);
     assert.match(rows[4][1], /^MRK-R-7K3M9Q\d\d$/);
     assert.deepEqual(rows[5], ["Status", "Awaiting MRKLL confirmation — not a booking yet"]);
@@ -309,8 +318,11 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     for (let d = 1; d <= 28; d++) {
       const date = `${month}-${String(d).padStart(2, "0")}`;
       const sunday = new Date(`${date}T12:00:00Z`).getUTCDay() === 0;
+      // Occupancy as the API sends it: "closed" for closed days, "full" for a
+      // day with no time left, a level 0–4 otherwise (here varied by date).
       days.push({ date, status: sunday ? "closed" : d === 3 ? "unavailable" : "available",
-        slots: sunday ? [] : [{ start: "10:00", end: "12:00", available: true }, { start: "12:30", end: "14:30", available: false }] });
+        slots: sunday ? [] : [{ start: "10:00", end: "12:00", available: true }, { start: "12:30", end: "14:30", available: false }],
+        occupancy: sunday ? "closed" : d === 3 ? "full" : d % 5 });
     }
     for (const width of [390, 1440]) {
       const context = await waContext(browser, { viewport: { width, height: 900 } });
@@ -380,6 +392,42 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.match(await page.textContent("#rtTimeSlots .slot.requested"), /10:00 – 12:00 · Requested/);
       assert.equal(await page.isDisabled("#rtTimeSlots .slot.requested"), false, "a request does not block the time");
       assert.equal(await page.locator("#rtCalendarDays .requested-day").count(), 1);
+      // One selected date only (solid red); the requested date is marked by a
+      // small dot, never an outline that would look like a second selection.
+      const look = await page.evaluate((d) => {
+        const cell = document.querySelector(`#rtCalendarDays [data-date="${d}"]`);
+        const other = document.querySelector("#rtCalendarDays .calendar-day:not(.active):not(:disabled)");
+        const dot = getComputedStyle(cell, "::before");
+        const cs = getComputedStyle(cell);
+        return {
+          active: document.querySelectorAll("#rtCalendarDays .calendar-day.active").length,
+          selectedIsRequested: cell.classList.contains("active") && cell.classList.contains("requested-day"),
+          shadow: cs.boxShadow, bg: cs.backgroundColor, color: cs.color,
+          dot: [dot.content, dot.width, dot.height, dot.borderRadius],
+          otherShadow: other ? getComputedStyle(other).boxShadow : "none",
+          closedBars: document.querySelectorAll("#rtCalendarDays .closed-day.occ-closed .occ-bar").length,
+          closedDays: document.querySelectorAll("#rtCalendarDays .closed-day").length,
+        };
+      }, date);
+      assert.equal(look.active, 1, "exactly one selected date");
+      assert.equal(look.selectedIsRequested, true);
+      assert.equal(look.shadow, "none", "no outline around a requested date");
+      assert.equal(look.otherShadow, "none");
+      assert.deepEqual(look.dot, ['""', "5px", "5px", "50%"], "a small dot marks a request from this device");
+      assert.equal(look.bg, "rgb(255, 26, 26)", "the selected date is solid red");
+      assert.ok(contrast(look.color, look.bg) >= 4.5, `selected date readable (${look.color} on ${look.bg})`);
+      assert.ok(look.closedDays > 0);
+      assert.equal(look.closedBars, look.closedDays, "closed days show the empty dashed track");
+      // Every open or unavailable date has a bar filled by its real level:
+      // empty when free, full when no time is left.
+      const bars = await page.$$eval("#rtCalendarDays .calendar-day.has-occ:not(.occ-closed)", (cells) => cells.map((c) => {
+        const bar = c.querySelector(".occ-bar");
+        return [c.className.match(/occ-(\d|full)/)[1], Math.round(parseFloat(getComputedStyle(bar, "::after").width) / bar.getBoundingClientRect().width * 100)];
+      }));
+      const want = { 0: 0, 1: 25, 2: 50, 3: 75, 4: 90, full: 100 };
+      assert.ok(bars.length >= 20, `bars on the dates: ${bars.length}`);
+      for (const [level, pct] of bars) assert.ok(Math.abs(pct - want[level]) <= 2, `level ${level}: ${pct} %`);
+      assert.ok(bars.some(([l]) => l === "0") && bars.some(([l]) => l === "full"), "empty and full bars both seen");
       const stored = await page.evaluate(() => localStorage.getItem("mrkll.rentalRequests"));
       assert.doesNotMatch(stored, /Ana|ana@|Production/, "only date, time and duration are remembered on the device");
       if (width === 390) {
@@ -389,6 +437,12 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
         assert.equal(await page.getAttribute("#rtFormStatus", "data-state"), "changed");
         assert.equal(await page.locator("#rtFormStatus [data-wa-open]").count(), 0, "no stale WhatsApp action");
         await page.click("#rtTimeSlots .slot.requested");
+        // The selected time that was requested from this device: readable
+        // (dark text on the light selected background), never white on white.
+        const slot = await page.$eval("#rtTimeSlots .slot.requested.active", (b) => { const c = getComputedStyle(b); return { color: c.color, bg: c.backgroundColor }; });
+        assert.ok(contrast(slot.color, slot.bg) >= 4.5, `selected requested time readable (${slot.color} on ${slot.bg})`);
+        const plain = await page.$$eval("#rtTimeSlots .slot:not(.active):not(:disabled)", (bs) => bs.map((b) => getComputedStyle(b).backgroundColor));
+        assert.ok(plain.every((c) => c === "rgba(0, 0, 0, 0)" || /^rgb\((\d{1,2}), \1, \1\)$/.test(c)), `unselected times stay dark: ${plain}`);
         await page.fill("#rt-message", "Production session for three people.");
         assert.equal(await page.getAttribute("#rtFormStatus", "data-state"), "changed");
         assert.equal(await page.locator("#rtFormStatus [data-wa-open]").count(), 0, "no stale WhatsApp action");
@@ -813,11 +867,11 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     }
     // Mixing & Mastering are bought online: overview → product page → order review (net, VAT, total).
     const MIX_CTAS = [
-      ["#order a.btn:has-text('Beat + vocals · €107.89')", "mixing-beat-vocals.html", "Order mix · €107.89", "mix-bv", ["€89.17", "€18.72", "€107.89"]],
+      ["#order a.btn:has-text('Beat + vocals · €89.89')", "mixing-beat-vocals.html", "Order mix · €89.89", "mix-bv", ["€74.29", "€15.60", "€89.89"]],
       ["#order a.btn:has-text('Full stems · €143.89')", "mixing-full-stems.html", "Order mix · €143.89", "mix-stems", ["€118.92", "€24.97", "€143.89"]],
-      ["#order a.btn:has-text('Beat + vocals + master · €166.89')", "mixing-beat-vocals.html", "Order mix + master · €166.89", "mixmaster-bv", ["€137.93", "€28.96", "€166.89"]],
-      ["#order a.btn:has-text('Stems + master · €203.89')", "mixing-full-stems.html", "Order mix + master · €203.89", "mixmaster-stems", ["€168.50", "€35.39", "€203.89"]],
-      ["#order a.btn:has-text('Mastering · €59.89')", "mastering.html", "Order mastering · €59.89", "master", ["€49.50", "€10.39", "€59.89"]],
+      ["#order a.btn:has-text('Beat + vocals + master · €158.89')", "mixing-beat-vocals.html", "Order mix + master · €158.89", "mixmaster-bv", ["€131.31", "€27.58", "€158.89"]],
+      ["#order a.btn:has-text('Stems + master · €198.89')", "mixing-full-stems.html", "Order mix + master · €198.89", "mixmaster-stems", ["€164.37", "€34.52", "€198.89"]],
+      ["#order a.btn:has-text('Mastering · €49.89')", "mastering.html", "Order mastering · €49.89", "master", ["€41.23", "€8.66", "€49.89"]],
     ];
     for (const [cta, product, buy, service, [net, vat, total]] of MIX_CTAS) {
       await page.goto(`${server.base}/mixing.html`);

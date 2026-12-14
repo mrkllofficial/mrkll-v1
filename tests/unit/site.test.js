@@ -158,7 +158,7 @@ test("Studios service cards are whole-card links; service CTAs lead to checkout 
   }
   const mastering = read("mastering.html");
   assert.ok(mastering.includes('href="order.html?service=master"'), "mastering order CTA → order review");
-  assert.match(mastering, /<strong>€59\.89<\/strong>/, "mastering price (€59.89, VAT included)");
+  assert.match(mastering, /<strong>€49\.89<\/strong>/, "mastering price (€49.89, VAT included)");
   const mixing = read("mixing.html");
   assert.match(mixing, /href="mailto:[^"]+@mrkll\.com" class="btn btn--secondary"/, "mixing e-mail CTA");
   for (const href of ["mixing-beat-vocals.html", "mixing-full-stems.html", "mixing-beat-vocals.html#buy", "mixing-full-stems.html#buy", "mastering.html"]) {
@@ -238,9 +238,9 @@ test("prices: every public price is final, VAT included, ends in ,89 — the sam
   assert.equal(VAT_BPS, 2100);
   // The approved final prices (December 2026): VAT included, ending in ,89.
   assert.deepEqual(catalog.allPrices().map((p) => [p.id, p.grossCents]), [
-    ["starter", 6989], ["pro", 12989], ["legend", 18989],
+    ["starter", 6489], ["pro", 12989], ["legend", 18989],
     ["2", 3989], ["4", 7489], ["6", 10989], ["day", 14989],
-    ["mix-bv", 10789], ["mix-stems", 14389], ["master", 5989], ["mixmaster-bv", 16689], ["mixmaster-stems", 20389],
+    ["mix-bv", 8989], ["mix-stems", 14389], ["master", 4989], ["mixmaster-bv", 15889], ["mixmaster-stems", 19889],
   ]);
   const FINAL = new Set();
   const BREAKDOWN = new Set(); // net and VAT, shown only as parts of a final price
@@ -265,7 +265,7 @@ test("prices: every public price is final, VAT included, ends in ,89 — the sam
     }
   }
   const mixing = read("mixing.html");
-  for (const [id, prices] of [["mixing-only", ["€107.89", "€143.89"]], ["mix-master", ["€166.89", "€203.89"]], ["mastering-only", ["€59.89"]]]) {
+  for (const [id, prices] of [["mixing-only", ["€89.89", "€143.89"]], ["mix-master", ["€158.89", "€198.89"]], ["mastering-only", ["€49.89"]]]) {
     const block = (mixing.match(new RegExp(`id="${id}"[\\s\\S]*?</article>`)) || [""])[0];
     assert.ok(block, `mixing: ${id} plan`);
     for (const pr of prices) assert.ok(block.includes(pr), `mixing ${id}: ${pr}`);
@@ -277,15 +277,15 @@ test("prices: every public price is final, VAT included, ends in ,89 — the sam
   }
   assert.match(mixing, /id="workflow"/, "the workflow is explained");
   const recording = read("recording.html");
-  for (const pr of ["€69.89", "€129.89", "€189.89"]) assert.ok(recording.includes(pr), `recording package ${pr}`);
+  for (const pr of ["€64.89", "€129.89", "€189.89"]) assert.ok(recording.includes(pr), `recording package ${pr}`);
   assert.equal((recording.match(/<span class="meta"><strong>\d hours<\/strong>VAT included<\/span>/g) || []).length, 3, "recording prices labelled VAT included");
   const studios = read("studios.html");
-  for (const pr of ["€39.89", "€74.89", "€109.89", "€149.89", "€69.89", "€129.89", "€189.89", "€107.89", "€143.89", "€59.89"]) assert.ok(studios.includes(pr), `studios: ${pr}`);
+  for (const pr of ["€39.89", "€74.89", "€109.89", "€149.89", "€64.89", "€129.89", "€189.89", "€89.89", "€143.89", "€49.89"]) assert.ok(studios.includes(pr), `studios: ${pr}`);
   // Product pages: the final price, then its breakdown (VAT included, not added).
   for (const [page, id, total, net, vat] of [
-    ["mixing-beat-vocals.html", "mix-bv", "€107.89", "€89.17", "€18.72"], ["mixing-beat-vocals.html", "mixmaster-bv", "€166.89", "€137.93", "€28.96"],
-    ["mixing-full-stems.html", "mix-stems", "€143.89", "€118.92", "€24.97"], ["mixing-full-stems.html", "mixmaster-stems", "€203.89", "€168.50", "€35.39"],
-    ["mastering.html", "master", "€59.89", "€49.50", "€10.39"]]) {
+    ["mixing-beat-vocals.html", "mix-bv", "€89.89", "€74.29", "€15.60"], ["mixing-beat-vocals.html", "mixmaster-bv", "€158.89", "€131.31", "€27.58"],
+    ["mixing-full-stems.html", "mix-stems", "€143.89", "€118.92", "€24.97"], ["mixing-full-stems.html", "mixmaster-stems", "€198.89", "€164.37", "€34.52"],
+    ["mastering.html", "master", "€49.89", "€41.23", "€8.66"]]) {
     const s = read(page);
     assert.ok(s.includes(`<p class="net"><strong>${total}</strong> VAT included</p>`), `${page}: ${id} final price`);
     assert.ok(s.includes(`<p class="breakdown">Net ${net} · VAT 21 % ${vat} (included)</p>`), `${page}: ${id} breakdown`);
@@ -339,7 +339,7 @@ test("phase 4: no public 19:00 limit; Starter, Pro and Legend can always be requ
     assert.doesNotMatch(read(f), /assistedSessionsFrom|applyStaffing|19:00/, `${f}: no staffing filter`);
   }
   const booking = read("booking.html");
-  for (const [pkg, price] of [["starter", "€69\\.89"], ["pro", "€129\\.89"], ["legend", "€189\\.89"]]) {
+  for (const [pkg, price] of [["starter", "€64\\.89"], ["pro", "€129\\.89"], ["legend", "€189\\.89"]]) {
     assert.match(booking, new RegExp(`<option value="${pkg}" data-for="recording">[^<]*${price}`), `request option ${pkg}`);
   }
   assert.match(booking, /<option value="custom" data-for="recording">/);

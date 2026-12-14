@@ -17,9 +17,9 @@ been executed. Nothing here is deployed to Production. Stripe stays in test mode
 | Functions | **still 12** (Vercel Hobby limit): everything goes through `api/orders/*` and `api/admin/orders.js` | none |
 
 Prices stay server-authoritative (`mix_services.gross_cents`, checked against
-`api/_lib/catalog.js`), final and VAT included: Beat + Vocals €107.89, Full Stems
-€143.89, Mastering €59.89, Mix + Master €166.89 / €203.89. Net and VAT are shown
-as a breakdown of the final price; nothing is added on top (migration 11).
+`api/_lib/catalog.js`), final and VAT included: Beat + Vocals €89.89, Full Stems
+€143.89, Mastering €49.89, Mix + Master €158.89 / €198.89. Net and VAT are shown
+as a breakdown of the final price; nothing is added on top (migrations 11 and 12).
 
 ## 2. Customer flow
 

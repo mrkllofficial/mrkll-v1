@@ -139,7 +139,7 @@ insert into ids values ('late', (select booking_id from create_booking_hold('sta
 insert into blackout_periods (period, reason)
 values (tstzrange(pg_temp.at(pg_temp.day('g'), '17:00'), pg_temp.at(pg_temp.day('g'), '18:00'), '[)'), 'Loaded later by SQL');
 select attach_checkout_session(pg_temp.id('late'), 'cs_late');
-select pg_temp.ok(confirm_booking(pg_temp.id('late'), 'cs_late', 'pi_late', 6989, 'eur', 'Late', 'late@example.com', null) = 'confirmed',
+select pg_temp.ok(confirm_booking(pg_temp.id('late'), 'cs_late', 'pi_late', 6489, 'eur', 'Late', 'late@example.com', null) = 'confirmed',
                   'status-only confirmation still works (money is never lost)');
 delete from blackout_periods where reason = 'Loaded later by SQL';
 

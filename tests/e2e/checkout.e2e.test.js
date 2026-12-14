@@ -198,7 +198,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     assert.equal((await page.textContent("#session-time")).trim(), "Not selected");
     assert.equal(await page.isDisabled("#continueBtn"), true);
 
-    for (const [pkg, name, duration, price] of [["starter", "Recording Starter", "2 Hours", "€69.89"], ["legend", "Recording Legend", "6 Hours", "€189.89"], ["pro", "Recording Pro", "4 Hours", "€129.89"]]) {
+    for (const [pkg, name, duration, price] of [["starter", "Recording Starter", "2 Hours", "€64.89"], ["legend", "Recording Legend", "6 Hours", "€189.89"], ["pro", "Recording Pro", "4 Hours", "€129.89"]]) {
       await page.click(`[data-package="${pkg}"]`);
       await idle(page);
       assert.equal(new URL(page.url()).searchParams.get("package"), pkg);
@@ -571,7 +571,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
 
   await t.test("Starter, Pro and Legend: package from the URL, real price, duration and start times", async () => {
     const expected = {
-      starter: { name: "Recording Starter", duration: "2 Hours", price: "€69.89" },
+      starter: { name: "Recording Starter", duration: "2 Hours", price: "€64.89" },
       pro: { name: "Recording Pro", duration: "4 Hours", price: "€129.89" },
       legend: { name: "Recording Legend", duration: "6 Hours", price: "€189.89" },
     };

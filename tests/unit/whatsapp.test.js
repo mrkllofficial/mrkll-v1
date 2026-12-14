@@ -101,9 +101,9 @@ test("reference: stable for the same request (duplicates are recognisable), new 
 });
 
 test("euros", () => {
-  assert.equal(wa.euros(6989), "€69.89");
-  assert.equal(wa.euros(10789), "€107.89");
-  assert.equal(wa.euros(8917), "€89.17");
+  assert.equal(wa.euros(6489), "€64.89");
+  assert.equal(wa.euros(8989), "€89.89");
+  assert.equal(wa.euros(7429), "€74.29");
   assert.equal(wa.euros("x"), "");
 });
 

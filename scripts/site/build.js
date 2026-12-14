@@ -60,7 +60,7 @@ const MIX_ITEMS = Object.keys(catalog.MIX);
 for (const k of MIX_ITEMS) PRICE_CENTS[k] = catalog.MIX[k].grossCents;
 const VAT_BPS = catalog.TAX.ES_IVA_GENERAL.bps;
 const euros = (cents) => `€${(cents / 100).toFixed(2)}`;
-const price = euros; // "€69.89": always the final amount, two decimals
+const price = euros; // "€64.89": always the final amount, two decimals
 const part = (key, kind) => { const p = catalog.splitGross(PRICE_CENTS[key], VAT_BPS); return kind === "vat" ? p.taxCents : p.netCents; };
 const RENTAL_RATES = Object.fromEntries(Object.entries(catalog.RENTAL).map(([k, r]) => [k, r.grossCents])); // cents
 

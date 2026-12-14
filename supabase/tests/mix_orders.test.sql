@@ -57,19 +57,19 @@ set client_min_messages = notice;
 
 -- ---------- 1. catalogue and price snapshot --------------------------------
 select pg_temp.ok((select string_agg(id || '=' || net_cents, ',' order by sort) from public.mix_services)
-                  = 'mix-bv=8917,mix-stems=11892,master=4950,mixmaster-bv=13793,mixmaster-stems=16850',
+                  = 'mix-bv=7429,mix-stems=11892,master=4123,mixmaster-bv=13131,mixmaster-stems=16437',
                   'five products: net part of the approved VAT-inclusive prices');
 select pg_temp.ok((select bool_and(vat_bps = 2100 and currency = 'eur') from public.mix_services), 'VAT 21 %, euro');
 
 create temp table t (k text primary key, id uuid);
 insert into t values ('bv', pg_temp.new_order('mix-bv', 'ip1')), ('stems', pg_temp.new_order('mixmaster-stems')), ('m', pg_temp.new_order('master'));
 
-select pg_temp.ok((select net_cents = 8917 and vat_cents = 1872 and total_cents = 10789 and status = 'pending_payment'
+select pg_temp.ok((select net_cents = 7429 and vat_cents = 1560 and total_cents = 8989 and status = 'pending_payment'
                           and production_status = 'awaiting_files' and customer_email = 'ana@example.com' and reference ~ '^(MIX|MRK-O)-[0-9A-F]{8}$'
                      from public.mix_orders where id = (select id from t where k = 'bv')),
-                  'order: €107.89 VAT included (net €89.17 + VAT €18.72), unpaid, e-mail lowercased');
+                  'order: €89.89 VAT included (net €74.29 + VAT €15.60), unpaid, e-mail lowercased');
 select pg_temp.ok((select string_agg(service_id || ':' || total_cents, ',' order by total_cents) from public.mix_orders)
-                  = 'master:5989,mix-bv:10789,mixmaster-stems:20389', 'totals incl. VAT: €59.89, €107.89, €203.89');
+                  = 'master:4989,mix-bv:8989,mixmaster-stems:19889', 'totals incl. VAT: €49.89, €89.89, €198.89');
 select pg_temp.fails($$select public.mix_create_order('mix-free', 'Ana', 'a@b.co', null, null, null)$$, 'ORDER_SERVICE_NOT_FOUND', 'unknown product refused');
 select pg_temp.fails($$select public.mix_create_order('mix-bv', 'A', 'a@b.co', null, null, null)$$, 'mix_orders_customer_name_check', 'invalid name refused');
 
@@ -77,9 +77,9 @@ select pg_temp.fails($$select public.mix_create_order('mix-bv', 'A', 'a@b.co', n
 reset role;
 update public.mix_services set gross_cents = 11979, net_cents = 9900 where id = 'mix-bv';
 set local role service_role;
-select pg_temp.ok((select total_cents from public.mix_orders where id = (select id from t where k = 'bv')) = 10789, 'price snapshot kept');
+select pg_temp.ok((select total_cents from public.mix_orders where id = (select id from t where k = 'bv')) = 8989, 'price snapshot kept');
 reset role;
-update public.mix_services set gross_cents = 10789, net_cents = 8917 where id = 'mix-bv';
+update public.mix_services set gross_cents = 8989, net_cents = 7429 where id = 'mix-bv';
 set local role service_role;
 
 -- rate limit per hashed address
@@ -94,11 +94,11 @@ select pg_temp.fails(format($$select public.mix_submit_files(%L)$$, (select id f
 -- ---------- 3. payment --------------------------------------------------------
 select pg_temp.ok(public.mix_attach_session((select id from t where k = 'bv'), 'cs_bv'), 'checkout session attached');
 select pg_temp.ok(public.mix_attach_session((select id from t where k = 'bv'), 'cs_other') is null, 'a second session is not attached');
-select pg_temp.fails(format($$select public.mix_mark_paid(%L, 'cs_wrong', 'pi', 10789, 'eur', 60)$$, (select id from t where k = 'bv')),
+select pg_temp.fails(format($$select public.mix_mark_paid(%L, 'cs_wrong', 'pi', 8989, 'eur', 60)$$, (select id from t where k = 'bv')),
                      'ORDER_SESSION_MISMATCH', 'payment from another session refused');
-select pg_temp.ok((public.mix_mark_paid((select id from t where k = 'bv'), 'cs_bv', 'pi_bv', 10789, 'EUR', 60)->>'changed')::boolean,
+select pg_temp.ok((public.mix_mark_paid((select id from t where k = 'bv'), 'cs_bv', 'pi_bv', 8989, 'EUR', 60)->>'changed')::boolean,
                   'exact amount: paid');
-select pg_temp.ok(not (public.mix_mark_paid((select id from t where k = 'bv'), 'cs_bv', 'pi_bv', 10789, 'eur', 60)->>'changed')::boolean,
+select pg_temp.ok(not (public.mix_mark_paid((select id from t where k = 'bv'), 'cs_bv', 'pi_bv', 8989, 'eur', 60)->>'changed')::boolean,
                   'second delivery of the same event: no change (idempotent)');
 select pg_temp.ok((select status = 'paid' and paid_at is not null and link_expires_at > now() + interval '59 days'
                           and production_status = 'awaiting_files'
@@ -208,7 +208,7 @@ select pg_temp.fails(format($$select public.mix_save_notes(%L, 'late')$$, (selec
 -- refund received BEFORE the payment confirmation (Stripe events out of order)
 insert into t values ('early', pg_temp.new_order('master'));
 select public.mix_attach_session((select id from t where k = 'early'), 'cs_early');
-select public.record_refund('pi_cs_early', 'ch_early', 5989, 5989);
+select public.record_refund('pi_cs_early', 'ch_early', 4989, 4989);
 select pg_temp.ok((pg_temp.pay((select id from t where k = 'early'), 'cs_early')->'order'->>'status') = 'refunded',
                   'refund before confirmation: order refunded, never paid');
 select pg_temp.ok((select link_revoked_at is not null and status = 'refunded' from public.mix_orders where id = (select id from t where k = 'early')),
@@ -217,7 +217,7 @@ select pg_temp.fails(format($$select public.mix_start_file(%L, 'stereo_mix', 'm.
                      'ORDER_NOT_PAID', 'refund before confirmation: no upload');
 insert into t values ('partial', pg_temp.new_order('master'));
 select public.mix_attach_session((select id from t where k = 'partial'), 'cs_partial');
-select public.record_refund('pi_cs_partial', 'ch_partial', 5989, 1000);
+select public.record_refund('pi_cs_partial', 'ch_partial', 4989, 1000);
 select pg_temp.ok((pg_temp.pay((select id from t where k = 'partial'), 'cs_partial')->'order'->>'status') = 'paid',
                   'partial refund before confirmation: order still paid');
 

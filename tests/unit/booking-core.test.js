@@ -57,7 +57,7 @@ test("day states map to the existing calendar classes", () => {
   }
 });
 
-test("occupancy levels: class and accessible wording, never for closed or past days", () => {
+test("occupancy levels: class and accessible wording; closed days an empty dashed track; never for past days", () => {
   const v = (status, occupancy) => core.dayView({ date: "2026-12-03", status, slots: [], occupancy });
   const words = { 0: "free", 1: "low occupancy", 2: "moderate occupancy", 3: "high occupancy", 4: "nearly full" };
   for (const [level, word] of Object.entries(words)) {
@@ -72,7 +72,13 @@ test("occupancy levels: class and accessible wording, never for closed or past d
   // unavailable for another reason (24-hour notice): bar shown, wording unchanged
   assert.equal(v("unavailable", 2).ariaLabel, "3 December 2026, unavailable");
   assert.equal(v("unavailable", 2).occupancy, "occ-2");
-  for (const [status, occ] of [["closed", "closed"], ["past", null], ["out_of_range", null], ["available", null],
+  // A closed day gets an empty dashed track (no level, no wording).
+  const closed = v("closed", "closed");
+  assert.deepEqual(closed.classes, ["disabled", "closed-day", "has-occ", "occ-closed"]);
+  assert.equal(closed.occupancy, "occ-closed");
+  assert.equal(closed.ariaLabel, "3 December 2026, studio closed");
+  assert.equal(v("closed", null).occupancy, null, "no data, no bar");
+  for (const [status, occ] of [["past", null], ["out_of_range", null], ["available", null],
     ["available", undefined], ["available", 7], ["available", "busy"], ["available", "__proto__"]]) {
     assert.equal(v(status, occ).occupancy, null, `${status}/${occ}`);
     assert.ok(!v(status, occ).classes.includes("has-occ"));

@@ -1,6 +1,6 @@
 # Prices, VAT and request e-mails
 
-## 1. Final prices (approved December 2026): VAT included, every price ends in ,89
+## 1. Final approved catalogue (December 2026): VAT included, every price ends in ,89
 
 **Rule.** Every price shown on the website is the **final price, 21 % VAT
 included**. The customer pays exactly the price shown: VAT is never added
@@ -13,7 +13,7 @@ item). The site generator (`scripts/site/build.js`) renders every page price
 and breakdown from it; the request API copies the price into each request
 from it; the database copies (`packages.price_cents`, `mix_services.gross_cents`)
 are checked against it. Browser mirrors (`js/order-config.js`) are tested
-against it and the migration. The browser never decides an amount.
+against it and migration 12. The browser never decides an amount.
 
 | Service | Duration | Price (VAT incl.) | Net | IVA 21 % | Sold |
 |---|---|---|---|---|---|
@@ -21,23 +21,25 @@ against it and the migration. The browser never decides an amount.
 | Studio Rental | 4 h | €74.89 | €61.89 | €13.00 | request |
 | Studio Rental | 6 h | €109.89 | €90.82 | €19.07 | request |
 | Studio Rental | Full day — 8 h | €149.89 | €123.88 | €26.01 | request |
-| Recording Starter (with engineer) | 2 h | €69.89 | €57.76 | €12.13 | request (internal Stripe: one line of €69.89) |
+| Recording Starter (with engineer) | 2 h | €64.89 | €53.63 | €11.26 | request (internal Stripe: one line of €64.89) |
 | Recording Pro (with engineer) | 4 h | €129.89 | €107.35 | €22.54 | request (one line of €129.89) |
 | Recording Legend (with engineer) | 6 h | €189.89 | €156.93 | €32.96 | request (one line of €189.89) |
-| Mix — Beat + Vocals | per track | €107.89 | €89.17 | €18.72 | request (internal Stripe: one line of €107.89) |
+| Mix — Beat + Vocals | per track | €89.89 | €74.29 | €15.60 | request (internal Stripe: one line of €89.89) |
 | Mix — Full Stems | per track | €143.89 | €118.92 | €24.97 | request |
-| Mastering | per track | €59.89 | €49.50 | €10.39 | request |
-| Mix + Master — Beat + Vocals | per track | €166.89 | €137.93 | €28.96 | request |
-| Mix + Master — Full Stems | per track | €203.89 | €168.50 | €35.39 | request |
+| Mastering | per track | €49.89 | €41.23 | €8.66 | request |
+| Mix + Master — Beat + Vocals | per track | €158.89 | €131.31 | €27.58 | request |
+| Mix + Master — Full Stems | per track | €198.89 | €164.37 | €34.52 | request |
 
 Previous prices, for the record: Rental €39.90 / €74.90 / €109.90 / €149.90;
 Recording €69.90 / €129.90 / €189.90 (migration 8; €120 / €200 / €280 in the
-original seed); Mixing & Mastering were net + 21 % VAT (€89 + VAT = €107.69,
-€119 → €143.99, €49 → €59.29, €138 → €166.98, €168 → €203.28). The new Mix
-prices keep the intended amount and the relative positioning, rounded to ,89.
+original seed), then €69.89 / €129.89 / €189.89 (migration 11); Mixing &
+Mastering were net + 21 % VAT (€89 + VAT = €107.69, €119 → €143.99,
+€49 → €59.29, €138 → €166.98, €168 → €203.28), then €107.89 / €143.89 /
+€59.89 / €166.89 / €203.89 (migration 11). The table above (migration 12) is
+the final approved catalogue.
 
 VAT split of a final price, integer cents (`catalog.splitGross`, the same in
-`js/whatsapp.js` `priceSplit` and in the SQL of migration 11):
+`js/whatsapp.js` `priceSplit` and in the SQL of migrations 11 and 12):
 `net = round(price × 10000 / (10000 + 2100))`, `VAT = price − net`, so
 `net + VAT = price` always (no double VAT, no rounding drift).
 
@@ -48,7 +50,7 @@ How the price is shown everywhere (one wording):
 - WhatsApp message: "Total: €129.89 (VAT included)", "of which VAT (21 %): €22.54",
   "Net amount: €107.35";
 - e-mails: "Total paid (VAT included)", "of which VAT 21 %", "Net amount";
-- staff panel: "€107.89 VAT included (of which VAT €18.72, net €89.17)".
+- staff panel: "€89.89 VAT included (of which VAT €15.60, net €74.29)".
 
 Where each part is stored:
 
@@ -57,7 +59,8 @@ Where each part is stored:
 - Requests (all journeys): `booking_requests` stores gross, net, VAT and
   rate as a snapshot (migration 9; net + VAT = gross is enforced).
 - Mix & Master: `mix_services.gross_cents` is the final price, `net_cents`
-  its net part (a check keeps them consistent, migration 11);
+  its net part (a check keeps them consistent, migration 11; final prices,
+  migration 12);
   `mix_orders` stores net, VAT and total = the final price.
 - Rental: not in the database catalogue; the price is copied into the
   request from `api/_lib/catalog.js`.
@@ -77,8 +80,9 @@ If the price stored in the booking database differs from the catalogue:
 
 - `GET /api/availability` still serves the room calendar, with
   `package.bookableOnline: false`, the published price and the diagnostic
-  "Package pro: price differs from catalogue (apply migration
-  20261220000000_vat_inclusive_89.sql)" (`priceCheck`);
+  "Package pro: price differs from catalogue (apply migrations
+  20261220000000_vat_inclusive_89.sql and 20261221000000_final_catalogue.sql)"
+  (`priceCheck`);
 - the checkout page says online booking for this session is paused while
   prices are updated — the WhatsApp request still works;
 - `POST /api/create-checkout-session` refuses with `503 PRICE_CONFIG_MISMATCH`.
@@ -87,24 +91,43 @@ If the price stored in the booking database differs from the catalogue:
 
 ### Database migrations for prices (approval required, NOT executed)
 
-- Migration 8 `20261217000000_final_prices.sql` (€X.90) — superseded but
-  kept unchanged (its hash is part of the reviewed history).
-- **Migration 11 `20261220000000_vat_inclusive_89.sql`**: Recording packages
-  6989 / 12989 / 18989; `mix_services.gross_cents` + net part + check; the two
-  Mix order functions compute VAT as gross − net. Requires migrations 1, 6,
-  7, 9, 10; refuses (and rolls back) if any price was adjusted by hand to an
-  unexpected value. Safe to re-run. Re-running migration 8 *after* 11 is
-  refused by migration 8's own guard (it rolls back, nothing changes).
-- `supabase/seed.sql` already contains 6989 / 12989 / 18989 for empty
+- Migration 8 `20261217000000_final_prices.sql` (€X.90) and migration 11
+  `20261220000000_vat_inclusive_89.sql` (VAT-inclusive Mix structure, ,89
+  prices) — kept byte-for-byte unchanged (their hashes were presented for
+  review). Migration 11 also replaces the two Mix order functions so that
+  VAT = final price − net.
+- **Migration 12 `20261221000000_final_catalogue.sql`** (forward-only, data
+  only): Recording Starter 6489 (Pro 12989, Legend 18989 unchanged); Mix
+  gross 8989 / 14389 / 4989 / 15889 / 19889 with the net part in one
+  statement. Requires migration 11. Accepts only migration 11's price or the
+  new one for each row, otherwise stops and rolls back naming the rows
+  ("adjusted by hand?"). Safe to re-run. After it, migrations 8 and 11 refuse
+  to run again (their guards do not know these prices) and change nothing.
+- `supabase/seed.sql` already contains 6489 / 12989 / 18989 for empty
   databases.
 
-Staging today has only migrations 1–3 + seed + holidays: that is why the
-checkout shows "Package pro: price differs from catalogue" (packages at
-€120 / €200 / €280) and why **every** request ends "Not registered"
-(migration 9's `request_create` does not exist there →
-`503 REQUESTS_NOT_INSTALLED`). The fix is to apply, after approval and in
-order, migrations 4, 5, 6, 7, 8, 9, 10, 11 through the protected workflow
-(`docs/staging-migrations.md`).
+**Why the Preview shows "Package pro: price differs from catalogue".** The
+staging database (the only one the protected workflow has ever written,
+last run 8 December 2026) holds migrations 1–3, the first seed and the
+holidays — packages at €120 / €200 / €280. None of migrations 4–12 is
+applied, so the stored price never matches the catalogue: the check works as
+designed and must not be bypassed.
+
+**Why every request ends "Not registered".** `POST /api/contact?op=request`
+calls the `request_create` function of migration 9, which does not exist on
+staging; PostgREST answers "function not found" and the API returns
+`503 REQUESTS_NOT_INSTALLED`. The page now names that cause ("Online request
+registration is not switched on yet on this website") instead of a generic
+server error. Nothing is saved and no reference is invented.
+
+**Execution plan (each step separately approved; protected workflow,
+`docs/staging-migrations.md`).** Order 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12.
+Dependencies: 4 (occupancy) needs 1; 5 (agenda) needs 1, 4; 6 (Mix orders)
+needs 1, 3; 7 (portal) needs 6; 8 (€X.90) needs 1; 9 (requests) needs 4, 5;
+10 (manual Mix orders) needs 6, 7, 9; 11 needs 1, 6, 7, 9, 10; 12 needs 11.
+Simulated locally on a copy of staging's state (1–3 + first seed + holidays):
+every step applies, prices end at the catalogue, re-runs are no-ops,
+`request_create` returns a reference.
 
 ## 2. Request e-mails (`POST /api/contact`)
 

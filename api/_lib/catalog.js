@@ -3,21 +3,21 @@
 // MRKLL price catalogue: the ONE server-side source of every price.
 //
 // Pricing rule (approved December 2026): every customer price is the FINAL
-// price INCLUDING 21 % VAT and ends in ,89 (€69.89, €107.89 …). The
+// price INCLUDING 21 % VAT and ends in ,89 (€64.89, €89.89 …). The
 // customer pays exactly that amount; VAT is never added on top. The net
 // amount and the VAT are worked out backwards from it (splitGross) and
 // only shown as a breakdown.
 //
 //   * Recording Sessions: the booking database holds the same amounts
-//     (table packages, migration 11 / supabase/seed.sql); the checkout
+//     (table packages, migrations 11 and 12 / supabase/seed.sql); the checkout
 //     refuses to start a payment when they differ from this catalogue.
 //   * Studio Rental: shown on the page and repeated in the request.
 //   * Mixing & Mastering: the database holds the same totals (table
-//     mix_services.gross_cents, migration 11), with net and VAT derived
+//     mix_services.gross_cents, migrations 11 and 12), with net and VAT derived
 //     the same way.
 //
 // The site generator (scripts/site/build.js) renders every page price from
-// this module; tests compare it with seed.sql, migration 11 and the
+// this module; tests compare it with seed.sql, migration 12 and the
 // browser display copy (js/order-config.js). The browser never decides an
 // amount.
 //
@@ -35,7 +35,7 @@ const TAX = {
 
 // Final prices, VAT INCLUDED (gross), in cents. Each ends in ,89.
 const RECORDING = {
-  starter: { name: "Recording Starter", minutes: 120, grossCents: 6989, tax: TAX.ES_IVA_GENERAL },
+  starter: { name: "Recording Starter", minutes: 120, grossCents: 6489, tax: TAX.ES_IVA_GENERAL },
   pro: { name: "Recording Pro", minutes: 240, grossCents: 12989, tax: TAX.ES_IVA_GENERAL },
   legend: { name: "Recording Legend", minutes: 360, grossCents: 18989, tax: TAX.ES_IVA_GENERAL },
 };
@@ -48,11 +48,11 @@ const RENTAL = {
 };
 
 const MIX = {
-  "mix-bv": { name: "Mix — Beat + Vocals", grossCents: 10789, tax: TAX.ES_IVA_GENERAL },
+  "mix-bv": { name: "Mix — Beat + Vocals", grossCents: 8989, tax: TAX.ES_IVA_GENERAL },
   "mix-stems": { name: "Mix — Full Stems", grossCents: 14389, tax: TAX.ES_IVA_GENERAL },
-  master: { name: "Mastering", grossCents: 5989, tax: TAX.ES_IVA_GENERAL },
-  "mixmaster-bv": { name: "Mix + Master — Beat + Vocals", grossCents: 16689, tax: TAX.ES_IVA_GENERAL },
-  "mixmaster-stems": { name: "Mix + Master — Full Stems", grossCents: 20389, tax: TAX.ES_IVA_GENERAL },
+  master: { name: "Mastering", grossCents: 4989, tax: TAX.ES_IVA_GENERAL },
+  "mixmaster-bv": { name: "Mix + Master — Beat + Vocals", grossCents: 15889, tax: TAX.ES_IVA_GENERAL },
+  "mixmaster-stems": { name: "Mix + Master — Full Stems", grossCents: 19889, tax: TAX.ES_IVA_GENERAL },
 };
 
 // Every catalogue price, for checks: each ends in ,89 and is VAT-inclusive.
@@ -108,7 +108,7 @@ function recordingMismatch(row) {
   return null;
 }
 
-// "€69.89" (always two decimals).
+// "€64.89" (always two decimals).
 function euros(cents) {
   return `€${(cents / 100).toFixed(2)}`;
 }

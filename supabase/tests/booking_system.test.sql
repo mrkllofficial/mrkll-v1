@@ -51,7 +51,7 @@ set client_min_messages = notice;
 
 -- ---------- 1. seed ---------------------------------------------------
 select pg_temp.ok((select count(*) from packages) = 3, 'three packages seeded');
-select pg_temp.ok((select duration_minutes || '/' || price_cents from packages where id = 'starter') = '120/6989', 'starter 2h / 69.89 EUR (VAT included)');
+select pg_temp.ok((select duration_minutes || '/' || price_cents from packages where id = 'starter') = '120/6489', 'starter 2h / 64.89 EUR (VAT included)');
 select pg_temp.ok((select duration_minutes || '/' || price_cents from packages where id = 'pro')     = '240/12989', 'pro 4h / 129.89 EUR (VAT included)');
 select pg_temp.ok((select duration_minutes || '/' || price_cents from packages where id = 'legend')  = '360/18989', 'legend 6h / 189.89 EUR (VAT included)');
 select pg_temp.ok((select count(*) from opening_hours) = 6 and not exists (select 1 from opening_hours where weekday = 7), 'open Mon-Sat, Sunday closed');
@@ -133,11 +133,11 @@ select pg_temp.ok((select status from bookings where id = (select id from t_ids 
 
 -- ---------- 8. confirmation ------------------------------------------
 select pg_temp.ok(attach_checkout_session((select id from t_ids where name = 's1000'), 'cs_test_s1000'), 'checkout session attached');
-select pg_temp.ok(confirm_booking((select id from t_ids where name = 's1000'), 'cs_test_other', 'pi_x', 6989, 'eur', 'A', 'a@x.com', null) = 'session_mismatch', 'wrong session id refused');
-select pg_temp.ok(confirm_booking((select id from t_ids where name = 's1000'), 'cs_test_s1000', 'pi_s1000', 6989, 'EUR', 'Ana', 'Ana@Example.com', '+34 600') = 'confirmed', 'paid hold confirmed');
+select pg_temp.ok(confirm_booking((select id from t_ids where name = 's1000'), 'cs_test_other', 'pi_x', 6489, 'eur', 'A', 'a@x.com', null) = 'session_mismatch', 'wrong session id refused');
+select pg_temp.ok(confirm_booking((select id from t_ids where name = 's1000'), 'cs_test_s1000', 'pi_s1000', 6489, 'EUR', 'Ana', 'Ana@Example.com', '+34 600') = 'confirmed', 'paid hold confirmed');
 select pg_temp.ok((select status = 'confirmed' and hold_expires_at is null and customer_email = 'ana@example.com' and confirmed_at is not null
                    from bookings where id = (select id from t_ids where name = 's1000')), 'confirmed booking stores customer, clears hold');
-select pg_temp.ok(confirm_booking((select id from t_ids where name = 's1000'), 'cs_test_s1000', 'pi_s1000', 6989, 'eur', 'Ana', 'ana@example.com', null) = 'already_confirmed', 'webhook replay is idempotent');
+select pg_temp.ok(confirm_booking((select id from t_ids where name = 's1000'), 'cs_test_s1000', 'pi_s1000', 6489, 'eur', 'Ana', 'ana@example.com', null) = 'already_confirmed', 'webhook replay is idempotent');
 
 select attach_checkout_session((select id from t_ids where name = 's1230'), 'cs_test_s1230');
 select pg_temp.ok(confirm_booking((select id from t_ids where name = 's1230'), 'cs_test_s1230', 'pi_s1230', 9900, 'eur', 'B', 'b@x.com', null) = 'needs_review', 'amount mismatch goes to needs_review');

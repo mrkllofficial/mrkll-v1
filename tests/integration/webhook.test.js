@@ -161,7 +161,7 @@ test("Stripe webhook against the real database", { skip: !DB_URL && "TEST_DATABA
     const { handler, mailer } = makeWebhook();
     const pi = `pi_it_${crypto.randomBytes(4).toString("hex")}`;
     await ev.deliver(handler, completed(hd, { paymentIntent: pi }));
-    const r = await ev.deliver(handler, ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: pi, amount: 6989, refunded: 3000 })));
+    const r = await ev.deliver(handler, ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: pi, amount: 6489, refunded: 3000 })));
     assert.equal(r.json.result, "partial_refund");
     assert.equal((await booking(hd.bookingId)).status, "confirmed");
     assert.equal(mailer.sent.length, 2);

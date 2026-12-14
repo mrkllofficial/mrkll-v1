@@ -173,7 +173,8 @@ itself) and 300 per hour in total.
 
 Migration 9 (`20261218000000_booking_requests.sql`, needs migrations 4 and
 5) and migration 10 (`20261219000000_mix_manual_orders.sql`, needs 6, 7 and
-9). Order: 4 → 5 → (8) → 9, then 6 → 7 → 10. Until migration 9 is applied
+9). Order: 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12 (11 and 12: final
+VAT-inclusive prices, see `docs/pricing-and-email.md`). Until migration 9 is applied
 on a deployment, registration answers `503 REQUESTS_NOT_INSTALLED`: the page
 shows the “Not registered” fallback and WhatsApp still works.
 

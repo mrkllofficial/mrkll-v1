@@ -106,8 +106,11 @@
     full: { cls: "occ-full", label: "no times left" },
   };
 
-  // Only for days that are open and inside the booking window.
+  // For days inside the booking window: open days get their level, closed
+  // days an empty dashed track. Past days and days beyond the booking
+  // window have no occupancy data, so no bar (nothing is invented).
   function occupancyView(day) {
+    if (day && day.status === "closed" && day.occupancy === "closed") return { cls: "occ-closed", label: null };
     if (!day || (day.status !== "available" && day.status !== "unavailable")) return null;
     var v = Object.prototype.hasOwnProperty.call(OCCUPANCY, day.occupancy) ? OCCUPANCY[day.occupancy] : null;
     if (!v) return null;
@@ -207,7 +210,7 @@
     database_permission_denied: "This key cannot read the booking tables (a publishable key instead of the secret key?).",
     database_not_seeded: "Studio settings are missing in the database (seed not applied).",
     database_error: "Unexpected database error: see the function logs on Vercel.",
-    price_config_mismatch: "The package price in the booking database differs from the price catalogue (api/_lib/catalog.js): apply migration 20261220000000_vat_inclusive_89.sql (after migration 20261217000000_final_prices.sql).",
+    price_config_mismatch: "The package price in the booking database differs from the price catalogue (api/_lib/catalog.js): apply migrations 20261220000000_vat_inclusive_89.sql and then 20261221000000_final_catalogue.sql (after migration 20261217000000_final_prices.sql).",
   };
 
   function diagnosticText(error) {

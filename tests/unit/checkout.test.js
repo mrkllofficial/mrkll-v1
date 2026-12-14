@@ -307,7 +307,7 @@ const catalog = require("../../api/_lib/catalog");
 
 test("every Recording package is charged exactly its catalogue price, VAT included, with the breakdown", () => {
   const expected = {
-    starter: { gross: 6989, net: 5776, tax: 1213, hours: [9, 11] },
+    starter: { gross: 6489, net: 5363, tax: 1126, hours: [9, 11] },
     pro: { gross: 12989, net: 10735, tax: 2254, hours: [9, 13] },
     legend: { gross: 18989, net: 15693, tax: 3296, hours: [9, 15] },
   };

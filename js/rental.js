@@ -249,6 +249,9 @@
     3: ["occ-3", "high occupancy"], 4: ["occ-4", "nearly full"], full: ["occ-full", "no times left"],
   };
   function occupancyOf(day) {
+    // Closed days: an empty dashed track; past days and days beyond the
+    // booking window have no data, so no bar (nothing is invented).
+    if (day && day.status === "closed" && day.occupancy === "closed") return { cls: "occ-closed", label: null };
     if (!day || (day.status !== "available" && day.status !== "unavailable")) return null;
     var v = Object.prototype.hasOwnProperty.call(OCCUPANCY, day.occupancy) ? OCCUPANCY[day.occupancy] : null;
     if (!v) return null;

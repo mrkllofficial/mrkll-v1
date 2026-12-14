@@ -59,8 +59,8 @@ select pg_temp.ok(confirm_booking((select id from t where name = 'a'), 'cs_a', '
 -- ---------- refund BEFORE confirmation (out of order) -----------------
 insert into t values ('b', pg_temp.hold('starter', pg_temp.next_day(3, 7), '10:00', 2));
 select attach_checkout_session((select id from t where name = 'b'), 'cs_b');
-select pg_temp.ok((select count(*) from record_refund('pi_b', 'ch_b', 6989, 6989)) = 0, 'refund for an unconfirmed payment is only recorded');
-select pg_temp.ok(confirm_booking((select id from t where name = 'b'), 'cs_b', 'pi_b', 6989, 'eur', 'Bo', 'bo@example.com', null) = 'refunded', 'confirmation after the refund ends as refunded');
+select pg_temp.ok((select count(*) from record_refund('pi_b', 'ch_b', 6489, 6489)) = 0, 'refund for an unconfirmed payment is only recorded');
+select pg_temp.ok(confirm_booking((select id from t where name = 'b'), 'cs_b', 'pi_b', 6489, 'eur', 'Bo', 'bo@example.com', null) = 'refunded', 'confirmation after the refund ends as refunded');
 select pg_temp.ok((select status = 'refunded' and hold_expires_at is null and refunded_at is not null
                    from bookings where id = (select id from t where name = 'b')), 'refunded booking stored with payment details');
 select pg_temp.ok((select (e->>'available')::boolean from get_availability('starter', pg_temp.next_day(3, 7), pg_temp.next_day(3, 7)) g,

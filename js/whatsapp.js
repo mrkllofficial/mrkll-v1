@@ -68,7 +68,7 @@
     return text.length > MAX_NOTES ? text.slice(0, MAX_NOTES - 1).trim() + "…" : text;
   }
 
-  // "€69.89" from integer cents.
+  // "€64.89" from integer cents.
   function euros(cents) {
     var n = Number(cents);
     if (!isFinite(n)) return "";

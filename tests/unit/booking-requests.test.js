@@ -54,7 +54,7 @@ test("request validation: price snapshot and duration come from the server catal
   const mix = validateRequest(body({ kind: "mix", serviceId: "mix-bv" }), SERVICES).data;
   assert.equal(mix.date, null, "a mix order has no date");
   assert.equal(mix.time, null);
-  assert.equal(mix.price.netCents, 8917);
+  assert.equal(mix.price.netCents, 7429);
   const project = validateRequest(body({ kind: "project", serviceId: "content", date: "", time: "" }), SERVICES).data;
   assert.equal(project.price, null, "a project has no fixed price");
   assert.equal(project.date, null);
@@ -276,7 +276,7 @@ test("staff confirmation: name required, times all-or-none, explicit short-notic
 });
 
 test("manual order: customer name and e-mail required, known service, whole-cent total, link 1–365 days", () => {
-  const base = { requestId: ID, name: "Ana", email: "Ana@Example.com", totalCents: 10789, serviceId: "mix-bv" };
+  const base = { requestId: ID, name: "Ana", email: "Ana@Example.com", totalCents: 8989, serviceId: "mix-bv" };
   const d = validateManualOrder(base).data;
   assert.equal(d.email, "ana@example.com");
   assert.equal(d.linkDays, 60);
@@ -301,7 +301,7 @@ test("manual order: a staff-confirmed order is active (uploads open) without bei
 
 test("manual order e-mail: 'Order confirmed — awaiting files', the private link, and no payment-success wording", () => {
   const m = templates.order_confirmed_customer(
-    { reference: "MRK-M-ABCD1234", customerName: "Ana", serviceName: "Mix — Beat + Vocals", totalCents: 10789, currency: "eur", trackTitle: "Song" },
+    { reference: "MRK-M-ABCD1234", customerName: "Ana", serviceName: "Mix — Beat + Vocals", totalCents: 8989, currency: "eur", trackTitle: "Song" },
     { link: "https://mrkll.test/order-upload.html#t=secret", slotLines: ["- Beat"], expires: "1 March 2027" });
   const all = m.subject + m.html + m.text;
   assert.match(all, /Order confirmed — awaiting files/);

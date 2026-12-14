@@ -70,7 +70,7 @@ select pg_temp.ok((pg_temp.rec('key-aaaaaaaaaaaaaaaa', pg_temp.day('a'), '15:00'
               and (pg_temp.rec('key-aaaaaaaaaaaaaaaa', pg_temp.day('a'), '15:00')->>'created') = 'false',
                   'the same request again (retry / double click) returns the same reference');
 select pg_temp.ok((select count(*) from booking_requests where client_ref = 'key-aaaaaaaaaaaaaaaa') = 1, 'and no second row');
-select pg_temp.fails($$select request_create('key-aaaaaaaaaaaaaaaa', 'mix', 'mix-bv', 'Mix', null, null, null, 10789, 8917, 1872, 2100, null)$$,
+select pg_temp.fails($$select request_create('key-aaaaaaaaaaaaaaaa', 'mix', 'mix-bv', 'Mix', null, null, null, 8989, 7429, 1560, 2100, null)$$,
                      'REQUEST_INVALID', 'a key cannot be reused for another request', 'already used');
 select pg_temp.ok((select count(distinct reference) from (select request_new_reference() as reference from generate_series(1, 2000)) x) = 2000,
                   '2000 references without a collision');
@@ -89,7 +89,7 @@ select pg_temp.fails($$select request_create('key-bbbbbbbbbbbbbbbb', 'project', 
 select pg_temp.fails($$select request_create('key-bbbbbbbbbbbbbbbb', 'rental', '4', '4 hours', current_date - 1, '15:00', 240, 7489, 6189, 1300, 2100, null)$$, 'REQUEST_IN_PAST', 'past date refused');
 select pg_temp.fails($$select request_create('key-bbbbbbbbbbbbbbbb', 'rental', '4', '4 hours', current_date + 200, '15:00', 240, 7489, 6189, 1300, 2100, null)$$, 'REQUEST_TOO_FAR', 'beyond the booking horizon refused');
 select pg_temp.ok((select count(*) from booking_requests) = 1, 'refused requests stored nothing');
-select pg_temp.ok((request_create('key-mixmixmixmixmix01', 'mix', 'mix-bv', 'Mix — Beat + Vocals', null, null, null, 10789, 8917, 1872, 2100, null)->>'created') = 'true'
+select pg_temp.ok((request_create('key-mixmixmixmixmix01', 'mix', 'mix-bv', 'Mix — Beat + Vocals', null, null, null, 8989, 7429, 1560, 2100, null)->>'created') = 'true'
               and (request_create('key-projprojprojproj1', 'project', 'mixing', 'Mixing', current_date + 3, null, null, null, null, null, null, null)->>'created') = 'true',
                   'Mix & Master and project requests registered');
 

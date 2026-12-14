@@ -199,8 +199,8 @@ qualsiasi. **Mai una carta vera.** Dopo ogni test controlla anche
    occupato nel calendario pubblico (solo le prenotazioni confermate contano).
 
 ### 6.C Mixing & Mastering — acquisto + upload reale (richiede migrazioni 6 **e** 7: con la sola 6 gli ordini restano chiusi, "Ordering is temporarily unavailable")
-1. `/mixing.html` → **Beat + vocals · €107.89** → **Order mix · €107.89**.
-2. Pagina ordine: controlla **€107.89 IVA inclusa (netto €89.17 + IVA €18.72)**; dati; accetta i
+1. `/mixing.html` → **Beat + vocals · €89.89** → **Order mix · €89.89**.
+2. Pagina ordine: controlla **€89.89 IVA inclusa (netto €74.29 + IVA €15.60)**; dati; accetta i
    termini → **Continue to payment** → Stripe → `4242…`.
 3. Atteso: pagina "Payment received, activating" → dopo il webhook si apre da sola la
    pagina privata di upload; arriva l'email con il link privato.

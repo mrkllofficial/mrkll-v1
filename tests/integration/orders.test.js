@@ -98,16 +98,16 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     bv = await order("mix-bv");
     assert.match(bv.reference, /^MRK-O-[0-9A-F]{8}$/);
     const items = bv.params.line_items.map((l) => [l.price_data.unit_amount, l.price_data.product_data.name]);
-    assert.deepEqual(items, [[10789, "MRKLL Mix — Beat + Vocals"]], "one line, final price, no VAT added on top");
-    assert.match(bv.params.line_items[0].price_data.product_data.description, /VAT included \(IVA 21 %: 18\.72 EUR\)/);
+    assert.deepEqual(items, [[8989, "MRKLL Mix — Beat + Vocals"]], "one line, final price, no VAT added on top");
+    assert.match(bv.params.line_items[0].price_data.product_data.description, /VAT included \(IVA 21 %: 15\.60 EUR\)/);
     assert.equal(bv.params.payment_method_types.join(), "card");
     assert.equal(bv.params.customer_email, "ana@example.com");
     assert.deepEqual(bv.params.metadata, { kind: "mix_order", order_id: bv.id, reference: bv.reference, service_id: "mix-bv", site: new URL(SITE).host });
     assert.equal(bv.params.success_url, `${SITE}/order-success.html?session_id={CHECKOUT_SESSION_ID}`);
     assert.equal(bv.options.idempotencyKey, `mix-order-${bv.id}`);
     assert.equal(bv.row.status, "pending_payment");
-    assert.equal(bv.row.total_cents, 10789);
-    for (const [service, total] of [["mix-stems", 14389], ["master", 5989], ["mixmaster-bv", 16689], ["mixmaster-stems", 20389]]) {
+    assert.equal(bv.row.total_cents, 8989);
+    for (const [service, total] of [["mix-stems", 14389], ["master", 4989], ["mixmaster-bv", 15889], ["mixmaster-stems", 19889]]) {
       const o = await order(service);
       assert.equal(o.row.total_cents, total, service);
       assert.equal(o.params.line_items.reduce((a, l) => a + l.price_data.unit_amount, 0), total, `${service}: Stripe total = order total`);
@@ -149,9 +149,9 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     const customer = mailer.sent.find((m) => m.tags[1] === "order_paid_customer");
     assert.equal(customer.to.email, "ana@example.com");
     assert.match(customer.text, /upload\.html#t=/);
-    assert.match(customer.text, /Total paid \(VAT included\): €107\.89/);
-    assert.match(customer.text, /of which VAT 21 %: €18\.72/);
-    assert.match(customer.text, /Net amount: €89\.17/);
+    assert.match(customer.text, /Total paid \(VAT included\): €89\.89/);
+    assert.match(customer.text, /of which VAT 21 %: €15\.60/);
+    assert.match(customer.text, /Net amount: €74\.29/);
     assert.doesNotMatch(customer.text, /\+ VAT|excl\. VAT/);
     assert.match(customer.text, /Instrumental \/ beat \(required\)/);
     const count = mailer.sent.length;
@@ -169,7 +169,7 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
       ["beat", true, false], ["lead_vocals", true, false], ["backing_vocals", false, false], ["doubles", false, false], ["adlibs", false, false],
       ["reference_mix", false, false],
     ]);
-    assert.equal(r.json.order.totalCents, 10789);
+    assert.equal(r.json.order.totalCents, 8989);
     assert.doesNotMatch(r.body, /driveFolderId|checkoutSession|customerEmail|pi_|ip_hash/i, "no internal ids or e-mail in the portal");
   });
 
@@ -338,7 +338,7 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     const o = await order("master");
     await pay(o);
     const tk = await tokenOf(o);
-    const r = await ev.deliver(webhook, ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: `pi_${o.id.slice(0, 8)}`, amount: 5989 })));
+    const r = await ev.deliver(webhook, ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: `pi_${o.id.slice(0, 8)}`, amount: 4989 })));
     assert.equal(r.json.result, "order_refunded");
     assert.equal((await call(tk, "get")).json.error.code, "ORDER_REFUNDED");
   });
@@ -356,7 +356,7 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
   await t.test("refund delivered BEFORE the payment confirmation: order refunded, no link, no paid e-mails", async () => {
     const o = await order("master");
     const pi = `pi_${o.id.slice(0, 8)}`;
-    const early = await ev.deliver(webhook, ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: pi, amount: 5989 })));
+    const early = await ev.deliver(webhook, ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: pi, amount: 4989 })));
     assert.equal(early.status, 200);
     const before = mailer.sent.length;
     const r = await pay(o);
@@ -377,7 +377,7 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
       getLivemode: () => false, sendEmail: mailer.send, getSiteHost: () => new URL(SITE).host,
       getOrderLinkSecret: () => LINK_SECRET, getSiteUrl: () => SITE,
     });
-    const event = ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: `pi_${o.id.slice(0, 8)}`, amount: 5989 }));
+    const event = ev.makeEvent("charge.refunded", ev.charge({ paymentIntent: `pi_${o.id.slice(0, 8)}`, amount: 4989 }));
     assert.equal((await ev.deliver(flaky, event)).status, 500, "Stripe will retry");
     assert.equal((await pool.query("select status from mix_orders where id = $1", [o.id])).rows[0].status, "paid", "nothing recorded wrongly");
     const retry = await ev.deliver(webhook, event);

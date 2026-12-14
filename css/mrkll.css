@@ -1204,6 +1204,9 @@ a.route:hover, a.route:focus-visible { border-color: var(--line-strong); backgro
   background: var(--red); opacity: .8;
 }
 .calendar-day.booked-day .occ-bar::after { opacity: .55; }
+/* Closed day: an empty dashed track (no occupancy to show, not bookable). */
+.calendar-day.occ-closed .occ-bar { background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .16) 0 3px, transparent 3px 6px); }
+.calendar-day.occ-closed .occ-bar::after { display: none; }
 .calendar-day.active .occ-bar { background: rgba(0, 0, 0, .22); }
 .calendar-day.active .occ-bar::after { background: var(--black); opacity: .7; }
 
@@ -1426,9 +1429,20 @@ a.route:hover, a.route:focus-visible { border-color: var(--line-strong); backgro
 .rate-time { font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--text); }
 .rate-price { font-family: var(--font-display); font-size: clamp(48px, 5vw, 72px); line-height: .9; color: var(--text); }
 .rate-note { font-size: 13px; color: var(--text-3); }
-.legend-swatch.requested { background: transparent; border: 1.5px dashed var(--red); }
-.calendar-day.requested-day { box-shadow: inset 0 0 0 1.5px var(--red); }
+/* "Requested from this device": a small dot in the corner of the date — never
+   an outline, so only the selected date (solid red) looks selected, and a
+   preliminary request never looks like a reservation. */
+.legend-swatch.requested { position: relative; background: var(--surface-2); border: 1px solid var(--line-strong); }
+.legend-swatch.requested::after { content: ""; position: absolute; top: 2px; right: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--red); }
+.calendar-day.requested-day::before {
+  content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px;
+  border-radius: 50%; background: var(--red); pointer-events: none;
+}
+.calendar-day.requested-day.active::before { background: var(--black); }
 .slot.requested, .slot.requested:disabled { color: var(--text); text-decoration: none; border: 1.5px dashed var(--red); cursor: default; }
+/* Selected time: always dark text on the light background, also when that
+   time was requested from this device (the rule above sets light text). */
+.slot.active, .slot.requested.active { background: var(--text); border-color: var(--text); border-style: solid; color: var(--black); cursor: pointer; }
 .request-states { display: grid; gap: 8px; margin-top: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-s); font-size: 13px; line-height: 1.5; color: var(--text-2); }
 .request-states strong { display: inline-block; min-width: 88px; margin-right: 6px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text); }
 .other-time-toggle { margin-top: 14px; font-size: 13px; }
