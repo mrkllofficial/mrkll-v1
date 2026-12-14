@@ -1,9 +1,9 @@
 {
   "version": 1,
   "target": "staging",
-  "file": "supabase/migrations/20261217000000_final_prices.sql",
-  "sha256": "822830996171abdb429d98f36b9517fef10af60ff1d06319c949133a88d767ab",
-  "request_id": "staging-2026-12-14-m8",
-  "reason": "Apply migration 8 (20261217000000_final_prices) to staging",
+  "file": "supabase/migrations/20261218000000_booking_requests.sql",
+  "sha256": "47d157a7ee85b805d9eec7cb80653cb19c5c1ed688a432b2396e9a7dc0b9610a",
+  "request_id": "staging-2026-12-14-m9",
+  "reason": "Apply migration 9 (20261218000000_booking_requests) to staging",
   "post_check": "status"
 }
