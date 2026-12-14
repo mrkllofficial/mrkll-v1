@@ -1,9 +1,9 @@
 {
   "version": 1,
   "target": "staging",
-  "file": "supabase/inspect/final_state.sql",
-  "sha256": "e0dbf5f041988d8e34a1c69a429649730ca5b95e4760a900a9d36b8bdf95b4e5",
-  "request_id": "staging-2026-12-14-final-inspect",
-  "reason": "Read-only final inspection of staging after migrations 1-12",
+  "file": "supabase/inspect/rls_auto_enable.sql",
+  "sha256": "2e3be1cfc115c2f66b61b92c66490244029d5a47d9e34dc72a935020bbb4fe54",
+  "request_id": "staging-2026-12-14-rls-auto-enable",
+  "reason": "Read-only investigation of public.rls_auto_enable() (origin, code, privileges, references)",
   "post_check": "status"
 }
