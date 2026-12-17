@@ -198,11 +198,11 @@ test("generated pages match their sources (npm run site:check) and image slots a
 });
 
 test("the MRKLL motto appears exactly as approved, and the old line is gone", () => {
-  const MOTTO = "Where frequencies becomes reality";
+  const MOTTO = "Where Sound Becomes Frequencies";
   for (const p of PAGES) {
     const s = read(p);
     assert.ok(s.includes(MOTTO), `${p}: motto`);
-    assert.doesNotMatch(s, /Where Sound Becomes Frequencies|Where the frequencies become|frequencies become reality/i, `${p}: no other wording`);
+    assert.doesNotMatch(s, /Where frequencies becomes reality|Where the frequencies become|frequencies become reality/i, `${p}: no other wording`);
   }
   assert.ok(read("index.html").includes(`"slogan": "${MOTTO}"`) || read("index.html").includes(`"slogan":"${MOTTO}"`), "structured data slogan");
 });
@@ -225,8 +225,14 @@ test("studio rental: a request form, separate from recording sessions, with no p
   const config = read("js/site-config.js");
   assert.doesNotMatch(config, /assistedSessionsFrom/, "no public limit on session hours");
   const rental = read("js/rental.js");
-  assert.match(rental, /register\(\{ kind: "rental", serviceId: state\.duration, date: when\.date, time: when\.time, summary: summary, compose: compose \}\)/,
-    "only duration, date and time are registered; the rest goes only into the customer's WhatsApp message");
+  assert.match(rental, /register\(\{ kind: "rental", serviceId: state\.duration, date: when\.date, time: when\.time, people: form\.elements\.people\.value, summary: summary, compose: compose \}\)/,
+    "only duration, date, time and the people count (checked, never stored) are sent; the rest goes only into the customer's WhatsApp message");
+  // Studio capacity: 1 to 4 people, never more (no "5 or more" choice).
+  const people = s.match(/<select id="rt-people" name="people" required>([\s\S]*?)<\/select>/);
+  assert.ok(people, "people select");
+  assert.deepEqual([...people[1].matchAll(/value="([^"]+)"/g)].map((m) => m[1]), ["1", "2", "3", "4"]);
+  assert.match(s, /for up to 4 people/);
+  assert.match(rental, /wa\.peopleProblem\(form\.elements\.people\.value\)/, "the form checks the people count before registering");
   assert.match(rental, /\/api\/availability\?package=/, "availability is read-only");
   assert.doesNotMatch(rental, /method: "POST"[\s\S]*\/api\/checkout|\/api\/checkout/, "no checkout call");
   assert.ok(read("sitemap.xml").includes("https://mrkll.com/studio-rental.html"));
@@ -325,7 +331,10 @@ test("records, contact and clothing: honest content, working request forms", () 
   assert.match(clothing, /not on sale yet/i);
   const manifest = JSON.parse(read("images/manifest.json"));
   for (let n = 23; n <= 31; n++) assert.ok(manifest.images[`IMG-${n}`], `manifest IMG-${n}`);
-  for (const n of [23, 24, 25, 26, 27, 28, 29, 30]) assert.ok(clothing.includes(`IMG-${n}`), `clothing shows numbered slot IMG-${n}`);
+  // No product photos exist yet: no placeholders, sample pieces or campaign
+  // frames on the page (the slots stay in the manifest for the real photos).
+  assert.doesNotMatch(clothing, /is-placeholder|data-img="IMG-(19|2[3-9]|30)"|Piece 0\d|Details at launch/, "clothing: no placeholders or sample products");
+  assert.match(clothing, /id="collection"/, "the header CTA target still exists");
   const api = read("api/contact.js");
   assert.match(api, /records: "Records — Artist Submission"/);
   assert.match(api, /mixmaster: "Mixing \+ Mastering"/);
@@ -406,4 +415,56 @@ test("every public booking journey ends in a registered request, then WhatsApp �
     assert.doesNotMatch(s, /Stripe|pay securely|secure (online )?payment|(?<!nothing is )paid online|(?<!nothing to )pay online|Continue to payment|after payment/i, `${p}: no online payment wording`);
     assert.doesNotMatch(s, /booking-success\.html|order-success\.html/, `${p}: no link to a payment status page`);
   }
+});
+
+test("studios: the room (rock wool, treated not soundproofed, 4 people) and the real equipment, nothing invented", () => {
+  const s = read("studios.html");
+  assert.match(s, /id="room"[\s\S]*rock wool[\s\S]*not a soundproofed one[\s\S]*Up to 4 people/);
+  assert.match(s, /data-img="IMG-37"/, "the real lounge photo");
+  const names = [...s.matchAll(/<span class="gear-name">([^<]+)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(names, ["Audient iD44", "RØDE NT1-A", "Yamaha HS7", "PreSonus Temblor T10", "Sennheiser HD 650", "Beyerdynamic DT 150", "M-Audio Keystation 61"]);
+  assert.match(s, /<dt>Woofer<\/dt><dd>10"<\/dd>[\s\S]*<dt>Frequency range<\/dt><dd>20 – 200 Hz<\/dd>[\s\S]*<dt>Power<\/dt><dd>170 W RMS · 250 W peak<\/dd>/, "Temblor T10 specs as given");
+  assert.match(s, /Sennheiser HD 650[\s\S]*Open-back[\s\S]*Mixing and monitoring/);
+  assert.match(s, /Beyerdynamic DT 150[\s\S]*<dd>Recording<\/dd>/);
+  for (const p of PAGES) assert.doesNotMatch(read(p), /Genelec|soundproofed studio|luxury/i, `${p}: no equipment or claims MRKLL does not have`);
+  // Tabs are an enhancement: without JavaScript every category is listed.
+  assert.match(s, /role="tablist"[^>]*hidden/);
+  assert.match(s, /<script src="js\/equipment\.js"/);
+  assert.match(read("recording.html"), /Up to 4 people in the studio/);
+});
+
+test("live: the events chapter comes right after Human + machine; chapters 10–19 are one compact section; no invented dates", () => {
+  const s = read("live.html");
+  const at = (id) => s.indexOf(`id="${id}"`);
+  assert.ok(at("human") > 0 && at("human") < at("bring") && at("bring") < at("way"), "09 → 20 → 10–19");
+  assert.match(s, /More than<\/span> a moment/);
+  assert.match(s, /No dates are announced yet/);
+  for (const gone of ["creativity", "craft", "details", "purpose", "backstage", "values"]) assert.equal(at(gone), -1, `#${gone} folded into #way`);
+  assert.equal([...s.matchAll(/<section /g)].length, 11, "compact: 11 sections instead of 18");
+  const nav = [...s.matchAll(/<li><a href="#([a-z]+)">/g)].map((m) => m[1]);
+  assert.deepEqual(nav, ["why", "moment", "what", "stage", "sound", "human", "bring", "way"]);
+});
+
+test("photos: the received originals are never published; the prepared copies carry no metadata", () => {
+  const ignore = read(".vercelignore");
+  assert.match(ignore, /^\/public\/images\/incoming\/$/m, "deliveries (with location data and screenshots) are not deployed");
+  const manifest = JSON.parse(read("images/manifest.json")).images;
+  for (const id of ["IMG-01", "IMG-02", "IMG-08", "IMG-10", "IMG-12", "IMG-13", "IMG-16", "IMG-32", "IMG-37"]) {
+    assert.equal(manifest[id].status, "final", id);
+    assert.match(manifest[id].note, /Original MRKLL photograph/, `${id}: provenance noted`);
+    const file = `images/opt/${manifest[id].file.toLowerCase()}.jpg`;
+    const buf = fs.readFileSync(path.join(ROOT, file));
+    assert.equal(buf.indexOf(Buffer.from("Exif\0\0")), -1, `${file}: no EXIF (no location)`);
+  }
+});
+
+test("WhatsApp number: one source in js/whatsapp.js, read by the server", () => {
+  const src = read("js/whatsapp.js");
+  assert.equal((src.match(/644 136 936/g) || []).length, 1, "the number is written once");
+  assert.match(read("api/_lib/payments-gate.js"), /require\("\.\.\/\.\.\/js\/whatsapp\.js"\)/);
+  assert.doesNotMatch(read("api/_lib/payments-gate.js"), /644/);
+  const { refuseWhenPaymentsOff } = require("../../api/_lib/payments-gate");
+  let body = "";
+  refuseWhenPaymentsOff({ setHeader() {}, statusCode: 0, end(b) { body = b; } }, () => false);
+  assert.match(body, /\+34 644 136 936/);
 });

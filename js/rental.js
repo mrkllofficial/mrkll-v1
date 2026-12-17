@@ -434,6 +434,7 @@
   var LABELS = {
     name: "your name", email: "a valid e-mail", phone: "a valid phone number", message: "a few words about your session (10–" + wa.MAX_NOTES + " characters)",
     preferredDate: "a date", preferredTime: "a start time",
+    people: "the number of people (the studio holds up to " + wa.MAX_PEOPLE + ")",
   };
 
   function formSay(text, tone) {
@@ -443,7 +444,7 @@
   }
 
   function mark(fields) {
-    ["name", "email", "phone", "message", "ack"].forEach(function (n) {
+    ["name", "email", "phone", "people", "message", "ack"].forEach(function (n) {
       var input = form.elements[n];
       if (fields.indexOf(n) >= 0) input.setAttribute("aria-invalid", "true");
       else input.removeAttribute("aria-invalid");
@@ -518,6 +519,7 @@
     if (!form.elements.ack.checked) bad.push("ack");
     if (!when.date) bad.push("preferredDate");
     if (!when.time || when.time < OPEN || when.time > latestStart()) bad.push("preferredTime");
+    if (wa.peopleProblem(form.elements.people.value)) bad.push("people");
     if (bad.length) {
       mark(bad);
       var missing = bad.filter(function (f) { return f !== "ack"; }).map(function (f) {
@@ -532,7 +534,7 @@
     }
     mark([]);
 
-    register({ kind: "rental", serviceId: state.duration, date: when.date, time: when.time, summary: summary, compose: compose }).then(function (r) {
+    register({ kind: "rental", serviceId: state.duration, date: when.date, time: when.time, people: form.elements.people.value, summary: summary, compose: compose }).then(function (r) {
       if (!r) return; // already registering (a second click)
       rememberRequest({ date: when.date, start: when.time || "", duration: state.duration });
       renderDays();

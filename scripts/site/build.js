@@ -21,6 +21,7 @@
  *   {{whatsapp}} {{whatsapp-url}}  official WhatsApp Business number / wa.me link
  *   {{part player}}              a shared block from scripts/site/parts/
  *   {{price rec-pro}}            final price, VAT included (api/_lib/catalog.js)
+ *   {{capacity}}                 maximum people in the studio (catalog.js)
  *   {{net mix-bv}} {{vat mix-bv}}  its breakdown: net amount and the 21 % VAT
  *                                contained in the price (never added on top)
  *
@@ -39,7 +40,7 @@ const EMAIL = "contact@mrkll.com";
 // The WhatsApp number comes from the same module the pages use.
 const WA = require("../../js/whatsapp.js");
 // The official MRKLL motto: keep it exactly as written (approved wording).
-const BRAND_LINE = "Where frequencies becomes reality";
+const BRAND_LINE = "Where Sound Becomes Frequencies";
 
 // Every public price comes from the server price catalogue
 // (api/_lib/catalog.js), the one source also used by the server, in
@@ -137,7 +138,6 @@ function imageTag(id, opts, root) {
   if (!src) {
     return `<figure class="${classes} is-placeholder" data-img="${id}" aria-hidden="true">` +
       `<span class="ph-mark">MRKLL</span>` +
-      `<figcaption class="ph-label"><strong>${id}</strong> ${esc(m.page)} · ${esc(m.section)} · ${esc(m.ratio.desktop)}</figcaption>` +
       `</figure>`;
   }
   for (const p of new Set([src.desktop, src.mobile])) {
@@ -368,6 +368,7 @@ function render(name) {
     if (alt) opts.alt = alt[1];
     return imageTag(id, opts, r);
   });
+  body = body.replace(/\{\{capacity\}\}/g, String(catalog.STUDIO_MAX_PEOPLE));
   body = body.replace(/\{\{rental-rates\}\}/g, esc(JSON.stringify(RENTAL_RATES)));
   body = body.replace(/\{\{root\}\}/g, r).replace(/\{\{email\}\}/g, EMAIL);
   body = body.replace(/\{\{whatsapp-url\}\}/g, WA.BASE_URL).replace(/\{\{whatsapp\}\}/g, WA.DISPLAY_NUMBER);

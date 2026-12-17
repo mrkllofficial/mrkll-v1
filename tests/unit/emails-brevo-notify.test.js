@@ -34,7 +34,7 @@ const booking = (overrides = {}) => ({
 test("customer confirmation: reference, Barcelona time, amount, html + text", () => {
   const m = templates.customer_confirmation(booking());
   assert.equal(m.subject, "MRKLL Studios — Booking confirmed (MRK-1A2B3C4D)");
-  for (const part of ["MRKLL STUDIOS", "MRK-1A2B3C4D", "Recording Pro", "Thursday 3 December 2026", "10:00 – 14:00", "4 Hours", "€200.00", "MRKLL Studios · Barcelona", "Where frequencies becomes reality"]) {
+  for (const part of ["MRKLL STUDIOS", "MRK-1A2B3C4D", "Recording Pro", "Thursday 3 December 2026", "10:00 – 14:00", "4 Hours", "€200.00", "MRKLL Studios · Barcelona", "Where Sound Becomes Frequencies"]) {
     assert.ok(m.html.includes(part), `html: ${part}`);
     assert.ok(m.text.includes(part), `text: ${part}`);
   }

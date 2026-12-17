@@ -4,8 +4,12 @@
 // (migration 9) BEFORE WhatsApp opens, and answers with the server
 // reference that the page writes into the WhatsApp message.
 //
-// Body (JSON): { clientRef, kind, serviceId, date?, time?, website (honeypot), elapsedMs }
+// Body (JSON): { clientRef, kind, serviceId, date?, time?, people?, website (honeypot), elapsedMs }
 //   kind: recording | rental | mix | project
+//   people: how many people come to the studio, 1 to catalog.STUDIO_MAX_PEOPLE
+//           (4). Required for recording and rental, optional for a project
+//           request, ignored for mix (nobody comes to the studio). Checked
+//           only; it is not stored (it is written in the WhatsApp message).
 //   clientRef: idempotency key made by the page (random per browser session
 //              + the request content): the same request sent again (double
 //              click, retry after a lost answer) returns the same reference.
@@ -22,7 +26,7 @@
 // total), shared by every server instance.
 //
 // 200 { registered: true, reference, duplicate }
-// 400 INVALID_INPUT | REQUEST_NOT_ACCEPTED | REQUEST_IN_PAST | REQUEST_TOO_FAR
+// 400 INVALID_INPUT | CAPACITY_EXCEEDED | REQUEST_NOT_ACCEPTED | REQUEST_IN_PAST | REQUEST_TOO_FAR
 // 403 ORIGIN_NOT_ALLOWED  405  413  415  429 RATE_LIMITED
 // 503 REQUESTS_NOT_INSTALLED (migration 9 not applied) | SERVICE_UNAVAILABLE
 // On any error the page says honestly that the request was NOT registered
@@ -52,7 +56,17 @@ function validDate(value) {
 
 const RENTAL_LABEL = { "2": "Studio rental — 2 hours", "4": "Studio rental — 4 hours", "6": "Studio rental — 6 hours", day: "Studio rental — full day (8 hours)" };
 
-// Returns { data } or { fields: [invalid field names] }.
+// People coming to the studio, as sent by the page ("3" or 3): returns the
+// whole number, null when absent and NaN when it is not a whole number.
+// The range (1 to the capacity) is checked by validateRequest.
+function readPeople(value) {
+  if (value === undefined || value === null || value === "") return null;
+  const n = typeof value === "number" ? value : /^\s*\d{1,3}\s*$/.test(String(value)) ? Number(value) : NaN;
+  return Number.isInteger(n) ? n : NaN;
+}
+
+// Returns { data } or { fields: [invalid field names], capacity?: true }
+// (capacity: more people than the studio holds).
 // data: { clientRef, kind, serviceId, serviceLabel, date, time, duration, price }
 function validateRequest(body, projectServices) {
   const str = (v) => (typeof v === "string" ? v.trim() : "");
@@ -84,6 +98,15 @@ function validateRequest(body, projectServices) {
     fields.push(["recording", "rental", "mix", "project"].includes(kind) ? "serviceId" : "kind");
   }
 
+  // Studio capacity: never more than catalog.STUDIO_MAX_PEOPLE people.
+  let capacity = false;
+  if (kind !== "mix") {
+    const people = readPeople(body.people);
+    const required = kind === "recording" || kind === "rental";
+    if (people === null ? required : !(people >= 1)) fields.push("people");
+    else if (people !== null && people > catalog.STUDIO_MAX_PEOPLE) { fields.push("people"); capacity = true; }
+  }
+
   if (kind === "recording" || kind === "rental") {
     if (!validDate(date)) fields.push("date");
     if (!TIME_RE.test(time)) fields.push("time");
@@ -91,7 +114,7 @@ function validateRequest(body, projectServices) {
     if (date && !validDate(date)) fields.push("date");
     if (time && (!date || !TIME_RE.test(time))) fields.push("time");
   }
-  if (fields.length) return { fields };
+  if (fields.length) return capacity ? { fields, capacity } : { fields };
   const withDate = kind !== "mix";
   return {
     data: {
@@ -154,6 +177,11 @@ function createRequestHandler({
     }
 
     const result = validateRequest(body, projectServices);
+    if (result.capacity) {
+      log("info", "request_over_capacity", { kind: String(body.kind || "").slice(0, 20) });
+      return sendError(res, 400, "CAPACITY_EXCEEDED",
+        `The studio holds up to ${catalog.STUDIO_MAX_PEOPLE} people at the same time.`, { fields: result.fields, maxPeople: catalog.STUDIO_MAX_PEOPLE });
+    }
     if (result.fields) {
       return sendError(res, 400, "INVALID_INPUT", "This request is not complete. Please check your choices.", { fields: result.fields });
     }

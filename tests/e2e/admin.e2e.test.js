@@ -62,7 +62,7 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     const r = await fetch(`${server.base}/api/contact?op=request`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: server.base, "x-real-ip": `198.19.9.${reqIp}` },
-      body: JSON.stringify({ clientRef: `Wadmin${crypto.randomBytes(8).toString("hex")}`, website: "", elapsedMs: 6000, ...body }),
+      body: JSON.stringify({ clientRef: `Wadmin${crypto.randomBytes(8).toString("hex")}`, website: "", elapsedMs: 6000, people: "2", ...body }),
     });
     assert.equal(r.status, 200);
     return (await r.json()).reference;

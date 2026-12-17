@@ -5,7 +5,7 @@
 // returns { subject, html, text }. All dynamic values are HTML-escaped.
 
 const LOCATION = "MRKLL Studios · Barcelona";
-const MOTTO = "Where frequencies becomes reality"; // official motto, exact wording
+const MOTTO = "Where Sound Becomes Frequencies"; // official slogan, exact wording
 
 function escapeHtml(value) {
   return String(value === undefined || value === null ? "" : value)

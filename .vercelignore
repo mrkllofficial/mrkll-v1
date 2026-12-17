@@ -15,3 +15,7 @@ node_modules/
 /images/favicon.png
 /images/OLD/
 /old/
+
+# Photo deliveries as received (full size, some with location metadata or
+# screenshots): never served. The site uses the prepared copies above.
+/public/images/incoming/

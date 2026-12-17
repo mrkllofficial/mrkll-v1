@@ -14,6 +14,8 @@
 // no hold, order or Stripe session can be created while it is off.
 
 const { sendError } = require("./http");
+// The WhatsApp Business number has one source: js/whatsapp.js.
+const { DISPLAY_NUMBER } = require("../../js/whatsapp.js");
 
 function onlinePaymentsEnabled(env = process.env) {
   return String((env && env.ONLINE_PAYMENTS) || "").trim().toLowerCase() === "enabled";
@@ -23,7 +25,7 @@ function onlinePaymentsEnabled(env = process.env) {
 function refuseWhenPaymentsOff(res, isOpen) {
   if (isOpen()) return false;
   sendError(res, 403, "ONLINE_PAYMENTS_DISABLED",
-    "Online payment is not available. Please request your booking on WhatsApp: +34 644 136 936.");
+    `Online payment is not available. Please request your booking on WhatsApp: ${DISPLAY_NUMBER}.`);
   return true;
 }
 

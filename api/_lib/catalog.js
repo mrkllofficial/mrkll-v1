@@ -29,6 +29,12 @@
 // declared per item, never assumed globally, so one item can change
 // without touching the others. To be confirmed by the studio's tax adviser.
 
+// Studio capacity (approved December 2026): at most 4 people in the studio
+// at the same time (whether a recording engineer counts towards it is to be
+// confirmed by MRKLL; the forms ask for the people coming). Enforced by the
+// request endpoint (request-create.js) and mirrored by the request forms.
+const STUDIO_MAX_PEOPLE = 4;
+
 const TAX = {
   ES_IVA_GENERAL: { code: "ES_IVA_GENERAL", label: "IVA", bps: 2100 },
 };
@@ -113,4 +119,4 @@ function euros(cents) {
   return `€${(cents / 100).toFixed(2)}`;
 }
 
-module.exports = { TAX, RECORDING, RENTAL, MIX, allPrices, splitGross, fromNet, recordingPrice, recordingMismatch, rentalPrice, mixPrice, euros };
+module.exports = { STUDIO_MAX_PEOPLE, TAX, RECORDING, RENTAL, MIX, allPrices, splitGross, fromNet, recordingPrice, recordingMismatch, rentalPrice, mixPrice, euros };

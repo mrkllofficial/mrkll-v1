@@ -93,6 +93,15 @@
             <input type="tel" id="rq-phone" name="phone" autocomplete="tel" pattern="[0-9\+\(\)\. \-]{6,30}" maxlength="30">
           </div>
           <div class="field">
+            <label for="rq-people">People coming <span class="optional">(max {{capacity}})</span></label>
+            <select id="rq-people" name="people" required>
+              <option value="1" selected>1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+            </select>
+          </div>
+          <div class="field">
             <label for="rq-notes">Notes <span class="optional">(optional)</span></label>
             <textarea id="rq-notes" name="notes" maxlength="1000" placeholder="Artist name, what you'll record, anything we should know."></textarea>
           </div>

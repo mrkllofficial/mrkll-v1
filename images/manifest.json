@@ -14,27 +14,52 @@
       "section": "Studio band (below the hero)",
       "subject": "Wide view of the MRKLL control room during a real session: engineer at the desk, artist visible in the background.",
       "direction": "Low-key, natural light from monitors and the room's red LED only. No staged poses, no added effects.",
-      "ratio": { "desktop": "21:9", "mobile": "4:5" },
-      "size": { "desktop": "2560 × 1097", "mobile": "1080 × 1350" },
-      "crop": { "desktop": "Subject in the central third; keep 10% safe margin top and bottom.", "mobile": "Tight on the engineer and the desk; monitors in the upper half." },
+      "ratio": {
+        "desktop": "21:9",
+        "mobile": "4:5"
+      },
+      "size": {
+        "desktop": "2560 × 1097",
+        "mobile": "1080 × 1350"
+      },
+      "crop": {
+        "desktop": "Subject in the central third; keep 10% safe margin top and bottom.",
+        "mobile": "Tight on the engineer and the desk; monitors in the upper half."
+      },
       "file": "IMG-01-home-studio-band",
-      "alt": "Engineer and artist working in the MRKLL control room",
-      "status": "placeholder"
+      "alt": "Artists and engineer during a recording session in the MRKLL control room",
+      "status": "final",
+      "position": {
+        "desktop": "50% 55%",
+        "mobile": "48% 50%"
+      },
+      "note": "Original MRKLL photograph (public/images/incoming/1 (1).jpg, commit e33426f). No retouching; framing by CSS position. Only 1024 px wide: replace with the full-resolution original when available."
     },
     "IMG-02": {
       "page": "Home",
       "section": "Divisions — Studios",
       "subject": "Artist at the microphone in the MRKLL booth.",
       "direction": "Portrait framing, headphones on, mic in the foreground.",
-      "ratio": { "desktop": "4:5", "mobile": "4:5" },
-      "size": { "desktop": "1200 × 1500", "mobile": "1080 × 1350" },
-      "crop": { "desktop": "Face in the upper third.", "mobile": "Same crop." },
+      "ratio": {
+        "desktop": "4:5",
+        "mobile": "4:5"
+      },
+      "size": {
+        "desktop": "1200 × 1500",
+        "mobile": "1080 × 1350"
+      },
+      "crop": {
+        "desktop": "Face in the upper third.",
+        "mobile": "Same crop."
+      },
       "file": "IMG-02-home-studios",
-      "alt": "Artist recording vocals at MRKLL Studios",
-      "status": "interim",
-      "interim": { "desktop": "images/opt/recording-mobile", "mobile": "images/opt/recording-mobile" },
-      "position": { "desktop": "50% 30%", "mobile": "50% 30%" },
-      "note": "Interim: existing high-resolution photo (likely an original). MRKLL to confirm it was taken at the studio."
+      "alt": "Vocalist recording at the microphone at MRKLL Studios",
+      "status": "final",
+      "position": {
+        "desktop": "50% 30%",
+        "mobile": "50% 30%"
+      },
+      "note": "Original MRKLL photograph (public/images/incoming/FF4 (1).jpg, commit e33426f). No retouching; framing by CSS position."
     },
     "IMG-03": {
       "page": "Home",
@@ -110,12 +135,26 @@
       "section": "Services — Mixing",
       "subject": "Engineer's hands on the controller or a mix session on screen.",
       "direction": "Detail shot, shallow depth of field.",
-      "ratio": { "desktop": "4:3", "mobile": "4:3" },
-      "size": { "desktop": "1600 × 1200", "mobile": "1080 × 810" },
-      "crop": { "desktop": "Hands in the lower half.", "mobile": "Same crop." },
+      "ratio": {
+        "desktop": "4:3",
+        "mobile": "4:3"
+      },
+      "size": {
+        "desktop": "1600 × 1200",
+        "mobile": "1080 × 810"
+      },
+      "crop": {
+        "desktop": "Hands in the lower half.",
+        "mobile": "Same crop."
+      },
       "file": "IMG-08-studios-mixing",
-      "alt": "Mixing session at MRKLL Studios",
-      "status": "placeholder"
+      "alt": "Engineer working at the desk while an artist waits at MRKLL Studios",
+      "status": "final",
+      "position": {
+        "desktop": "50% 40%",
+        "mobile": "50% 40%"
+      },
+      "note": "Original MRKLL photograph (public/images/incoming/1(1).jpg, commit e33426f). No retouching; framing by CSS position."
     },
     "IMG-09": {
       "page": "Studios",
@@ -134,12 +173,26 @@
       "section": "Services — Content creation",
       "subject": "Photo or video shoot with an artist in the studio.",
       "direction": "Behind-the-scenes, camera visible.",
-      "ratio": { "desktop": "4:3", "mobile": "4:3" },
-      "size": { "desktop": "1600 × 1200", "mobile": "1080 × 810" },
-      "crop": { "desktop": "Camera and artist both in frame.", "mobile": "Same crop." },
+      "ratio": {
+        "desktop": "4:3",
+        "mobile": "4:3"
+      },
+      "size": {
+        "desktop": "1600 × 1200",
+        "mobile": "1080 × 810"
+      },
+      "crop": {
+        "desktop": "Camera and artist both in frame.",
+        "mobile": "Same crop."
+      },
       "file": "IMG-10-studios-content",
-      "alt": "Content shoot with an artist at MRKLL Studios",
-      "status": "placeholder"
+      "alt": "A session at MRKLL Studios filmed on a phone",
+      "status": "final",
+      "position": {
+        "desktop": "50% 45%",
+        "mobile": "50% 45%"
+      },
+      "note": "Original MRKLL photograph (public/images/incoming/5 (1).jpg, commit e33426f). No retouching; framing by CSS position."
     },
     "IMG-11": {
       "page": "Recording",
@@ -161,25 +214,52 @@
       "section": "The room",
       "subject": "The MRKLL recording room itself, empty and lit as for a session.",
       "direction": "Architectural, wide, true to the real space (this section states it is the room).",
-      "ratio": { "desktop": "3:2", "mobile": "4:5" },
-      "size": { "desktop": "2400 × 1600", "mobile": "1080 × 1350" },
-      "crop": { "desktop": "Whole room, horizon level.", "mobile": "Booth and mic centred." },
+      "ratio": {
+        "desktop": "3:2",
+        "mobile": "4:5"
+      },
+      "size": {
+        "desktop": "2400 × 1600",
+        "mobile": "1080 × 1350"
+      },
+      "crop": {
+        "desktop": "Whole room, horizon level.",
+        "mobile": "Booth and mic centred."
+      },
       "file": "IMG-12-recording-room",
-      "alt": "The MRKLL recording room",
-      "status": "placeholder",
-      "note": "Must be a real photo of the MRKLL room: the section is titled 'The room' and describes the space."
+      "alt": "Vocalist at the microphone in red light at MRKLL Studios",
+      "status": "final",
+      "note": "Original MRKLL photograph (public/images/incoming/2 (1).jpg, commit e33426f). No retouching; framing by CSS position.",
+      "position": {
+        "desktop": "50% 30%",
+        "mobile": "55% 50%"
+      }
     },
     "IMG-13": {
       "page": "Mixing",
       "section": "Hero",
       "subject": "Mix session in progress: console or DAW, engineer partially in frame.",
       "direction": "Dark, precise, screen light as the key light.",
-      "ratio": { "desktop": "16:9", "mobile": "4:5" },
-      "size": { "desktop": "2560 × 1440", "mobile": "1080 × 1350" },
-      "crop": { "desktop": "Left 45% calm for the headline.", "mobile": "Detail of the hands and controller." },
+      "ratio": {
+        "desktop": "16:9",
+        "mobile": "4:5"
+      },
+      "size": {
+        "desktop": "2560 × 1440",
+        "mobile": "1080 × 1350"
+      },
+      "crop": {
+        "desktop": "Left 45% calm for the headline.",
+        "mobile": "Detail of the hands and controller."
+      },
       "file": "IMG-13-mixing-hero",
-      "alt": "Mixing session at MRKLL Studios",
-      "status": "placeholder"
+      "alt": "Engineer leaning in to the screen during a mix session at MRKLL Studios",
+      "status": "final",
+      "position": {
+        "desktop": "50% 45%",
+        "mobile": "75% 50%"
+      },
+      "note": "Original MRKLL photograph (public/images/incoming/FF3.jpg, commit e33426f). No retouching; framing by CSS position. About 1230 px wide: replace with the full-resolution original when available."
     },
     "IMG-14": {
       "page": "Mastering",
@@ -213,12 +293,26 @@
       "section": "How we work",
       "subject": "Artist and MRKLL team reviewing a release plan or listening back.",
       "direction": "Documentary, natural light.",
-      "ratio": { "desktop": "4:5", "mobile": "4:5" },
-      "size": { "desktop": "1200 × 1500", "mobile": "1080 × 1350" },
-      "crop": { "desktop": "People centred.", "mobile": "Same crop." },
+      "ratio": {
+        "desktop": "4:5",
+        "mobile": "4:5"
+      },
+      "size": {
+        "desktop": "1200 × 1500",
+        "mobile": "1080 × 1350"
+      },
+      "crop": {
+        "desktop": "People centred.",
+        "mobile": "Same crop."
+      },
       "file": "IMG-16-records-team",
-      "alt": "MRKLL team working with an artist",
-      "status": "placeholder"
+      "alt": "Guitarist playing during a session at MRKLL Studios",
+      "status": "final",
+      "position": {
+        "desktop": "50% 70%",
+        "mobile": "50% 70%"
+      },
+      "note": "Original MRKLL photograph (public/images/incoming/4 (1).jpg, commit e33426f). No retouching; framing by CSS position."
     },
     "IMG-17": {
       "page": "Live",
@@ -279,14 +373,25 @@
       "section": "Social share image (Open Graph)",
       "subject": "MRKLL wordmark over a dark studio photograph.",
       "direction": "Legible at thumbnail size; wordmark centred.",
-      "ratio": { "desktop": "1.91:1", "mobile": "—" },
-      "size": { "desktop": "1200 × 630", "mobile": "—" },
-      "crop": { "desktop": "Wordmark centred, 80 px safe margin.", "mobile": "—" },
+      "ratio": {
+        "desktop": "1.91:1",
+        "mobile": "—"
+      },
+      "size": {
+        "desktop": "1200 × 630",
+        "mobile": "—"
+      },
+      "crop": {
+        "desktop": "Wordmark centred, 80 px safe margin.",
+        "mobile": "—"
+      },
       "file": "IMG-21-og-default",
       "alt": "MRKLL",
       "status": "interim",
-      "interim": { "desktop": "images/opt/og-mrkll" },
-      "note": "Used in meta tags only (no placeholder possible). Existing og-mrkll.jpg stays until replaced."
+      "interim": {
+        "desktop": "images/opt/og-mrkll"
+      },
+      "note": "Used in meta tags only (no placeholder possible). images/opt/og-mrkll.jpg is cropped from the home hero (IMG-32) by scripts/optimize-images.py."
     },
     "IMG-22": {
       "page": "Studio rental",
@@ -429,17 +534,13 @@
         "mobile": "Subject in the upper half; lower 45% dark for the wordmark and buttons."
       },
       "file": "IMG-32-home-hero",
-      "alt": "The MRKLL control room at night, lit in red",
-      "status": "interim",
-      "interim": {
-        "desktop": "images/opt/home-desktop",
-        "mobile": "images/opt/home-mobile"
-      },
+      "alt": "Artist at the microphone during a session at MRKLL Studios",
+      "status": "final",
       "position": {
-        "desktop": "50% 38%",
-        "mobile": "50% 30%"
+        "desktop": "50% 50%",
+        "mobile": "60% 50%"
       },
-      "note": "Interim: the home image of the previous MRKLL site (home-desktop.jpg / home-mobile.jpg). It looks like a rendered or stock-style image: MRKLL to confirm the right to use it, or replace it with a real photograph."
+      "note": "Original MRKLL photograph (public/images/incoming/FF6.jpg, commit e33426f). No retouching; desktop = 16:9 crop of the 4000 × 6000 original, mobile = full frame. Replaces the interim console image, which showed equipment MRKLL does not have."
     },
     "IMG-33": {
       "page": "Live",
@@ -524,6 +625,32 @@
       "file": "IMG-36-live-backstage",
       "alt": "The MRKLL crew backstage before a show",
       "status": "placeholder"
+    },
+    "IMG-37": {
+      "page": "Studios",
+      "section": "The room — a private, treated space",
+      "subject": "The lounge corner of the studio: sofa, floor lamp and the red light line.",
+      "direction": "Real room as it is, low light.",
+      "ratio": {
+        "desktop": "4:5",
+        "mobile": "4:5"
+      },
+      "size": {
+        "desktop": "1200 × 1500",
+        "mobile": "1080 × 1350"
+      },
+      "crop": {
+        "desktop": "Sofa and lamp in frame.",
+        "mobile": "Same crop."
+      },
+      "file": "IMG-37-studios-room",
+      "alt": "The lounge corner of MRKLL Studios: sofa, floor lamp and red light",
+      "status": "final",
+      "position": {
+        "desktop": "40% 62%",
+        "mobile": "40% 62%"
+      },
+      "note": "Original MRKLL photograph (public/images/incoming/IMG_0637.JPG, iPhone HEIC, commit e33426f). Converted to JPEG with all metadata removed (the original contains GPS coordinates); light exposure lift only (+12 %)."
     }
   }
 }

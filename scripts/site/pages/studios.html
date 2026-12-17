@@ -2,7 +2,7 @@
   "title": "MRKLL Studios — Recording, Mixing &amp; Mastering in Barcelona",
   "ogTitle": "MRKLL Studios — Recording, Mixing & Mastering in Barcelona",
   "description": "MRKLL Studios in Barcelona: recording sessions with an engineer, studio rental without an engineer, mixing, mastering and content creation.",
-  "scripts": ["js/audio-lab.js"]
+  "scripts": ["js/audio-lab.js", "js/equipment.js"]
 }-->
 <section class="hero">
   <div class="hero-media">{{img IMG-06 eager}}</div>
@@ -100,6 +100,106 @@
           <p>Photo, video and social assets produced around your music.</p>
           <a class="text-link" href="booking.html?service=content">Request a shoot</a>
         </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section--line" id="room" aria-labelledby="room-title">
+  <div class="container split split--reverse">
+    <div class="split-media" data-reveal>{{img IMG-37}}</div>
+    <div class="split-text" data-reveal>
+      <p class="eyebrow">The room</p>
+      <h2 id="room-title">Small. Private. <span class="accent">Treated.</span></h2>
+      <p class="body-l">MRKLL Studios is a small, private studio made for creative work: one session at a time, with the people who need to be there.</p>
+      <ul class="checklist">
+        <li>Acoustically treated with rock wool for a controlled, focused sound</li>
+        <li>A treated room, not a soundproofed one</li>
+        <li>Up to {{capacity}} people in the studio at the same time</li>
+        <li>Open Monday to Saturday · closed on Sundays and public holidays</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section section--line" id="equipment" aria-labelledby="equipment-title">
+  <div class="container">
+    <div class="section-head section-head--split">
+      <div class="stack-s">
+        <p class="eyebrow">Equipment</p>
+        <h2 id="equipment-title">What is in the <span class="accent">room.</span></h2>
+      </div>
+      <p class="lead">The tools behind every session. Choose a category and open an item for its details.</p>
+    </div>
+    <div class="gear" data-gear>
+      <div class="gear-tabs" role="tablist" aria-label="Equipment categories" hidden>
+        <button type="button" class="gear-tab" role="tab" id="gear-tab-recording" aria-controls="gear-recording" aria-selected="true">Recording</button>
+        <button type="button" class="gear-tab" role="tab" id="gear-tab-monitoring" aria-controls="gear-monitoring" aria-selected="false" tabindex="-1">Monitoring</button>
+        <button type="button" class="gear-tab" role="tab" id="gear-tab-headphones" aria-controls="gear-headphones" aria-selected="false" tabindex="-1">Headphones</button>
+        <button type="button" class="gear-tab" role="tab" id="gear-tab-production" aria-controls="gear-production" aria-selected="false" tabindex="-1">Production</button>
+      </div>
+      <div class="gear-panel" id="gear-recording" aria-labelledby="gear-tab-recording">
+        <h3 class="gear-cat">Recording</h3>
+        <details class="gear-item">
+          <summary><span class="gear-name">Audient iD44</span><span class="gear-role">Audio interface</span></summary>
+          <dl class="way-facts">
+            <div><dt>Type</dt><dd>Audio interface</dd></div>
+            <div><dt>In the session</dt><dd>Recording and playback</dd></div>
+          </dl>
+        </details>
+        <details class="gear-item">
+          <summary><span class="gear-name">RØDE NT1-A</span><span class="gear-role">Condenser microphone</span></summary>
+          <dl class="way-facts">
+            <div><dt>Type</dt><dd>Condenser microphone</dd></div>
+            <div><dt>In the session</dt><dd>Vocals and recording</dd></div>
+          </dl>
+        </details>
+      </div>
+      <div class="gear-panel" id="gear-monitoring" aria-labelledby="gear-tab-monitoring">
+        <h3 class="gear-cat">Monitoring</h3>
+        <details class="gear-item">
+          <summary><span class="gear-name">Yamaha HS7</span><span class="gear-role">Studio monitors</span></summary>
+          <dl class="way-facts">
+            <div><dt>Type</dt><dd>Studio monitors</dd></div>
+            <div><dt>In the session</dt><dd>Main monitoring</dd></div>
+          </dl>
+        </details>
+        <details class="gear-item">
+          <summary><span class="gear-name">PreSonus Temblor T10</span><span class="gear-role">Subwoofer</span></summary>
+          <dl class="way-facts">
+            <div><dt>Type</dt><dd>Active subwoofer</dd></div>
+            <div><dt>Woofer</dt><dd>10"</dd></div>
+            <div><dt>Frequency range</dt><dd>20 – 200 Hz</dd></div>
+            <div><dt>Power</dt><dd>170 W RMS · 250 W peak</dd></div>
+          </dl>
+        </details>
+      </div>
+      <div class="gear-panel" id="gear-headphones" aria-labelledby="gear-tab-headphones">
+        <h3 class="gear-cat">Headphones</h3>
+        <details class="gear-item">
+          <summary><span class="gear-name">Sennheiser HD 650</span><span class="gear-role">Open-back headphones</span></summary>
+          <dl class="way-facts">
+            <div><dt>Design</dt><dd>Open-back</dd></div>
+            <div><dt>In the session</dt><dd>Mixing and monitoring</dd></div>
+          </dl>
+        </details>
+        <details class="gear-item">
+          <summary><span class="gear-name">Beyerdynamic DT 150</span><span class="gear-role">Recording headphones</span></summary>
+          <dl class="way-facts">
+            <div><dt>Type</dt><dd>Studio headphones</dd></div>
+            <div><dt>In the session</dt><dd>Recording</dd></div>
+          </dl>
+        </details>
+      </div>
+      <div class="gear-panel" id="gear-production" aria-labelledby="gear-tab-production">
+        <h3 class="gear-cat">Production</h3>
+        <details class="gear-item">
+          <summary><span class="gear-name">M-Audio Keystation 61</span><span class="gear-role">MIDI keyboard</span></summary>
+          <dl class="way-facts">
+            <div><dt>Type</dt><dd>MIDI keyboard controller</dd></div>
+            <div><dt>Keys</dt><dd>61</dd></div>
+          </dl>
+        </details>
       </div>
     </div>
   </div>

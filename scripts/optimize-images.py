@@ -65,7 +65,7 @@ def build():
         logo.resize((px, px), Image.LANCZOS).save(os.path.join(SRC, file), optimize=True)
 
     # Social sharing image (1200x630), cropped from the home hero.
-    og = ImageOps.exif_transpose(Image.open(os.path.join(SRC, "home-desktop.jpg"))).convert("RGB")
+    og = ImageOps.exif_transpose(Image.open(os.path.join(SRC, "IMG-32-home-hero.jpg"))).convert("RGB")
     ImageOps.fit(og, (1200, 630), Image.LANCZOS).save(os.path.join(OUT, "og-mrkll.jpg"), "JPEG", quality=82, optimize=True, progressive=True)
     print(f"\nphotos: {before / 1e6:.1f} MB -> {after / 1e6:.1f} MB (JPEG copies)")
 

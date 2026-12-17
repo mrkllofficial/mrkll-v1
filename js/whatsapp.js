@@ -37,10 +37,29 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  // Official MRKLL WhatsApp Business number (international format, digits only).
-  var NUMBER = "34644136936";
+  // Official MRKLL WhatsApp Business number — the ONE place to change it.
+  // To switch to a new number: replace DISPLAY_NUMBER below (international
+  // format, "+" and the country code), run `npm run site` (the pages are
+  // generated with it) and update the expected number in
+  // tests/unit/whatsapp.test.js and tests/unit/site.test.js. The server
+  // (api/_lib/payments-gate.js) and the site generator read it from here.
+  // See docs/whatsapp-number.md.
   var DISPLAY_NUMBER = "+34 644 136 936";
+  var NUMBER = DISPLAY_NUMBER.replace(/[^0-9]/g, ""); // digits only, for wa.me
   var BASE_URL = "https://wa.me/" + NUMBER;
+
+  // Studio capacity: at most this many people in the studio at the same
+  // time. Mirror of STUDIO_MAX_PEOPLE in api/_lib/catalog.js (the server
+  // enforces it; tests keep the two equal).
+  var MAX_PEOPLE = 4;
+
+  // Problem with a people count chosen on a form, or null when it is fine.
+  function peopleProblem(value) {
+    var n = Number(value);
+    if (!/^[0-9]{1,3}$/.test(String(value)) || n < 1) return "Please choose how many people are coming.";
+    if (n > MAX_PEOPLE) return "The studio holds up to " + MAX_PEOPLE + " people at the same time.";
+    return null;
+  }
 
   // Free-text notes are limited so that the whole message opens reliably
   // in WhatsApp on every device (the encoded link stays well below the
@@ -410,6 +429,15 @@
 
   // Shown when the request changes after the final step: the summary and
   // the message no longer match it, so the WhatsApp action is withdrawn.
+  // More people than the studio holds: no request and no WhatsApp step —
+  // a booking over the capacity can never be confirmed.
+  function showOverCapacity(statusEl, max) {
+    if (!statusEl) return;
+    resetStatus(statusEl, "error", "over-capacity");
+    statusEl.textContent = "The studio holds up to " + max + " people at the same time. " +
+      "Please choose " + max + " people or fewer.";
+  }
+
   function showChanged(statusEl) {
     if (!statusEl) return;
     resetStatus(statusEl, "", "changed");
@@ -434,7 +462,7 @@
 
   /* createRequestFlow({ button, status, form?, startedAt, endpoint, fetch })
      returns submit(req), with
-       req = { kind, serviceId, date, time, variant?,
+       req = { kind, serviceId, date, time, variant?, people?,
                summary: [[label, value], …] (or a function returning it),
                compose: function (ref) → text }
      and submit.check(), which withdraws the final step when the request
@@ -507,6 +535,7 @@
         date: req.date || "", time: req.time || "",
         website: req.website || "", elapsedMs: Date.now() - startedAt,
       };
+      if (req.people !== undefined) body.people = req.people;
       return post(body).then(function (r) {
         var ok = r.status === 200 && r.json && r.json.registered === true && SERVER_REF.test(String(r.json.reference || ""));
         var link, anchor;
@@ -523,6 +552,11 @@
           return { registered: true, reference: ref, link: link, duplicate: duplicate };
         }
         var code = r.json && r.json.error && r.json.error.code;
+        if (code === "CAPACITY_EXCEEDED") {
+          showOverCapacity(statusEl, Number(r.json.error.maxPeople) || MAX_PEOPLE);
+          setBusy(false);
+          return { registered: false, reference: null, link: null, code: code };
+        }
         var plain = req.compose(UNREGISTERED_REF);
         link = url(plain);
         anchor = showNotRegistered(statusEl, link, REASONS[code] || (r.status === 0 ? "We could not reach our server." : "Our server could not register it right now."),
@@ -570,6 +604,9 @@
     showRegistered: showRegistered,
     showNotRegistered: showNotRegistered,
     showChanged: showChanged,
+    showOverCapacity: showOverCapacity,
+    MAX_PEOPLE: MAX_PEOPLE,
+    peopleProblem: peopleProblem,
     CONTINUE_LABEL: CONTINUE_LABEL,
     createRequestFlow: createRequestFlow,
   };

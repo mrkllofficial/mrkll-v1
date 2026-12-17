@@ -887,6 +887,63 @@ a.service-card:focus-visible { outline-offset: 8px; border-radius: var(--r-m); }
 .faq .answer { padding: 0 0 28px; max-width: 64ch; }
 @media (min-width: 900px) { .faq-layout { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 64px; align-items: start; } }
 
+/* Equipment explorer (Studios): category tabs + expandable items.
+   Without JavaScript every category is listed under its own heading. */
+.gear { display: grid; gap: 32px; }
+.gear-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.gear-tabs[hidden] { display: none; }
+.gear-tab {
+  min-height: 44px;
+  padding: 10px 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-2);
+  font: 500 14px/1 var(--font-text);
+  letter-spacing: .04em;
+  cursor: pointer;
+  transition: border-color var(--fast) var(--ease), color var(--fast) var(--ease), background var(--fast) var(--ease);
+}
+.gear-tab:hover { color: var(--text); border-color: var(--text-3); }
+.gear-tab[aria-selected="true"] { color: var(--text); border-color: var(--red); background: var(--red-tint); }
+.gear-panel { display: grid; gap: 0; border-top: 1px solid var(--line); }
+.gear-panel:focus-visible { outline-offset: 8px; }
+.gear-panel + .gear-panel { margin-top: 24px; }
+.gear.is-tabbed .gear-panel + .gear-panel { margin-top: 0; }
+.gear-cat { padding: 24px 0 8px; font-size: 13px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--red); }
+.gear.is-tabbed .gear-cat { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.gear-item { border-bottom: 1px solid var(--line); }
+.gear-item summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 24px;
+  padding: 22px 0;
+  cursor: pointer;
+  list-style: none;
+}
+.gear-item summary::-webkit-details-marker { display: none; }
+.gear-item summary::after {
+  content: "";
+  grid-column: 2; grid-row: 1 / span 2;
+  width: 12px; height: 12px;
+  background:
+    linear-gradient(var(--text), var(--text)) center / 12px 1.5px no-repeat,
+    linear-gradient(var(--text), var(--text)) center / 1.5px 12px no-repeat;
+  transition: transform var(--fast) var(--ease);
+}
+.gear-item[open] summary::after { transform: rotate(45deg); }
+.gear-item summary:focus-visible { outline-offset: 4px; }
+.gear-name { grid-column: 1; font-size: clamp(17px, 1.4vw, 20px); font-weight: 500; color: var(--text); }
+.gear-role { grid-column: 1; font-size: 14px; color: var(--text-3); }
+.gear-item summary:hover .gear-name { color: var(--text-2); }
+.gear-item .way-facts { margin: 0 0 24px; max-width: 560px; }
+@media (min-width: 768px) {
+  .gear-item summary { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) auto; }
+  .gear-role { grid-column: 2; grid-row: 1; }
+  .gear-item summary::after { grid-column: 3; grid-row: 1; }
+}
+
 /* Closing CTA band */
 .cta-band { padding-block: var(--section); border-top: 1px solid var(--line); }
 .cta-band .container { display: grid; gap: 28px; justify-items: start; }
@@ -1409,6 +1466,10 @@ a.route:hover, a.route:focus-visible { border-color: var(--line-strong); backgro
 
 /* Mixing vs mastering. */
 .compare { display: grid; gap: 16px; }
+/* The two-column layout shares its class name with the player's RAW / MRKLL
+   buttons (button.compare above): undo the button sizing on the layout box,
+   which otherwise was 34 px high and let the cards overflow the section. */
+div.compare { height: auto; min-width: 0; padding: 0; border-radius: 0; font-size: inherit; font-weight: inherit; letter-spacing: normal; color: inherit; transition: none; }
 @media (min-width: 860px) { .compare { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } }
 .compare-col { display: grid; gap: 16px; align-content: start; padding: clamp(28px, 3.4vw, 48px); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface-1); }
 .compare-col h3 { font-family: var(--font-display); font-weight: 400; font-size: clamp(36px, 3.4vw, 52px); line-height: .95; color: var(--text); }

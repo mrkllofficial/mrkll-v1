@@ -74,7 +74,9 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
   let n = 0;
   const register = async (o, ip) => {
     n += 1;
-    const body = { clientRef: `Wtest${crypto.randomBytes(8).toString("hex")}-${n}`, website: "", elapsedMs: 6000, ...o };
+    // The browser sends the people count for sessions and rentals (checked
+    // against the studio capacity, never stored).
+    const body = { clientRef: `Wtest${crypto.randomBytes(8).toString("hex")}-${n}`, website: "", elapsedMs: 6000, people: "2", ...o };
     const r = await postRequest(body, ip || `100.80.0.${n}`);
     return { ...r, body };
   };
@@ -108,7 +110,7 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
     const personal = Object.keys(rec.row).filter((c) => /customer|name|email|phone|message|^notes?$/.test(c));
     assert.deepEqual(personal, [], "no column for personal data");
     assert.ok(!JSON.stringify(rec.row).includes("ana@example.com"));
-    const again = await postRequest({ clientRef: rec.clientRef, kind: "recording", serviceId: "pro", date: day, time: "12:30", website: "", elapsedMs: 9000 }, "100.80.9.9");
+    const again = await postRequest({ clientRef: rec.clientRef, kind: "recording", serviceId: "pro", date: day, time: "12:30", people: "2", website: "", elapsedMs: 9000 }, "100.80.9.9");
     assert.equal(again.status, 200);
     assert.equal(again.json.reference, rec.reference, "a retry returns the same reference");
     assert.equal(again.json.duplicate, true);
@@ -121,7 +123,16 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
     assert.equal((await register({ kind: "rental", serviceId: "4", date: day })).status, 400, "rental without a time");
     assert.equal((await register({ kind: "recording", serviceId: "pro", date: "2020-01-10", time: "10:00" })).json.error.code, "REQUEST_IN_PAST");
     assert.equal((await register({ kind: "recording", serviceId: "pro", date: day, time: "12:00", website: "x" })).json.error.code, "REQUEST_NOT_ACCEPTED");
-    assert.equal((await owner.query("select count(*)::int as c from booking_requests")).rows[0].c, before);
+    // Studio capacity (4 people): more is refused before the database, so a
+    // request over the capacity never exists and can never be confirmed.
+    for (const kind of [["rental", "4"], ["recording", "pro"]]) {
+      const over = await register({ kind: kind[0], serviceId: kind[1], date: day, time: "15:00", people: "5" });
+      assert.equal(over.status, 400);
+      assert.equal(over.json.error.code, "CAPACITY_EXCEEDED");
+      assert.equal(over.json.error.maxPeople, 4);
+    }
+    assert.equal((await register({ kind: "rental", serviceId: "4", date: day, time: "15:00", people: undefined })).json.error.code, "INVALID_INPUT", "the count is required");
+    assert.equal((await owner.query("select count(*)::int as c from booking_requests")).rows[0].c, before, "nothing stored");
   });
 
   let rival;

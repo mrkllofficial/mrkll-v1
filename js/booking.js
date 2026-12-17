@@ -426,7 +426,8 @@
   /* ---------------- WhatsApp request ---------------- */
 
   var register = wa.createRequestFlow({ button: el.button, status: el.formStatus, form: el.form });
-  var LABELS = { name: "your name", email: "a valid e-mail", phone: "a valid phone number", notes: "shorter notes" };
+  var LABELS = { name: "your name", email: "a valid e-mail", phone: "a valid phone number", notes: "shorter notes",
+    people: "the number of people (the studio holds up to " + wa.MAX_PEOPLE + ")" };
 
   function formSay(text, tone) {
     if (!el.formStatus) return;
@@ -436,7 +437,7 @@
   }
 
   function mark(fields) {
-    ["name", "email", "phone", "notes"].forEach(function (n) {
+    ["name", "email", "phone", "people", "notes"].forEach(function (n) {
       var input = el.form.elements[n];
       if (!input) return;
       if (fields.indexOf(n) >= 0) input.setAttribute("aria-invalid", "true");
@@ -475,6 +476,7 @@
         ["Date", state.selectedDate ? core.dateLabel(state.selectedDate) : ""],
         ["Time", slot ? slot.start + " – " + slot.end + " (Barcelona time)" : ""],
         ["Duration", pkg ? core.formatDuration(pkg.durationMinutes).toLowerCase() : ""],
+        ["People", f.people ? f.people.value : ""],
         ["Recording engineer", "Included"],
         ["Location", "MRKLL Studios, Barcelona"],
         ["Availability", slot ? "Shown as free on the website when I prepared this request" : ""],
@@ -499,6 +501,7 @@
       var input = el.form.elements[n];
       if (input && !input.checkValidity()) bad.push(n);
     });
+    if (el.form.elements.people && wa.peopleProblem(el.form.elements.people.value)) bad.push("people");
     if (bad.length) {
       mark(bad);
       formSay("Please add " + bad.map(function (f) { return LABELS[f]; }).join(", ") + ".", "error");
@@ -510,6 +513,7 @@
     register({
       kind: "recording", serviceId: state.packageId,
       date: state.selectedDate, time: state.selectedSlot.start,
+      people: el.form.elements.people ? el.form.elements.people.value : undefined,
       summary: summary, compose: compose,
     });
   }

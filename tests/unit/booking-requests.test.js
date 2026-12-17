@@ -35,7 +35,7 @@ function setup({ fail = null, salt = "unit-salt-".repeat(4), created = true } = 
   });
   return { handler, calls };
 }
-const body = (o = {}) => ({ clientRef: KEY, kind: "recording", serviceId: "pro", date: "2027-03-10", time: "12:00", website: "", elapsedMs: 8000, ...o });
+const body = (o = {}) => ({ clientRef: KEY, kind: "recording", serviceId: "pro", date: "2027-03-10", time: "12:00", people: "2", website: "", elapsedMs: 8000, ...o });
 
 // ---------------------------------------------------------------------
 // validation
@@ -74,6 +74,59 @@ test("request validation: unknown kinds, services, keys, dates and times are ref
   assert.deepEqual(f({ time: "24:00" }), ["time"]);
   assert.deepEqual(f({ kind: "rental", serviceId: "4", date: "", time: "" }), ["date", "time"], "rental needs date and time");
   assert.deepEqual(f({ kind: "project", serviceId: "content", date: "", time: "10:00" }), ["time"], "a project time needs a date");
+});
+
+test("studio capacity: 1 to 4 people for sessions and rentals; more is refused as over capacity, never stored", () => {
+  const catalog = require("../../api/_lib/catalog");
+  assert.equal(catalog.STUDIO_MAX_PEOPLE, 4, "approved capacity");
+  assert.equal(wa.MAX_PEOPLE, catalog.STUDIO_MAX_PEOPLE, "the browser mirror matches the server");
+  const v = (o) => validateRequest(body(o), SERVICES);
+  for (const kind of [["recording", "pro"], ["rental", "4"]]) {
+    for (const ok of ["1", "4", 3]) assert.ok(v({ kind: kind[0], serviceId: kind[1], people: ok }).data, `${kind[0]}: ${ok} people`);
+    for (const over of ["5", 5, "12", "999"]) {
+      const r = v({ kind: kind[0], serviceId: kind[1], people: over });
+      assert.deepEqual(r.fields, ["people"], `${kind[0]}: ${over} people refused`);
+      assert.equal(r.capacity, true, "named as over capacity");
+    }
+    for (const bad of [undefined, "", "0", "-1", "2.5", "two", "4 people", [], {}, null, "1e1"]) {
+      const r = v({ kind: kind[0], serviceId: kind[1], people: bad });
+      assert.deepEqual(r.fields, ["people"], `${kind[0]}: people ${JSON.stringify(bad)} refused`);
+      assert.equal(r.capacity, undefined, "not a capacity refusal");
+    }
+  }
+  assert.ok(v({ kind: "project", serviceId: "content", people: undefined }).data, "a project may leave the people count out");
+  assert.equal(v({ kind: "project", serviceId: "content", people: "6" }).capacity, true, "…but never over the capacity");
+  assert.ok(v({ kind: "mix", serviceId: "mix-bv", people: "9" }).data, "mixing: nobody comes to the studio, the count is ignored");
+  assert.ok(!("people" in v({ kind: "rental", serviceId: "4", people: "3" }).data), "the count is checked, not stored");
+});
+
+test("register: over capacity answers CAPACITY_EXCEEDED before the database; the browser shows no WhatsApp step", async () => {
+  const { handler, calls } = setup();
+  for (const kind of [["recording", "pro"], ["rental", "day"]]) {
+    const r = await postJson(handler, body({ kind: kind[0], serviceId: kind[1], time: "10:00", people: "5" }));
+    assert.equal(r.status, 400);
+    assert.equal(r.json.error.code, "CAPACITY_EXCEEDED");
+    assert.equal(r.json.error.maxPeople, 4);
+    assert.match(r.json.error.message, /up to 4 people/);
+  }
+  const missing = await postJson(handler, body({ people: undefined }));
+  assert.equal(missing.json.error.code, "INVALID_INPUT");
+  assert.deepEqual(missing.json.error.fields, ["people"]);
+  assert.equal(calls.length, 0, "nothing reached the database");
+
+  assert.equal(wa.peopleProblem("4"), null);
+  assert.equal(wa.peopleProblem("1"), null);
+  assert.match(wa.peopleProblem("5"), /up to 4 people/);
+  assert.match(wa.peopleProblem(""), /how many people/);
+  assert.match(wa.peopleProblem("0"), /how many people/);
+  assert.match(wa.peopleProblem("5+"), /how many people/);
+
+  const sent = [];
+  const fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return { status: 400, json: async () => ({ error: { code: "CAPACITY_EXCEEDED", maxPeople: 4 } }) }; };
+  const submit = wa.createRequestFlow({ fetch, startedAt: Date.now() - 9000 });
+  const out = await submit({ kind: "rental", serviceId: "4", date: "2027-03-10", time: "12:00", people: "5", summary: [], compose: () => "text" });
+  assert.equal(sent[0].people, "5", "the count is sent for the server check");
+  assert.deepEqual(out, { registered: false, reference: null, link: null, code: "CAPACITY_EXCEEDED" }, "no WhatsApp link over the capacity");
 });
 
 // ---------------------------------------------------------------------
