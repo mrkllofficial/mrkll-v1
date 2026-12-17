@@ -11,6 +11,15 @@
 --    definition. The same query on a local database built from the same
 --    reviewed files gives the same lines: any difference is a change not
 --    made by the migrations.
+-- 1b. recognised Supabase object: public.rls_auto_enable() and its event
+--    trigger ensure_rls (Supabase dashboard option "Automatically enable
+--    RLS on new tables"; investigated read-only on 2026-12-15 and kept
+--    unchanged by decision). It is not created by the migrations, so it
+--    is left out of the section-1 fingerprint and of the section-2 list
+--    (by exact signature, nothing else), and checked here property by
+--    property against the state found: code, return type, language,
+--    owner, SECURITY DEFINER, search_path, volatility, privileges, event,
+--    tags, enabled flag. Any change reads CHANGED, absence MISSING.
 -- 2. access: any privilege of anon / authenticated on public tables or
 --    functions (expected: none), and the policies.
 -- 3. code: every database function the API calls must exist.
@@ -45,6 +54,8 @@ with objs as (
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public'
      and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+     -- the one recognised Supabase object, checked in full in section 1b
+     and p.oid is distinct from to_regprocedure('public.rls_auto_enable()')
   union all
   select 'trigger', c.relname || '.' || t.tgname, md5(pg_get_triggerdef(t.oid))
     from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
@@ -78,12 +89,83 @@ with objs as (
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public'
      and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+     -- the one recognised Supabase object, checked in full in section 1b
+     and p.oid is distinct from to_regprocedure('public.rls_auto_enable()')
   union all
   select 'trigger', c.relname || '.' || t.tgname, md5(pg_get_triggerdef(t.oid))
     from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
    where n.nspname = 'public' and not t.tgisinternal
 )
 select kind, name, left(fp, 12) as fp from objs order by kind, name;
+
+-- 1b. recognised Supabase object: public.rls_auto_enable() + ensure_rls.
+--     Expected values = the state found on staging on 2026-12-15 (code
+--     identical to the Supabase dashboard template). OK = unchanged,
+--     CHANGED = any difference, MISSING = not there.
+with fn as (
+  select p.oid, p.prosrc, p.prorettype, p.prolang, p.proowner, p.prosecdef,
+         p.proconfig, p.provolatile, p.proacl
+    from pg_proc p
+   where p.oid = to_regprocedure('public.rls_auto_enable()')
+), et as (
+  select e.* from pg_event_trigger e where e.evtname = 'ensure_rls'
+), checks(sort, object, property, expected, actual) as (
+  select 1, 'function public.rls_auto_enable()', 'exists', 'yes',
+         case when exists (select 1 from fn) then 'yes' end
+  union all
+  select 2, 'function public.rls_auto_enable()', 'code (md5 of body)', 'c44fb229ea8a6b0afd04a0a33261c16c',
+         (select md5(prosrc) from fn)
+  union all
+  select 3, 'function public.rls_auto_enable()', 'returns', 'event_trigger',
+         (select format_type(prorettype, null) from fn)
+  union all
+  select 4, 'function public.rls_auto_enable()', 'language', 'plpgsql',
+         (select l.lanname::text from fn join pg_language l on l.oid = fn.prolang)
+  union all
+  select 5, 'function public.rls_auto_enable()', 'owner', 'postgres',
+         (select pg_get_userbyid(proowner)::text from fn)
+  union all
+  select 6, 'function public.rls_auto_enable()', 'security definer', 'true',
+         (select prosecdef::text from fn)
+  union all
+  select 7, 'function public.rls_auto_enable()', 'settings', 'search_path=pg_catalog',
+         (select coalesce(array_to_string(proconfig, ', '), '') from fn)
+  union all
+  select 8, 'function public.rls_auto_enable()', 'volatility', 'v',
+         (select provolatile::text from fn)
+  union all
+  select 9, 'function public.rls_auto_enable()', 'privileges (ACL)', '(default: PUBLIC can execute)',
+         (select coalesce(proacl::text, '(default: PUBLIC can execute)') from fn)
+  union all
+  select 10, 'function public.rls_auto_enable()', 'event triggers calling it', '1',
+         case when exists (select 1 from fn) then
+           (select count(*)::text from pg_event_trigger e join fn on fn.oid = e.evtfoid) end
+  union all
+  select 11, 'event trigger ensure_rls', 'exists', 'yes',
+         case when exists (select 1 from et) then 'yes' end
+  union all
+  select 12, 'event trigger ensure_rls', 'function', 'public.rls_auto_enable()',
+         (select case when evtfoid = to_regprocedure('public.rls_auto_enable()')
+                      then 'public.rls_auto_enable()' else evtfoid::regprocedure::text end from et)
+  union all
+  select 13, 'event trigger ensure_rls', 'event', 'ddl_command_end',
+         (select evtevent::text from et)
+  union all
+  select 14, 'event trigger ensure_rls', 'tags', 'CREATE TABLE, CREATE TABLE AS, SELECT INTO',
+         (select array_to_string(evttags, ', ') from et)
+  union all
+  select 15, 'event trigger ensure_rls', 'enabled (O = on)', 'O',
+         (select evtenabled::text from et)
+  union all
+  select 16, 'event trigger ensure_rls', 'owner', 'postgres',
+         (select pg_get_userbyid(evtowner)::text from et)
+)
+select object, property, expected, coalesce(actual, '(none)') as actual,
+       case when actual is null then 'MISSING'
+            when actual = expected then 'OK'
+            else 'CHANGED' end as result
+  from checks
+ order by sort;
 
 -- 2. access: anon / authenticated privileges (expected: none) and policies
 select 'table' as object_kind, c.relname as object, r.role,
@@ -102,6 +184,7 @@ select 'function', p.proname || '(' || pg_get_function_identity_arguments(p.oid)
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   cross join (values ('anon'), ('authenticated')) r(role)
  where n.nspname = 'public' and exists (select 1 from pg_roles where rolname = r.role)
+   and p.oid is distinct from to_regprocedure('public.rls_auto_enable()')  -- section 1b
    and has_function_privilege(r.role, p.oid, 'execute');
 
 select count(*) filter (where c.relrowsecurity) as public_tables_with_rls,
