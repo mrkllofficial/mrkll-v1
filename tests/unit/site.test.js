@@ -433,16 +433,101 @@ test("studios: the room (rock wool, treated not soundproofed, 4 people) and the 
   assert.match(read("recording.html"), /Up to 4 people in the studio/);
 });
 
-test("live: the events chapter comes right after Human + machine; chapters 10–19 are one compact section; no invented dates", () => {
+test("live: a short, visual page — image, intro, Human + machine early, concept, second image, philosophy, then events and contact", () => {
   const s = read("live.html");
   const at = (id) => s.indexOf(`id="${id}"`);
-  assert.ok(at("human") > 0 && at("human") < at("bring") && at("bring") < at("way"), "09 → 20 → 10–19");
+  const order = ["what", "human", "moment", "why", "bring"].map(at);
+  assert.ok(order.every((v) => v > 0), "every section is present");
+  assert.deepEqual([...order].sort((a, b) => a - b), order, "intro → Human + machine → concept → philosophy → final CTA");
+  assert.equal([...s.matchAll(/<section /g)].length, 7, "short: hero, 5 chapters and one image band");
+  // Image rhythm: the hero image first, Human + machine with its image early, the stage image later as a band.
+  const img = (file) => s.indexOf(`images/opt/${file}`);
+  assert.ok(img("music-created-in-the-moment") > 0 && img("music-created-in-the-moment") < at("what"));
+  assert.ok(img("human-machine") > at("human") && img("human-machine") < at("moment"));
+  assert.ok(img("img-33-live-cover") > at("moment") && img("img-33-live-cover") < at("why"));
+  assert.doesNotMatch(s, /is-placeholder/, "no empty image frames on the LIVE page");
+  // Dot labels as on the rest of the site: no chapter numbers.
+  assert.doesNotMatch(s, /live-kicker"[^>]*><span>/);
+  assert.doesNotMatch(s, /<a href="#[a-z]+"><span>/);
+  const nav = [...s.matchAll(/<li><a href="#([a-z]+)">/g)].map((m) => m[1]);
+  assert.deepEqual(nav, ["what", "human", "moment", "why", "bring"]);
+  // Final section: the events and the CTA; nothing invented.
   assert.match(s, /More than<\/span> a moment/);
   assert.match(s, /No dates are announced yet/);
-  for (const gone of ["creativity", "craft", "details", "purpose", "backstage", "values"]) assert.equal(at(gone), -1, `#${gone} folded into #way`);
-  assert.equal([...s.matchAll(/<section /g)].length, 11, "compact: 11 sections instead of 18");
-  const nav = [...s.matchAll(/<li><a href="#([a-z]+)">/g)].map((m) => m[1]);
-  assert.deepEqual(nav, ["why", "moment", "what", "stage", "sound", "human", "bring", "way"]);
+  assert.match(s.slice(at("bring")), /href="booking\.html\?service=other#bookingRequestForm"/);
+});
+
+test("audio lab: RAW / MRKLL is the primary control; the material tabs are secondary; the loudness claim is per measured demo", () => {
+  for (const page of ["studios.html", "mixing.html"]) {
+    const s = read(page);
+    const versions = s.indexOf('class="ab-versions"');
+    const materials = s.indexOf('class="ab-materials"');
+    assert.ok(versions > 0 && versions < materials, `${page}: the version switch comes before the material tabs`);
+    assert.match(s, /<button type="button" id="rawBtn" class="ab-version ab-version--raw active" aria-pressed="true">/);
+    assert.match(s, /<button type="button" id="mixedBtn" class="ab-version ab-version--mrkll" aria-pressed="false">/);
+    assert.match(s, /id="abStatus" role="status"/);
+  }
+  const js = fs.readFileSync(path.join(ROOT, "js/audio-lab.js"), "utf8");
+  // Each demo that claims matched loudness has the measurement written next to it.
+  const demos = js.slice(js.indexOf("var DEMOS"), js.indexOf("var HONEST_MATCHED"));
+  const claims = (demos.match(/matchedLoudness: true/g) || []).length;
+  const measured = (demos.match(/Measured with ffmpeg ebur128: RAW -[\d.]+ LUFS, MRKLL -[\d.]+ LUFS \(0\.\d LU\)/g) || []).length;
+  assert.equal(claims, measured, "no 'within 1 LU' without a measurement under 1 LU");
+  for (const [, file] of demos.matchAll(/(?:raw|mixed): "(audio\/[^"]+)"/g)) assert.ok(fs.existsSync(path.join(ROOT, file)), `${file} exists`);
+  // Africa Song replaces Full track: two comparisons only; the loudness gap is stated, not hidden.
+  assert.doesNotMatch(demos, /fulltrack/);
+  assert.match(demos, /raw: "audio\/africasongdemonotmix\.mp3",\s*mixed: "audio\/africasongdemomix\.mp3"/);
+  assert.match(demos, /matchedLoudness: false,\s*loudnessNote: "Loudness is not matched on this demo: the MRKLL version plays 2\.6 LU louder \(measured\)/);
+  for (const page of ["studios.html", "mixing.html"]) {
+    const s = read(page);
+    assert.deepEqual([...s.matchAll(/class="audio-tab[^"]*" data-demo="([a-z]+)"/g)].map((m) => m[1]), ["africasong", "vocals"], page);
+    assert.doesNotMatch(s, /fulltrack|Full track/, `${page}: no Full track left`);
+    assert.doesNotMatch(s, /id="abHonest">[^<]*within 1 LU/, `${page}: Africa Song (the default) is not loudness-matched`);
+  }
+  const css = fs.readFileSync(path.join(ROOT, "css/mrkll.css"), "utf8");
+  assert.match(css, /\.ab-player\[data-version="mrkll"\] \.ab-versions::before \{[^}]*background: var\(--red\)/);
+});
+
+test("audio files excluded from the deploy are not used by any public page", () => {
+  const ignored = read(".vercelignore").split("\n").filter((l) => /^\/audio\//.test(l)).map((l) => l.slice(1));
+  assert.deepEqual(ignored, ["audio/fulltrack-raw.mp3", "audio/fulltrack-mixed.mp3"]);
+  const scripts = new Set();
+  for (const p of PAGES) {
+    const s = read(p);
+    for (const f of ignored) assert.ok(!s.includes(f), `${p} references ${f}`);
+    for (const [, src] of s.matchAll(/<script src="(js\/[^"?]+)/g)) scripts.add(src);
+  }
+  for (const src of scripts) {
+    const js = fs.readFileSync(path.join(ROOT, src), "utf8");
+    for (const f of ignored) assert.ok(!js.includes(f), `${src} (loaded by a page) references ${f}`);
+  }
+  assert.ok(!scripts.has("js/recording.js"), "the legacy player script is not loaded by any page");
+  for (const f of ["africasongdemomix.mp3", "africasongdemonotmix.mp3", "vocals-raw.mp3", "vocals-mixed.mp3"]) {
+    assert.ok(fs.existsSync(path.join(ROOT, "audio", f)), f);
+    assert.ok(!read(".vercelignore").includes(f), `${f} is deployed`);
+  }
+});
+
+test("records and mixing: the two descriptive cards are static (no hover, no pointer)", () => {
+  const css = fs.readFileSync(path.join(ROOT, "css/mrkll.css"), "utf8");
+  assert.doesNotMatch(css, /\.compare(?:-col)?(?:\.active)?:hover/, "no hover rule on .compare / .compare-col");
+  assert.doesNotMatch(css, /\.compare-col[^{]*\{[^}]*cursor/, "no pointer cursor on the cards");
+  for (const page of ["records.html", "mixing.html"]) {
+    const s = read(page);
+    const block = s.slice(s.indexOf('<div class="compare"'), s.indexOf("</section>", s.indexOf('<div class="compare"')));
+    assert.doesNotMatch(block, /<a |<button|tabindex/, `${page}: the cards hold no links or controls`);
+  }
+});
+
+test("home: the hero is the wide studio photo; the second photo and the LIVE card use real MRKLL images", () => {
+  const s = read("index.html");
+  const hero = s.slice(s.indexOf('class="hero hero--type hero--home'), s.indexOf("</section>", s.indexOf('class="hero hero--type hero--home')));
+  assert.match(hero, /images\/opt\/img-32-home-hero\.(?:jpg|webp)/);
+  assert.match(s, /images\/opt\/img-01-home-studio-band\./);
+  assert.match(s, /images\/opt\/img-04-home-live\./);
+  const m = JSON.parse(read("images/manifest.json"));
+  const slots = m.images;
+  for (const id of ["IMG-01", "IMG-04", "IMG-32", "IMG-31", "IMG-33"]) assert.equal(slots[id].status, "final", id);
 });
 
 test("photos: the received originals are never published; the prepared copies carry no metadata", () => {

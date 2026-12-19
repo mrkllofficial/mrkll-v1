@@ -583,13 +583,13 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.goto(`${server.base}/studios.html`);
     const attr = (sel, name) => page.getAttribute(sel, name);
     // Tabs: roving tabindex, arrow keys move selection.
-    assert.equal(await attr("#tab-fulltrack", "aria-selected"), "true");
+    assert.equal(await attr("#tab-africasong", "aria-selected"), "true");
     assert.equal(await attr("#tab-vocals", "tabindex"), "-1");
-    await page.focus("#tab-fulltrack");
+    await page.focus("#tab-africasong");
     await page.keyboard.press("ArrowRight");
     assert.equal(await page.evaluate(() => document.activeElement.id), "tab-vocals");
     assert.equal(await attr("#tab-vocals", "aria-selected"), "true");
-    assert.equal(await attr("#tab-fulltrack", "aria-selected"), "false");
+    assert.equal(await attr("#tab-africasong", "aria-selected"), "false");
     assert.equal(await attr("#abPanel", "aria-labelledby"), "tab-vocals");
     // A/B switch: aria-pressed follows the choice.
     assert.equal(await attr("#rawBtn", "aria-pressed"), "true");
@@ -618,6 +618,85 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     assert.ok(box.width <= 722, `player width ${box.width}`);
     assert.deepEqual(errors, []);
     await context.close();
+  });
+
+  await t.test("audio lab: RAW / MRKLL switch keeps the position, shows its state, and reports a missing file", async () => {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      const context = await browser.newContext({ viewport });
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.goto(`${server.base}/studios.html`);
+      const version = () => page.getAttribute(".ab-player", "data-version");
+      const thumb = () => page.evaluate(() => getComputedStyle(document.querySelector(".ab-versions"), "::before").backgroundColor);
+      assert.equal(await version(), "raw");
+      const rawThumb = await thumb();
+      await page.waitForFunction(() => [document.getElementById("audioRaw"), document.getElementById("audioMixed")].every((a) => a.duration > 0));
+      // Seek RAW to 12 s, switch: MRKLL continues from the same position, and back.
+      await page.evaluate(() => { document.getElementById("audioRaw").currentTime = 12; });
+      await page.click("#mixedBtn");
+      assert.equal(await version(), "mrkll");
+      await page.waitForTimeout(400); // the thumb transition
+      assert.equal(await thumb(), "rgb(255, 26, 26)", "MRKLL selected: red");
+      assert.notEqual(rawThumb, "rgb(255, 26, 26)", "RAW selected: neutral, not red");
+      assert.ok(Math.abs(await page.evaluate(() => document.getElementById("audioMixed").currentTime) - 12) < 0.3, "same position on MRKLL");
+      await page.keyboard.press("Shift+Tab"); // RAW is reachable from the keyboard
+      assert.equal(await page.evaluate(() => document.activeElement.id), "rawBtn");
+      await page.keyboard.press("Enter");
+      assert.equal(await version(), "raw");
+      assert.ok(Math.abs(await page.evaluate(() => document.getElementById("audioRaw").currentTime) - 12) < 0.3, "same position back on RAW");
+      // Both buttons fit side by side; the switch spans the player.
+      const [a, b, bar] = await Promise.all(["#rawBtn", "#mixedBtn", ".ab-versions"].map((sel) => page.locator(sel).boundingBox()));
+      assert.ok(Math.abs(a.y - b.y) < 1 && b.x > a.x, "side by side");
+      assert.ok(a.height >= 60, `primary control is large (${a.height}px)`);
+      assert.ok(bar.width <= viewport.width - 20, "no overflow");
+      assert.equal(await page.isVisible("#abStatus"), false, "no message while the files load");
+      // A missing file: honest message, nothing playing.
+      await page.evaluate(() => { const r = document.getElementById("audioRaw"); r.src = "audio/missing-demo.mp3"; r.load(); });
+      await page.waitForFunction(() => /could not be loaded/.test(document.getElementById("abStatus").textContent));
+      assert.equal(await page.isVisible("#abStatus"), true);
+      assert.equal(await page.getAttribute("#play", "aria-label"), "Play");
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+  });
+
+  await t.test("audio lab: Africa Song and Vocals play in RAW and MRKLL, and switching while playing keeps the position", async () => {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      const context = await browser.newContext({ viewport });
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.goto(`${server.base}/studios.html`);
+      // Only the two comparisons, Africa Song first.
+      assert.deepEqual(await page.$$eval(".audio-tab", (els) => els.map((e) => e.textContent.trim())), ["Africa Song", "Vocals"]);
+      // currentSrc is set by the browser's (asynchronous) resource selection after load().
+      const src = (id, file) => page.waitForFunction(([i, f]) => document.getElementById(i).currentSrc.endsWith(`audio/${f}`), [id, file]).then(() => true, () => false);
+      const playing = (id) => page.waitForFunction((i) => { const a = document.getElementById(i); return !a.paused && a.currentTime > 0.4; }, id, { timeout: 10000 });
+      for (const [tab, raw, mixed] of [["africasong", "africasongdemonotmix.mp3", "africasongdemomix.mp3"], ["vocals", "vocals-raw.mp3", "vocals-mixed.mp3"]]) {
+        if (tab !== "africasong") await page.click(`.audio-tab[data-demo='${tab}']`);
+        assert.ok(await src("audioRaw", raw), `${tab} RAW source`);
+        assert.ok(await src("audioMixed", mixed), `${tab} MRKLL source`);
+        assert.equal(await page.getAttribute(".ab-player", "data-version"), "raw");
+        await page.click("#play");
+        await playing("audioRaw");                       // RAW really plays
+        await page.click("#mixedBtn");                   // switch while playing
+        await playing("audioMixed");                     // MRKLL really plays
+        const [r, m] = await page.evaluate(() => [document.getElementById("audioRaw"), document.getElementById("audioMixed")].map((a) => [a.paused, a.currentTime]));
+        assert.equal(r[0], true, "RAW paused after the switch");
+        assert.ok(Math.abs(m[1] - r[1]) < 0.5, `${tab}: MRKLL continues from the RAW position (${r[1]} → ${m[1]})`);
+        assert.equal(await page.getAttribute("#play", "aria-label"), "Pause");
+        await page.click("#play");
+        assert.equal(await page.getAttribute("#play", "aria-label"), "Play");
+        assert.equal(await page.isVisible("#abStatus"), false, `${tab}: no error message`);
+      }
+      // Loudness note follows the measurements: not matched on Africa Song, matched on Vocals.
+      assert.match(await page.textContent("#abHonest"), /within 1 LU, measured/);
+      await page.click(".audio-tab[data-demo='africasong']");
+      assert.match(await page.textContent("#abHonest"), /not matched.*2\.6 LU louder/);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
   });
 
   const menuState = (page) => page.evaluate(() => {

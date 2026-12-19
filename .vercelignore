@@ -19,3 +19,8 @@ node_modules/
 # Photo deliveries as received (full size, some with location metadata or
 # screenshots): never served. The site uses the prepared copies above.
 /public/images/incoming/
+
+# Old Audio Lab demo, replaced by Africa Song: no public page loads it
+# (still referenced only by the legacy js/recording.js and /old/). Kept in the repo.
+/audio/fulltrack-raw.mp3
+/audio/fulltrack-mixed.mp3
