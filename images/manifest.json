@@ -12,7 +12,7 @@
     "IMG-01": {
       "page": "Home",
       "section": "Studio band (below the hero)",
-      "subject": "Wide view of the MRKLL control room during a real session: engineer at the desk, artist visible in the background.",
+      "subject": "A vocalist recording at the microphone with headphones in the MRKLL room.",
       "direction": "Low-key, natural light from monitors and the room's red LED only. No staged poses, no added effects.",
       "ratio": {
         "desktop": "21:9",
@@ -27,13 +27,13 @@
         "mobile": "Tight on the engineer and the desk; monitors in the upper half."
       },
       "file": "IMG-01-home-studio-band",
-      "alt": "Artists and engineer during a recording session in the MRKLL control room",
+      "alt": "Vocalist recording at the microphone with headphones at MRKLL Studios",
       "status": "final",
       "position": {
-        "desktop": "50% 55%",
-        "mobile": "48% 50%"
+        "desktop": "50% 38%",
+        "mobile": "62% 45%"
       },
-      "note": "Original MRKLL photograph (public/images/incoming/1 (1).jpg, commit e33426f). No retouching; framing by CSS position. Only 1024 px wide: replace with the full-resolution original when available."
+      "note": "Original MRKLL photograph (images/recording.jpg, 3635 × 3004), metadata dropped, no retouching. Replaces the session photo with shirtless people. Same photograph as the Recording hero (IMG-11) and the Studios recording card (IMG-07): the only other high-resolution horizontal original with a professional look."
     },
     "IMG-02": {
       "page": "Home",
@@ -79,14 +79,28 @@
     "IMG-04": {
       "page": "Home",
       "section": "Divisions — Live",
-      "subject": "A real MRKLL live performance: performer behind hardware, audience in silhouette.",
+      "subject": "The MRKLL LIVE identity: the logo above a stage of synthesizers and speaker stacks, no audience.",
       "direction": "Available stage light; red and white only.",
-      "ratio": { "desktop": "4:5", "mobile": "4:5" },
-      "size": { "desktop": "1200 × 1500", "mobile": "1080 × 1350" },
-      "crop": { "desktop": "Performer centred.", "mobile": "Same crop." },
+      "ratio": {
+        "desktop": "4:5",
+        "mobile": "4:5"
+      },
+      "size": {
+        "desktop": "1200 × 1500",
+        "mobile": "1080 × 1350"
+      },
+      "crop": {
+        "desktop": "Performer centred.",
+        "mobile": "Same crop."
+      },
       "file": "IMG-04-home-live",
-      "alt": "MRKLL live performance",
-      "status": "placeholder"
+      "alt": "MRKLL LIVE: the logo above the stage",
+      "status": "final",
+      "position": {
+        "desktop": "50% 50%",
+        "mobile": "50% 50%"
+      },
+      "note": "Cover of Presentation_MRKLL_Live.pdf (MRKLL LIVE presentation supplied by MRKLL), page 1: a concept render, not a photograph of an event. 4:5 centre crop of the 1536 × 1024 image, no other change. Replace with a real MRKLL LIVE photograph when there is one."
     },
     "IMG-05": {
       "page": "Home",
@@ -323,7 +337,7 @@
       "size": { "desktop": "2560 × 1440", "mobile": "1080 × 1350" },
       "crop": { "desktop": "Performer in the right half.", "mobile": "Performer centred." },
       "file": "IMG-17-live-hero",
-      "alt": "MRKLL live performance",
+      "alt": "MRKLL LIVE: a performer at a wall of synthesizers in red light",
       "status": "interim",
       "interim": { "desktop": "images/opt/music-created-in-the-moment", "mobile": "images/opt/music-created-in-the-moment" },
       "position": { "desktop": "50% 45%", "mobile": "50% 45%" },
@@ -338,7 +352,7 @@
       "size": { "desktop": "2400 × 1600", "mobile": "1080 × 1350" },
       "crop": { "desktop": "Hands in the centre.", "mobile": "Hands centred." },
       "file": "IMG-18-live-hardware",
-      "alt": "Hardware played live during an MRKLL set",
+      "alt": "Human + machine: a human hand and a robotic hand on drum machines and synthesizers",
       "status": "interim",
       "interim": { "desktop": "images/opt/human-machine", "mobile": "images/opt/human-machine" },
       "position": { "desktop": "55% 50%", "mobile": "55% 50%" },
@@ -507,19 +521,33 @@
     "IMG-31": {
       "page": "Records",
       "section": "Artist journey",
-      "subject": "An MRKLL artist at work: writing, rehearsing or recording with the team.",
+      "subject": "An engineer at the desk working with an artist in the MRKLL room.",
       "direction": "Natural studio light, documentary; real session, no staged poses.",
-      "ratio": { "desktop": "3:2", "mobile": "4:5" },
-      "size": { "desktop": "2400 × 1600", "mobile": "1080 × 1350" },
-      "crop": { "desktop": "Artist in the right half.", "mobile": "Artist centred." },
-      "file": "IMG-31-records-journey",
-      "alt": "An artist working with the MRKLL team",
-      "status": "placeholder"
+      "ratio": {
+        "desktop": "3:2",
+        "mobile": "4:5"
+      },
+      "size": {
+        "desktop": "2400 × 1600",
+        "mobile": "1080 × 1350"
+      },
+      "crop": {
+        "desktop": "Artist in the right half.",
+        "mobile": "Artist centred."
+      },
+      "file": "IMG-31-records-collaboration",
+      "alt": "An engineer at the desk working with an artist at MRKLL",
+      "status": "final",
+      "position": {
+        "desktop": "50% 45%",
+        "mobile": "40% 50%"
+      },
+      "note": "Original MRKLL photograph (public/images/incoming/1(1).jpg, 1254 × 1254, commit e33426f). No retouching. Also used on the Studios mixing card (IMG-08)."
     },
     "IMG-32": {
       "page": "Home",
       "section": "Hero — main visual behind the MRKLL wordmark",
-      "subject": "The defining MRKLL image: the control room or the live rig at night, one strong silhouette or object, deep blacks and the MRKLL red.",
+      "subject": "The whole MRKLL Studios room seen from a distance: desk, monitor, Yamaha HS7, microphone and guitar, people at work under the red ceiling light.",
       "direction": "Dark, cinematic, minimal. Keep the lower third calm and dark: the white MRKLL wordmark, the motto and the buttons sit there. No text, logos or watermarks in the image.",
       "ratio": {
         "desktop": "16:9",
@@ -534,18 +562,18 @@
         "mobile": "Subject in the upper half; lower 45% dark for the wordmark and buttons."
       },
       "file": "IMG-32-home-hero",
-      "alt": "Artist at the microphone during a session at MRKLL Studios",
+      "alt": "Wide view of the MRKLL Studios room during a session",
       "status": "final",
       "position": {
-        "desktop": "50% 50%",
-        "mobile": "60% 50%"
+        "desktop": "50% 45%",
+        "mobile": "50% 50%"
       },
-      "note": "Original MRKLL photograph (public/images/incoming/FF6.jpg, commit e33426f). No retouching; desktop = 16:9 crop of the 4000 × 6000 original, mobile = full frame. Replaces the interim console image, which showed equipment MRKLL does not have."
+      "note": "Original MRKLL photograph (images/studios-desktop.jpg, 5629 × 3836, no location data). Desktop = full frame resized to 4000 px; mobile = 9:16 crop around the desk. No retouching. Chosen for the room and its atmosphere; the hero copy names all four divisions so MRKLL does not read as a studio only. Same photograph as the Studios hero (IMG-06)."
     },
     "IMG-33": {
       "page": "Live",
-      "section": "06 — The creative stage",
-      "subject": "The MRKLL LIVE stage set up: synthesizers, drum machines, sequencers and effects arranged as one instrument, wide.",
+      "section": "The stage (second image, before the final section)",
+      "subject": "The MRKLL LIVE identity: the logo above a stage of synthesizers and speaker stacks, no audience.",
       "direction": "Red stage light and haze, no audience needed. Real equipment only.",
       "ratio": {
         "desktop": "3:2",
@@ -559,9 +587,14 @@
         "desktop": "The whole set in frame, centred.",
         "mobile": "Centre of the set."
       },
-      "file": "IMG-33-live-stage",
-      "alt": "The MRKLL LIVE stage: synthesizers, drum machines and effects",
-      "status": "placeholder"
+      "file": "IMG-33-live-cover",
+      "alt": "MRKLL LIVE: the logo above the stage, a new form of electronic performance",
+      "status": "final",
+      "position": {
+        "desktop": "50% 50%",
+        "mobile": "50% 45%"
+      },
+      "note": "Cover of Presentation_MRKLL_Live.pdf (MRKLL LIVE presentation supplied by MRKLL), page 1: a concept render, not a photograph of an event. Full 1536 × 1024 frame, no change. Replace with a real MRKLL LIVE photograph when there is one."
     },
     "IMG-34": {
       "page": "Live",
@@ -582,7 +615,8 @@
       },
       "file": "IMG-34-live-sound",
       "alt": "Speakers of the MRKLL LIVE sound system",
-      "status": "placeholder"
+      "status": "placeholder",
+      "note": "Not on the page since the LIVE page was shortened (the sound chapter is folded into \"Created in the moment\"). Kept for a future real photograph."
     },
     "IMG-35": {
       "page": "Live",
