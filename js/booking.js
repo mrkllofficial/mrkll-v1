@@ -331,9 +331,13 @@
     return request(url).then(function (r) {
       if (seq !== state.loadSeq) return;
       setLoading(false);
-      if (r.status === 200 && r.json && r.json.package && r.json.package.bookableOnline === false) {
-        // The stored price differs from the published one: no online
-        // payment (the server refuses it too), a request instead.
+      if (r.status === 200 && r.json && r.json.package && (r.json.package.requestable === false
+          || (r.json.package.requestable === undefined && r.json.package.bookableOnline === false))) {
+        // The stored package no longer matches the published one in a way
+        // that changes the availability (length), or online payments are on
+        // and the stored price differs: no calendar, a request form instead.
+        // A price-only difference with payments off keeps the calendar
+        // (the request carries the catalogue price).
         state.problem = core.availabilityError(503, "PRICE_CONFIG_MISMATCH");
         state.problem.diagnostic = core.diagnosticText(r.json.priceCheck);
         state.days = [];

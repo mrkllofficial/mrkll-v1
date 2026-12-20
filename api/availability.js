@@ -28,9 +28,12 @@
 // price catalogue (api/_lib/catalog.js), with the VAT it contains
 // (netCents + taxCents = priceCents, taxBps). If the price stored in the
 // booking database differs from the catalogue, `package.bookableOnline` is
-// false: the room calendar is still served (Studio Rental requests use it),
-// but the checkout page offers a request instead of a payment, and
-// POST /api/create-checkout-session refuses (PRICE_CONFIG_MISMATCH).
+// false and POST /api/create-checkout-session refuses (PRICE_CONFIG_MISMATCH).
+// `package.requestable` says whether the Recording page may use the calendar
+// for a WhatsApp request: yes for a price-only difference while online
+// payments are off (a request carries the catalogue price, and confirming it
+// books that price); no when the stored length differs (the availability
+// would be wrong) or when online payments are on.
 // Outside Production `priceCheck` names the difference (never a secret).
 //
 // Outside Production, CONFIG_ERROR carries `detail` (which variable is
@@ -46,6 +49,7 @@ const { ConfigError } = require("./_lib/config");
 const { isProduction, classifyDataError, presentAliases } = require("./_lib/diagnostics");
 const db = require("./_lib/db");
 const catalog = require("./_lib/catalog");
+const { onlinePaymentsEnabled } = require("./_lib/payments-gate");
 
 const DAY_STATUSES = new Set(["available", "unavailable", "closed", "past", "out_of_range"]);
 
@@ -151,7 +155,15 @@ function createAvailabilityHandler({
         return sendError(res, 404, "PACKAGE_NOT_FOUND", "This session package does not exist.");
       }
       const mismatch = catalog.recordingMismatch(pkg);
-      if (mismatch) log("error", "availability_price_mismatch", { packageId, reason: mismatch });
+      // A stored PRICE that differs from the catalogue only matters for an
+      // online payment (which charges the stored amount): requests always
+      // carry the catalogue price, and confirming one books that price. So
+      // while online payments are off the calendar stays open. A different
+      // LENGTH (or a missing package) changes the availability itself and
+      // always closes the calendar.
+      const priceOnly = mismatch === "price_differs_from_catalogue";
+      const requestable = !mismatch || (priceOnly && !onlinePaymentsEnabled(env));
+      if (mismatch) log("error", "availability_price_mismatch", { packageId, reason: mismatch, requestable });
       const price = catalog.recordingPrice(pkg.id);
       if (!settings || !isValidTimeZone(settings.timezone)) {
         throw new Error("Studio settings missing or invalid");
@@ -189,10 +201,15 @@ function createAvailabilityHandler({
           taxCents: price ? price.taxCents : null,
           taxBps: price ? price.taxBps : null,
           currency: String(pkg.currency).toUpperCase(),
+          // online payment possible with this stored price
           bookableOnline: !mismatch,
+          // the calendar and a WhatsApp request can be used
+          requestable,
         },
         ...(mismatch && !isProduction(env)
-          ? { priceCheck: { reason: "price_config_mismatch", detail: `Package ${packageId}: ${mismatch.replace(/_/g, " ")} (apply migrations 20261220000000_vat_inclusive_89.sql, 20261221000000_final_catalogue.sql and 20261222000000_recording_progressive_prices.sql)` } }
+          ? { priceCheck: { reason: "price_config_mismatch", requestable,
+            detail: priceOnly ? catalog.recordingDriftDetail(packageId, pkg.price_cents)
+              : `Package ${packageId}: ${mismatch.replace(/_/g, " ")} (check supabase/status.sql)` } }
           : {}),
         days: rows.map((row) => mapDay(row, occByDate)),
       });

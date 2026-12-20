@@ -102,7 +102,7 @@ rows(n, step, status, detail) as (
   select 17, 'migration 7: mix & master portal (links, analysis, review)',
          case when to_regclass('public.mix_access_tokens') is not null then 'APPLIED' else 'NOT APPLIED' end,
          null
-  -- Migrations 8-13 and the data they touch. Queries on tables that may not
+  -- Migrations 8-14 and the data they touch. Queries on tables that may not
   -- exist yet run through query_to_xml (parsed only when executed), so this
   -- file works at every stage. Counts only: no personal data.
   union all
@@ -161,6 +161,22 @@ rows(n, step, status, detail) as (
   select 25, 'orders marked paid without an online payment',
          case when to_regclass('public.mix_orders') is null then 'n/a'
               else (xpath('/row/v/text()', query_to_xml($q$select count(*) as v from public.mix_orders where (status = 'paid' and stripe_payment_intent_id is null) or (status <> 'paid' and amount_paid_cents is not null and status not in ('refunded', 'needs_review'))$q$, false, true, '')))[1]::text end,
+         null
+  union all
+  select 26, 'migration 14: inquiries and clients (4 tables, RLS on, inquiry_create)',
+         case when to_regclass('public.inquiries') is not null and to_regclass('public.clients') is not null
+               and to_regclass('public.inquiry_emails') is not null and to_regclass('public.client_notes') is not null
+               and exists (select 1 from pg_proc where proname = 'inquiry_create' and pronamespace = 'public'::regnamespace)
+               and (select count(*) from pg_class where relnamespace = 'public'::regnamespace and relrowsecurity
+                     and relname in ('inquiries', 'clients', 'inquiry_emails', 'client_notes')) = 4
+              then 'APPLIED'
+              when to_regclass('public.inquiries') is null and to_regclass('public.clients') is null then 'NOT APPLIED'
+              else 'PARTIAL' end,
+         null
+  union all
+  select 27, 'inquiries stored',
+         case when to_regclass('public.inquiries') is null then 'n/a'
+              else (xpath('/row/v/text()', query_to_xml($q$select count(*) as v from public.inquiries$q$, false, true, '')))[1]::text end,
          null
 )
 select n as "#", step, status, detail from rows order by n;

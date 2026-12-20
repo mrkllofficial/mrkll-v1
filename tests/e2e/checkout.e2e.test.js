@@ -543,7 +543,12 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await page.context().close();
   });
 
-  await t.test("stored price different from the published one: no payment offered, a request instead", async () => {
+  // A drift the request flow cannot absorb (a stored duration that differs,
+  // or any price drift while online payments are on): the server answers
+  // requestable: false and the calendar is paused. A price-only drift with
+  // payments off keeps the calendar — see booking-matrix.e2e.test.js, which
+  // puts the Staging (migration 12) price in the real database.
+  await t.test("blocking configuration drift (requestable: false): no payment offered, a request instead", async () => {
     const context = await newCustomer({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
     await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
@@ -551,7 +556,8 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
       const real = await route.fetch();
       const json = await real.json();
       json.package.bookableOnline = false;
-      json.priceCheck = { reason: "price_config_mismatch", detail: "Package pro: price differs from catalogue" };
+      json.package.requestable = false;
+      json.priceCheck = { reason: "price_config_mismatch", requestable: false, detail: "Package pro: duration differs from catalogue (check supabase/status.sql)" };
       await route.fulfill({ response: real, json });
     });
     const created = server.log.create.length;

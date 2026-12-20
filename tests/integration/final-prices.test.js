@@ -78,7 +78,8 @@ test("migrations 8, 11, 12 and 13: final prices, VAT included, ending in ,89", {
       assert.equal(before.status, 200);
       assert.equal(before.json.package.bookableOnline, false, "no online booking at a price the site does not show");
       assert.equal(before.json.package.priceCents, 11989, "the published price is shown, never the stored one");
-      assert.match(before.json.priceCheck ? before.json.priceCheck.detail : "", /Package pro: price differs from catalogue/, "the Preview diagnostic seen before the migrations");
+      assert.match(before.json.priceCheck ? before.json.priceCheck.detail : "", /Package pro: stored €200\.00, catalogue €119\.89\. Left by the original seed \(before migration 8\)\. Still to apply: 20261217000000_final_prices\.sql/, "the Preview diagnostic seen before the migrations");
+      assert.equal(before.json.package.requestable, true, "payments off: requests still use the calendar, at the catalogue price");
 
       await admin.query(M8);
       assert.deepEqual(await prices(), afterM8);
@@ -94,7 +95,7 @@ test("migrations 8, 11, 12 and 13: final prices, VAT included, ending in ,89", {
       assert.deepEqual(await mix(), MIX_M11);
       const starterAt6989 = await invoke(availability, { query: { package: "starter" } });
       assert.equal(starterAt6989.json.package.bookableOnline, false, "€69.89 is not the final Starter price");
-      assert.match(starterAt6989.json.priceCheck.detail, /Package starter: price differs from catalogue \(apply migrations 20261220000000_vat_inclusive_89\.sql, 20261221000000_final_catalogue\.sql and 20261222000000_recording_progressive_prices\.sql\)/);
+      assert.match(starterAt6989.json.priceCheck.detail, /Package starter: stored €69\.89, catalogue €64\.89\. Left by migration 11\. Still to apply: 20261221000000_final_catalogue\.sql \(migration 12\), 20261222000000_recording_progressive_prices\.sql \(migration 13\)\./);
 
       await admin.query(M12);
       assert.deepEqual(await prices(), afterM12);
@@ -105,7 +106,10 @@ test("migrations 8, 11, 12 and 13: final prices, VAT included, ending in ,89", {
       const proAt12989 = await invoke(availability, { query: { package: "pro" } });
       assert.equal(proAt12989.json.package.bookableOnline, false, "€129.89 is not the confirmed Pro price any more");
       assert.equal(proAt12989.json.package.priceCents, 11989, "the published price is shown, never the stored one");
-      assert.match(proAt12989.json.priceCheck.detail, /Package pro: price differs from catalogue/);
+      // This is the state of Staging today (migration 12 applied, 13 not): only migration 13 is named as certainly missing.
+      assert.match(proAt12989.json.priceCheck.detail, /Package pro: stored €129\.89, catalogue €119\.89\. Left by migration 11 or migration 12\. Still to apply: 20261222000000_recording_progressive_prices\.sql \(migration 13\)/);
+      assert.equal(proAt12989.json.package.requestable, true, "the Recording Pro calendar stays usable for requests");
+      assert.ok(proAt12989.json.days.some((d) => d.slots && d.slots.some((x) => x.available)), "real bookable times");
 
       await admin.query(M13);
       assert.deepEqual(await prices(), expected);

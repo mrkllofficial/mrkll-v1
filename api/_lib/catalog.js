@@ -114,9 +114,37 @@ function recordingMismatch(row) {
   return null;
 }
 
+// Recording prices as each booking-database migration left them, in order
+// (cents, VAT included). Used only to say WHICH migrations a database with
+// an older stored price is still missing; never to sell anything.
+const RECORDING_PRICE_HISTORY = [
+  { step: "the original seed (before migration 8)", file: null, prices: { starter: 12000, pro: 20000, legend: 28000 } },
+  { step: "migration 8", file: "20261217000000_final_prices.sql", prices: { starter: 6990, pro: 12990, legend: 18990 } },
+  { step: "migration 11", file: "20261220000000_vat_inclusive_89.sql", prices: { starter: 6989, pro: 12989, legend: 18989 } },
+  { step: "migration 12", file: "20261221000000_final_catalogue.sql", prices: { starter: 6489, pro: 12989, legend: 18989 } },
+  { step: "migration 13", file: "20261222000000_recording_progressive_prices.sql", prices: { starter: 6489, pro: 11989, legend: 16989 } },
+];
+
+// Value-free explanation of a stored Recording price that differs from the
+// catalogue: which migration left it, which migrations are certainly still
+// missing, and which may be (when two steps leave the same price).
+function recordingDriftDetail(packageId, storedCents) {
+  const stored = Number(storedCents);
+  const hits = RECORDING_PRICE_HISTORY.map((h, i) => (h.prices[packageId] === stored ? i : -1)).filter((i) => i >= 0);
+  const p = Object.prototype.hasOwnProperty.call(RECORDING, packageId) ? RECORDING[packageId] : null;
+  const head = `Package ${packageId}: stored ${euros(stored)}, catalogue ${p ? euros(p.grossCents) : "none"}.`;
+  if (!hits.length) return `${head} This stored price was never set by a migration (changed by hand?): check supabase/status.sql.`;
+  const last = hits[hits.length - 1];
+  const name = (h) => `${h.file} (${h.step})`;
+  const missing = RECORDING_PRICE_HISTORY.slice(last + 1).filter((h) => h.file).map(name);
+  const maybe = RECORDING_PRICE_HISTORY.slice(hits[0] + 1, last + 1).filter((h) => h.file).map(name);
+  return `${head} Left by ${hits.map((i) => RECORDING_PRICE_HISTORY[i].step).join(" or ")}. Still to apply: ${missing.join(", ") || "none"}`
+    + (maybe.length ? `; also ${maybe.join(", ")} if supabase/status.sql does not show it applied.` : ".");
+}
+
 // "€64.89" (always two decimals).
 function euros(cents) {
   return `€${(cents / 100).toFixed(2)}`;
 }
 
-module.exports = { STUDIO_MAX_PEOPLE, TAX, RECORDING, RENTAL, MIX, allPrices, splitGross, fromNet, recordingPrice, recordingMismatch, rentalPrice, mixPrice, euros };
+module.exports = { STUDIO_MAX_PEOPLE, TAX, RECORDING, RENTAL, MIX, allPrices, splitGross, fromNet, recordingPrice, recordingMismatch, recordingDriftDetail, RECORDING_PRICE_HISTORY, rentalPrice, mixPrice, euros };

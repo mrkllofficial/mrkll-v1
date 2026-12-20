@@ -83,7 +83,7 @@ test("availability API against the real database", { skip: !DB_URL && "TEST_DATA
     for (const [id, [name, minutes, cents]] of Object.entries(expected)) {
       const r = await get({ package: id });
       const net = Math.round((cents * 10000) / 12100);
-      assert.deepEqual(r.json.package, { id, name, durationMinutes: minutes, priceCents: cents, netCents: net, taxCents: cents - net, taxBps: 2100, currency: "EUR", bookableOnline: true });
+      assert.deepEqual(r.json.package, { id, name, durationMinutes: minutes, priceCents: cents, netCents: net, taxCents: cents - net, taxBps: 2100, currency: "EUR", bookableOnline: true, requestable: true });
     }
     assert.equal((await get({ package: "vip" })).status, 404);
   });

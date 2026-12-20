@@ -81,16 +81,35 @@ be invoiced manually.
 If the price stored in the booking database differs from the catalogue:
 
 - `GET /api/availability` still serves the room calendar, with
-  `package.bookableOnline: false`, the published price and the diagnostic
-  "Package pro: price differs from catalogue (apply migrations
-  20261220000000_vat_inclusive_89.sql, 20261221000000_final_catalogue.sql and
-  20261222000000_recording_progressive_prices.sql)"
-  (`priceCheck`);
-- the checkout page says online booking for this session is paused while
-  prices are updated — the WhatsApp request still works;
-- `POST /api/create-checkout-session` refuses with `503 PRICE_CONFIG_MISMATCH`.
+  `package.bookableOnline: false` (no online payment with that stored
+  price), `package.requestable` and the published (catalogue) price. Outside
+  Production it adds a `priceCheck` diagnostic that names the migrations
+  still missing, worked out from the stored amount
+  (`catalog.recordingDriftDetail`), e.g. "Package pro: stored €129.89,
+  catalogue €119.89. Left by migration 11 or migration 12. Still to apply:
+  20261222000000_recording_progressive_prices.sql (migration 13) …";
+- **price-only drift, online payments off** (`ONLINE_PAYMENTS` not
+  `enabled`, the WhatsApp-first site): `requestable: true` — the calendar
+  stays open and requests work normally. A request always stores the
+  catalogue price (`booking_requests.gross_cents`), and staff confirmation
+  books that price (`request_confirm` uses the request's price, never
+  `packages.price_cents`), so the stale stored amount is never shown,
+  stored or charged. This is the Staging state while migration 13 is not
+  applied (Pro €129.89, Legend €189.89 stored);
+- **a different stored duration, or any price drift with online payments
+  on**: `requestable: false` — the checkout page says online booking for
+  this session is paused while prices are updated, and offers the project
+  request form instead;
+- `POST /api/create-checkout-session` refuses with `503 PRICE_CONFIG_MISMATCH`
+  in every drift case;
 - `mix_create_order` / `mix_confirm_request` refuse an amount that is not
   the catalogue's final price.
+
+Covered by `tests/unit/availability.test.js`,
+`tests/integration/final-prices.test.js` and, in a real browser on the
+real schema, `tests/e2e/booking-matrix.e2e.test.js` (Pro set to €129.89:
+calendar open, €119.89 shown, request and booking at €119.89, online
+payment refused).
 
 ### Database migrations for prices (approval required, NOT executed)
 
