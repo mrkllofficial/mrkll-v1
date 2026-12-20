@@ -1,9 +1,9 @@
 {
   "version": 1,
   "target": "staging",
-  "file": "supabase/inspect/rls_auto_enable.sql",
-  "sha256": "2e3be1cfc115c2f66b61b92c66490244029d5a47d9e34dc72a935020bbb4fe54",
-  "request_id": "staging-2026-12-14-rls-auto-enable",
-  "reason": "Read-only investigation of public.rls_auto_enable() (origin, code, privileges, references)",
+  "file": "supabase/migrations/20261222000000_recording_progressive_prices.sql",
+  "sha256": "ba06346a03f69656b76cd6d0c158f0a12c61b247d9beb7569ddc84faab751639",
+  "request_id": "staging-2026-12-20-m13",
+  "reason": "Apply migration 13 (20261222000000_recording_progressive_prices) to staging",
   "post_check": "status"
 }
