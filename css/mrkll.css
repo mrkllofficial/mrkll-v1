@@ -661,6 +661,9 @@ a:hover .media-zoom img, a:focus-visible .media-zoom img { transform: scale(1.03
 
 .hero--compact { padding: calc(var(--nav-h) + clamp(48px, 7vw, 96px)) 0 clamp(40px, 5vw, 64px); min-height: auto; }
 .hero--compact h1 { font-size: clamp(52px, 7.5vw, 112px); }
+/* Contact: a decorative speech bubble to the right of "Let's talk." */
+.talk-head { display: flex; align-items: center; gap: clamp(16px, 2.4vw, 36px); }
+.talk-icon { flex: none; width: clamp(60px, 7vw, 104px); height: auto; color: var(--red); }
 
 .band { padding-inline: var(--gutter); }
 .band .media { max-width: 1440px; margin-inline: auto; }
@@ -1613,6 +1616,25 @@ h2.title-s, .title-s { font-size: clamp(30px, 2.8vw, 40px); line-height: 1; -web
 .submit-layout { display: grid; gap: 40px; }
 @media (min-width: 1000px) { .submit-layout { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 72px; align-items: start; } }
 
+/* Records — "Serious work. No empty promises.": text only, on purpose.
+   Large type on black, a red hairline and three numbered principles. */
+.honest { position: relative; }
+.honest .statement-wrap { align-items: start; }
+.honest .statement { max-width: 13ch; padding-top: 28px; border-top: 2px solid var(--red); }
+.honest-points { display: grid; border-bottom: 1px solid var(--line); }
+.honest-points li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 16px;
+  padding-block: 18px;
+  border-top: 1px solid var(--line);
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--text);
+}
+.honest-index { font-family: var(--font-display); font-size: 30px; line-height: 1; letter-spacing: .02em; color: var(--red); }
+
 /* 11c — Mixing & Mastering orders: product pages, order, upload portal ---- */
 
 /* Price with VAT shown before payment (VAT-exclusive services). */
@@ -1997,7 +2019,10 @@ p.live-mono { margin-block: 8px; }
 .drop-item h3 { font-family: var(--font-display); font-weight: 400; font-size: clamp(40px, 4vw, 64px); line-height: .95; text-transform: uppercase; color: var(--text); }
 .drop-item p:not(.drop-tag) { max-width: 46ch; color: var(--text-2); }
 .drop-tag { font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--red); }
-.drop-item .text-link { margin-top: 8px; }
+/* Image, tag, name, text, then the reservation button — kept on one line
+   across the two cards. */
+.drop-item { grid-template-rows: auto auto auto 1fr auto; }
+.drop-item > .btn { margin-top: 8px; justify-self: stretch; }
 
 /* Studios — USB-C workflow: four short facts (static, not clickable). */
 .usbc { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }

@@ -13,8 +13,10 @@
         link the customer presses, with the request written out
         (reference included); the customer presses Send in WhatsApp.
         This page cannot see whether it was sent.
-   WhatsApp appears nowhere else on the site: no floating button and no
-   WhatsApp link before this final step. If registration fails, the page
+   WhatsApp appears nowhere else on the site — no floating button and no
+   WhatsApp link before this final step — with one exception: the Clothing
+   reservation links (clothingReservation below), where WhatsApp IS the
+   reservation channel and nothing is registered or paid on the website. If registration fails, the page
    says so plainly and still offers the same final action without a
    reference: MRKLL then identifies the request by hand.
 
@@ -196,6 +198,35 @@
   // https://wa.me/34644136936?text=<encoded message>
   function url(text) {
     return BASE_URL + "?text=" + encodeURIComponent(String(text || ""));
+  }
+
+  /* Clothing: the reservation request for one product, sent by the
+     customer on WhatsApp (clothing.html; the links are written into the
+     page by the site generator). Not a purchase, not an order, no
+     payment and no deposit.
+       spec = { product: "MRKLL Bandana",
+                size: "M",                     // only when sizes exist
+                imageUrl: "https://mrkll.com/images/opt/…jpg" }
+     The image is sent as a link in the text: WhatsApp does not attach
+     it (it may show a preview of the link). */
+  function clothingReservation(spec) {
+    var product = clean(spec && spec.product, 80);
+    var size = clean(spec && spec.size, 20);
+    var image = clean(spec && spec.imageUrl, 300);
+    if (!product) throw new Error("clothingReservation: product required");
+    var lines = [
+      "Hello MRKLL, I would like to express my interest in reserving the " + product + (size ? ", size " + size : "") + ".",
+      "I understand this is a reservation request and not a purchase or confirmed order. Please let me know the next steps.",
+    ];
+    if (/^https:\/\//.test(image)) {
+      lines.push("");
+      lines.push("Product image: " + image);
+    }
+    return lines.join("\n");
+  }
+
+  function clothingReservationUrl(spec) {
+    return url(clothingReservation(spec));
   }
 
   /* ---------- DOM helpers (browser only) ---------- */
@@ -590,6 +621,8 @@
     reference: reference,
     message: message,
     url: url,
+    clothingReservation: clothingReservation,
+    clothingReservationUrl: clothingReservationUrl,
     open: open,
     showPrepared: showPrepared,
     bindPreview: bindPreview,

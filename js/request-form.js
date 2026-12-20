@@ -1,15 +1,17 @@
-/* MRKLL — simple request forms (contact.html, records.html, clothing.html).
+/* MRKLL — simple request forms (contact.html, records.html).
 
    Every form with data-request-form is sent to POST /api/contact, the same
    endpoint and the same server-side checks as the booking request form
    (validation, honeypot, minimum fill time, rate limit, e-mail to the
    studio only; nothing is stored).
    - The service comes from data-service on the form, or from the
-     data-service of the chosen topic option.
+     data-service of the chosen option of the select named by
+     data-service-field (records.html: the role, artist or producer),
+     or of the chosen topic option (contact.html).
    - Fields with data-line="Label" are added to the message as
      "Label: value" lines, before the visitor's own message.
    - data-success on the form replaces the first sentence of the thank-you
-     message (e.g. the non-binding wording of the Clothing reservation). */
+     message (e.g. the Records introduction). */
 (function () {
   "use strict";
 
@@ -81,8 +83,8 @@
 
     function service() {
       if (form.getAttribute("data-service")) return form.getAttribute("data-service");
-      var topic = form.elements.topic;
-      var option = topic && topic.selectedOptions && topic.selectedOptions[0];
+      var picker = form.elements[form.getAttribute("data-service-field") || "topic"];
+      var option = picker && picker.selectedOptions && picker.selectedOptions[0];
       return option ? option.getAttribute("data-service") || "" : "";
     }
 

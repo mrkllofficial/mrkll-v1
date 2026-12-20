@@ -152,29 +152,75 @@
   </div>
 </section>
 
-<section class="section section--line" aria-labelledby="honest-title">
+<!-- 01 — For artists: rappers, singers and recording artists. -->
+<section class="section section--line" id="artists" aria-labelledby="artists-title">
   <div class="container split">
-    <div class="split-media" data-reveal><figure class="media ratio-3x2 m-ratio-4x5" data-img="IMG-31" style="--pos:50% 45%;--pos-m:40% 50%"><picture><source type="image/webp" srcset="images/opt/img-31-records-collaboration.webp"><img src="images/opt/img-31-records-collaboration.jpg" alt="An engineer at the desk working with an artist at MRKLL" width="1254" height="1254" loading="lazy" decoding="async"></picture></figure></div>
+    <div class="split-media" data-reveal><figure class="media ratio-4x5 m-ratio-4x5" data-img="IMG-40" style="--pos:50% 40%;--pos-m:50% 40%"><picture><source type="image/webp" srcset="images/opt/img-40-records-artist.webp"><img src="images/opt/img-40-records-artist.jpg" alt="An artist wearing headphones leans in during a session at MRKLL Studios, under red light" width="1131" height="1391" loading="lazy" decoding="async"></picture></figure></div>
     <div class="split-text stack-m" data-reveal>
-      <p class="eyebrow">An honest start</p>
-      <h2 id="honest-title">Serious work, no empty promises.</h2>
-      <p class="body-l">We don't promise record deals, streaming numbers or overnight success. What we offer is a serious creative environment, an experienced team and a clear plan — the work that gives your music its best chance.</p>
+      <p class="eyebrow">For rappers, singers and recording artists</p>
+      <h2 id="artists-title" class="title-m">Your sound. Your identity. <span class="accent">Your space.</span></h2>
+      <p class="body-l">Record your vocals in a professional room at MRKLL Studios, with an engineer beside you through the session — so you can focus on the performance.</p>
       <ul class="checklist">
-        <li>Your vision leads every decision</li>
-        <li>Everything agreed in writing before work starts</li>
-        <li>Not every project is a fit — when it is, we start with a conversation</li>
+        <li>Recording sessions for rap, vocals and full songs</li>
+        <li>Guidance on takes, sound and session flow when you want it</li>
+        <li>Time and space to develop your sound and work seriously</li>
       </ul>
+      <p><a class="inline-link" href="recording.html">Recording sessions and prices</a></p>
     </div>
   </div>
 </section>
 
+<!-- 02 — Serious work: text only, on purpose. -->
+<section class="section section--line honest" aria-labelledby="honest-title">
+  <div class="container statement-wrap">
+    <div class="stack-m" data-reveal>
+      <p class="eyebrow">An honest start</p>
+      <h2 id="honest-title" class="statement">Serious work. <span class="accent">No empty promises.</span></h2>
+    </div>
+    <div class="stack-m" data-reveal>
+      <p class="body-l">We don't promise record deals, streaming numbers or overnight success. What we offer is a serious creative environment, an experienced team and a clear plan — the work that gives your music its best chance.</p>
+      <ol class="honest-points">
+        <li><span class="honest-index">01</span>Your vision leads every decision</li>
+        <li><span class="honest-index">02</span>Everything agreed in writing before work starts</li>
+        <li><span class="honest-index">03</span>Not every project is a fit — when it is, we start with a conversation</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- 03 — Beatmakers, producers and sound designers: an invitation to
+     introduce themselves through the single form below (service
+     "producer" in /api/contact); nothing is promised. -->
+<section class="section section--line" id="producers" aria-labelledby="producers-title">
+  <div class="container split split--reverse">
+    <div class="split-media" data-reveal><figure class="media ratio-3x2 m-ratio-3x2" data-img="IMG-39" style="--pos:50% 50%;--pos-m:50% 50%"><picture><source type="image/webp" srcset="images/opt/img-39-records-producer.webp"><img src="images/opt/img-39-records-producer.jpg" alt="A producer playing a MIDI keyboard at MRKLL Studios" width="2000" height="1333" loading="lazy" decoding="async"></picture></figure></div>
+    <div class="split-text stack-m" data-reveal>
+      <p class="eyebrow">Producers · Beatmakers · Sound designers</p>
+      <h2 id="producers-title" class="title-m">Are you a <span class="accent">beatmaker?</span></h2>
+      <p class="body-l">MRKLL is always interested in discovering creative people. If you make beats, produce music or design sound, introduce yourself and share your work.</p>
+      <ul class="checklist">
+        <li>Share beats, instrumentals and productions</li>
+        <li>Share samples and drum kits</li>
+        <li>Explore possible collaborations with MRKLL</li>
+      </ul>
+      <p class="note">Every introduction is listened to, but sending your work does not create a contract, a signing, a placement or a commitment to use it. Anything beyond a conversation is agreed separately, in writing.</p>
+      <p><a class="inline-link" href="#submit">Introduce yourself below</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- 04 — The one contact form of the page, for artists and producers.
+     The role chosen sets the /api/contact service: artists → "records"
+     (Records — Artist Submission), producers, beatmakers and sound
+     designers → "producer" (Records — Producer Network). E-mail only,
+     no files uploaded. -->
 <section class="section section--line" id="submit" aria-labelledby="submit-title">
   <div class="container">
     <div class="submit-layout">
       <div class="submit-intro stack-m">
-        <p class="eyebrow">Submit your project</p>
+        <p class="eyebrow">Artists and producers</p>
         <h2 id="submit-title" class="title-m">Introduce yourself.</h2>
-        <p class="body-l">Tell us who you are, what you are working on and where we can listen. Links to private streams, cloud folders or released music are all welcome.</p>
+        <p class="body-l">Tell us who you are, what you make and where we can listen. Links to private streams, cloud folders, beats or released music are all welcome.</p>
         <ul class="checklist">
           <li>No files to upload: share links only</li>
           <li>We reply by e-mail when there is a fit</li>
@@ -182,10 +228,10 @@
         </ul>
       </div>
 
-      <form class="panel request-form" id="recordsForm" action="/api/contact" method="post" data-request-form data-service="records" novalidate>
+      <form class="panel request-form" id="recordsForm" action="/api/contact" method="post" data-request-form data-service-field="role" data-success="Thank you — your introduction has been sent. MRKLL listens to every submission and replies by e-mail when there is a fit." novalidate>
         <div class="form-grid">
           <div class="field">
-            <label for="rf-name">Artist or project name</label>
+            <label for="rf-name">Name, artist or producer name</label>
             <input type="text" id="rf-name" name="name" autocomplete="name" required minlength="2" maxlength="100">
           </div>
           <div class="field">
@@ -193,46 +239,51 @@
             <input type="email" id="rf-email" name="email" autocomplete="email" required maxlength="254">
           </div>
           <div class="field">
-            <label for="rf-phone">Phone <span class="optional">(optional)</span></label>
-            <input type="tel" id="rf-phone" name="phone" autocomplete="tel" pattern="[0-9\+\(\)\. \-]{6,30}" maxlength="30">
-          </div>
-          <div class="field">
-            <label for="rf-city">City and country <span class="optional">(optional)</span></label>
-            <input type="text" id="rf-city" name="city" data-line="City" maxlength="80">
+            <label for="rf-role">You are</label>
+            <select id="rf-role" name="role" data-line="Role" required>
+              <option value="">Choose…</option>
+              <option value="Rapper" data-service="records">Rapper</option>
+              <option value="Singer" data-service="records">Singer</option>
+              <option value="Artist or band" data-service="records">Artist or band</option>
+              <option value="Producer" data-service="producer">Producer</option>
+              <option value="Beatmaker" data-service="producer">Beatmaker</option>
+              <option value="Sound designer" data-service="producer">Sound designer</option>
+              <option value="Other" data-service="records">Other</option>
+            </select>
           </div>
           <div class="field">
             <label for="rf-genre">Genre or sound</label>
             <input type="text" id="rf-genre" name="genre" data-line="Genre" required minlength="2" maxlength="80">
           </div>
           <div class="field">
-            <label for="rf-type">Project</label>
-            <select id="rf-type" name="projectType">
-              <option value="Single">Single</option>
-              <option value="EP">EP</option>
-              <option value="Album">Album</option>
-              <option value="Other">Other / not sure yet</option>
-            </select>
+            <label for="rf-phone">Phone <span class="optional">(optional)</span></label>
+            <input type="tel" id="rf-phone" name="phone" autocomplete="tel" pattern="[0-9\+\(\)\. \-]{6,30}" maxlength="30">
+          </div>
+          <div class="field">
+            <label for="rf-city">City and country <span class="optional">(optional)</span></label>
+            <input type="text" id="rf-city" name="city" data-line="City" autocomplete="address-level2" maxlength="80">
           </div>
           <div class="field span-2">
-            <label for="rf-stage">Where is the project now?</label>
+            <label for="rf-stage">Where is your music now? <span class="optional">(optional)</span></label>
             <select id="rf-stage" name="stage" data-line="Stage">
+              <option value="">Choose…</option>
               <option value="Ideas and demos">Ideas and demos</option>
-              <option value="Songs written, not recorded">Songs written, not recorded</option>
+              <option value="Songs or beats ready, not recorded or released">Songs or beats ready, not recorded or released</option>
               <option value="Recorded, not released">Recorded, not released</option>
               <option value="Already releasing music">Already releasing music</option>
             </select>
           </div>
           <div class="field span-2">
-            <label for="rf-link1">Demo or music link</label>
+            <label for="rf-link1">Music link — demo, beats or productions</label>
             <input type="url" id="rf-link1" name="link1" data-line="Link" inputmode="url" placeholder="https://" required maxlength="300">
           </div>
           <div class="field span-2">
-            <label for="rf-link2">Another link <span class="optional">(optional — Instagram, streaming profile, video)</span></label>
+            <label for="rf-link2">Another link <span class="optional">(optional — Instagram, portfolio, streaming profile, samples or drum kits)</span></label>
             <input type="url" id="rf-link2" name="link2" data-line="Link" inputmode="url" placeholder="https://" maxlength="300">
           </div>
           <div class="field span-2">
-            <label for="rf-message">About you and your project</label>
-            <textarea id="rf-message" name="message" required minlength="10" maxlength="2000" placeholder="Who you are, what the project is about and what you would like to achieve."></textarea>
+            <label for="rf-message">About you and your music</label>
+            <textarea id="rf-message" name="message" required minlength="10" maxlength="2000" placeholder="Who you are, what you make and what you would like to do with MRKLL."></textarea>
           </div>
           <div class="form-trap" aria-hidden="true">
             <label for="rf-website">Website</label>
@@ -240,87 +291,10 @@
           </div>
         </div>
         <div class="form-actions">
-          <button type="submit" class="btn btn--primary">Submit your project</button>
+          <button type="submit" class="btn btn--primary">Send your introduction</button>
           <p class="form-status" role="status" aria-live="polite" data-form-status></p>
         </div>
-        <p class="summary-trust">Submitting a project does not create any obligation for you or for MRKLL.</p>
-      </form>
-    </div>
-  </div>
-</section>
-
-<!-- Producer Network: an expression of interest, e-mailed to MRKLL through
-     /api/contact (service "producer"); nothing is stored, no files are uploaded.
-     The image (records-producer.webp) has not been supplied yet. -->
-<section class="section section--line" id="producers" aria-labelledby="producers-title">
-  <div class="container">
-    <div class="submit-layout">
-      <div class="submit-intro stack-m">
-        <figure class="media ratio-3x2 m-ratio-3x2" data-img="IMG-39" style="--pos:50% 50%;--pos-m:50% 50%"><picture><source type="image/webp" srcset="images/opt/img-39-records-producer.webp"><img src="images/opt/img-39-records-producer.jpg" alt="A producer playing a MIDI keyboard at MRKLL Studios" width="2000" height="1333" loading="lazy" decoding="async"></picture></figure>
-        <p class="eyebrow">Producer Network</p>
-        <h2 id="producers-title" class="title-m">Create with <span class="accent">MRKLL.</span></h2>
-        <p class="body-l">A space for producers, beatmakers and sound designers to connect with MRKLL Records, share their sound and explore opportunities to contribute to future projects.</p>
-        <ul class="checklist">
-          <li>Introduce yourself and your sound</li>
-          <li>Share beats, instrumentals and productions</li>
-          <li>Share samples and drum material</li>
-          <li>Be considered for productions with artists who work with MRKLL</li>
-          <li>Build relationships across the MRKLL Records and Lab network</li>
-        </ul>
-        <p class="note">Submissions are expressions of interest, reviewed by MRKLL. Sending your work does not create a contract, a signing, a placement or a commitment to use it — anything beyond a conversation is agreed separately, in writing. Share links only; no files are uploaded here.</p>
-      </div>
-
-      <form class="panel request-form" id="producerForm" action="/api/contact" method="post" data-request-form data-service="producer" data-success="Thank you — your introduction has been sent. MRKLL reviews every submission and replies by e-mail when there is a fit." novalidate>
-        <div class="form-grid">
-          <div class="field">
-            <label for="pf-name">Name / artist or producer name</label>
-            <input type="text" id="pf-name" name="name" autocomplete="name" required minlength="2" maxlength="100">
-          </div>
-          <div class="field">
-            <label for="pf-email">Email</label>
-            <input type="email" id="pf-email" name="email" autocomplete="email" required maxlength="254">
-          </div>
-          <div class="field">
-            <label for="pf-location">Location</label>
-            <input type="text" id="pf-location" name="location" data-line="Location" autocomplete="address-level2" required minlength="2" maxlength="80">
-          </div>
-          <div class="field">
-            <label for="pf-role">Main role</label>
-            <select id="pf-role" name="role" data-line="Role" required>
-              <option value="">Choose…</option>
-              <option value="Producer">Producer</option>
-              <option value="Beatmaker">Beatmaker</option>
-              <option value="Sound designer">Sound designer</option>
-              <option value="Producer and engineer">Producer and engineer</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
-          <div class="field span-2">
-            <label for="pf-portfolio">Portfolio or social link</label>
-            <input type="url" id="pf-portfolio" name="portfolio" data-line="Portfolio" inputmode="url" placeholder="https://" required maxlength="300">
-          </div>
-          <div class="field span-2">
-            <label for="pf-link1">Music or production link</label>
-            <input type="url" id="pf-link1" name="link1" data-line="Music" inputmode="url" placeholder="https://" required maxlength="300">
-          </div>
-          <div class="field span-2">
-            <label for="pf-link2">Another link <span class="optional">(optional — beats, samples or drum kits)</span></label>
-            <input type="url" id="pf-link2" name="link2" data-line="Music" inputmode="url" placeholder="https://" maxlength="300">
-          </div>
-          <div class="field span-2">
-            <label for="pf-message">Message</label>
-            <textarea id="pf-message" name="message" required minlength="10" maxlength="2000" placeholder="Your sound, what you make and how you would like to work with MRKLL."></textarea>
-          </div>
-          <div class="form-trap" aria-hidden="true">
-            <label for="pf-website">Website</label>
-            <input type="text" id="pf-website" name="website" tabindex="-1" autocomplete="off">
-          </div>
-        </div>
-        <div class="form-actions">
-          <button type="submit" class="btn btn--primary">Submit your work</button>
-          <p class="form-status" role="status" aria-live="polite" data-form-status></p>
-        </div>
-        <p class="summary-trust">Free and without obligation for you or for MRKLL. Your details are used only to reply to you.</p>
+        <p class="summary-trust">Without obligation for you or for MRKLL. Sending your music does not create a contract, a signing or a commitment.</p>
       </form>
     </div>
   </div>

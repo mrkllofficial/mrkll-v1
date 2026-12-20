@@ -559,7 +559,7 @@
         "desktop": "50% 45%",
         "mobile": "40% 50%"
       },
-      "note": "Original MRKLL photograph (public/images/incoming/1(1).jpg, 1254 × 1254, commit e33426f). No retouching. Also used on the Studios mixing card (IMG-08)."
+      "note": "Original MRKLL photograph (public/images/incoming/1(1).jpg, 1254 × 1254, commit e33426f). No retouching. Not on any page since 2026-12-20: the Records \"Serious work, no empty promises.\" section became text-only and the Studios mixing card (IMG-08) shows the Mixing main visual. Kept as an approved photo for future use."
     },
     "IMG-32": {
       "page": "Home",
@@ -731,7 +731,7 @@
     },
     "IMG-39": {
       "page": "Records",
-      "section": "Producer Network",
+      "section": "Are you a beatmaker?",
       "subject": "A producer playing a MIDI keyboard in the studio.",
       "direction": "Real session, low light.",
       "ratio": { "desktop": "3:2", "mobile": "3:2" },
@@ -741,6 +741,23 @@
       "alt": "A producer playing a MIDI keyboard at MRKLL Studios",
       "status": "final",
       "note": "Original MRKLL photograph (records-producer.webp). Supplied by MRKLL in the conversation of 2026-12-20 (kept as received in public/images/incoming/2026-12-20-records-producer.jpg); identified by its content (the file name was not visible) and the match confirmed by MRKLL on 2026-12-20. Master: JPEG q95, pixels only, no metadata; no other change."
+    },
+    "IMG-40": {
+      "page": "Records",
+      "section": "For artists — Your sound. Your identity. Your space.",
+      "subject": "An artist in headphones leaning in during a session in the MRKLL room, under the red light.",
+      "direction": "Real session, low red light, film grain as supplied.",
+      "ratio": { "desktop": "4:5", "mobile": "4:5" },
+      "size": { "desktop": "1131 × 1391 (as supplied)", "mobile": "1131 × 1391" },
+      "crop": { "desktop": "Almost the whole frame: the artist, the headphones, the speakers and the guitar neck.", "mobile": "Same crop." },
+      "file": "IMG-40-records-artist",
+      "alt": "An artist wearing headphones leans in during a session at MRKLL Studios, under red light",
+      "status": "final",
+      "position": {
+        "desktop": "50% 40%",
+        "mobile": "50% 40%"
+      },
+      "note": "Original MRKLL photograph supplied by MRKLL in the conversation of 2026-12-20 (kept as received in public/images/incoming/2026-12-20-records-artist.jpg, 1131 × 1391, sRGB, no EXIF). Master: the original JPEG bytes with only the sRGB colour profile segment removed (lossless, pixels identical); the web JPEG is served without re-compression (see PRESERVE in scripts/optimize-images.py). No microphone is visible in the frame, so the alt text does not mention one."
     }
   }
 }

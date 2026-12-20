@@ -170,3 +170,25 @@ test("prices: final and VAT included — the breakdown is worked out backwards, 
   assert.match(text, /Total: €169\.89 \(VAT included\)\nof which VAT \(21 %\): €29\.49\nNet amount: €140\.40/);
   assert.doesNotMatch(text, /\+ VAT|excl\. VAT|plus VAT/i);
 });
+
+test("clothing reservation message: product, optional size, image link, not a purchase or confirmed order", () => {
+  const wa = require("../../js/whatsapp.js");
+  const text = wa.clothingReservation({ product: "MRKLL Sweatshirt", size: "M", imageUrl: "https://mrkll.com/images/opt/img-26-clothing-piece02.jpg" });
+  assert.equal(text, [
+    "Hello MRKLL, I would like to express my interest in reserving the MRKLL Sweatshirt, size M.",
+    "I understand this is a reservation request and not a purchase or confirmed order. Please let me know the next steps.",
+    "",
+    "Product image: https://mrkll.com/images/opt/img-26-clothing-piece02.jpg",
+  ].join("\n"));
+  // No size given: no size line; only an https image link is added.
+  const plain = wa.clothingReservation({ product: "MRKLL Bandana", imageUrl: "javascript:alert(1)" });
+  assert.ok(!/size/i.test(plain));
+  assert.ok(!/Product image|javascript/.test(plain));
+  // Control characters are removed; the link goes to the official number.
+  assert.ok(!/\u202e/.test(wa.clothingReservation({ product: "MRKLL\u202e Bandana" })));
+  const link = wa.clothingReservationUrl({ product: "MRKLL Bandana" });
+  assert.ok(link.startsWith("https://wa.me/34644136936?text="));
+  assert.equal(decodeURIComponent(link.split("?text=")[1]), wa.clothingReservation({ product: "MRKLL Bandana" }));
+  assert.ok(!/€|pay|deposit/i.test(text.replace("not a purchase or confirmed order", "")), "nothing about payment");
+  assert.throws(() => wa.clothingReservation({}), /product required/);
+});

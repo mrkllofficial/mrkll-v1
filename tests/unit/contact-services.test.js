@@ -23,11 +23,11 @@ test("producer and clothing are not project (WhatsApp booking) services", () => 
   for (const key of Object.keys(SERVICES)) if (key !== "producer" && key !== "clothing") assert.equal(PROJECT_SERVICES[key], SERVICES[key]);
 });
 
-test("acknowledgements: clothing is free and non-binding, producer makes no commitment", () => {
+test("acknowledgements: clothing is a reservation request, not a purchase or order; producer makes no commitment", () => {
   const clothing = templates.contact_ack({ serviceLabel: SERVICES.clothing, isClothing: true });
   const text = JSON.stringify(clothing);
-  assert.match(text, /free and non-binding/);
-  assert.match(text, /not a purchase/);
+  assert.match(text, /a reservation request, not an apparel purchase or order/);
+  assert.ok(!/\bfree\b|non-binding/i.test(text), "no 'free' or 'non-binding'");
   assert.ok(!/paid|payment received|order confirmed/i.test(text));
   const producer = JSON.stringify(templates.contact_ack({ serviceLabel: SERVICES.producer, isProducer: true }));
   assert.match(producer, /does not create any agreement, signing or commitment/);

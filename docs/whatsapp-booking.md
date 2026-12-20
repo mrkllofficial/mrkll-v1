@@ -18,6 +18,16 @@ no link). `tests/unit/site.test.js` and `tests/e2e/site.e2e.test.js`
 (“WhatsApp only at the final step”) check every page, on mobile and
 desktop.
 
+**One exception: Clothing reservations.** On `clothing.html` WhatsApp *is*
+the reservation channel. Each product has one **“Reserve via WhatsApp”**
+link (two in total), written into the page by the site generator
+(`{{clothing-reserve-url IMG-xx "Product"}}`) from
+`clothingReservation()` in `js/whatsapp.js`: the product name, the size
+when sizes exist, “a reservation request and not a purchase or confirmed
+order”, and the public URL of the product image (sent as a link; WhatsApp
+does not attach it). Nothing is registered, sold or paid on the website.
+The tests allow exactly these two links and nothing else.
+
 ## Journeys
 
 | Journey | Page | Script | What the customer chooses |

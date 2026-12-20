@@ -419,7 +419,7 @@ const templates = {
         ["Hello,", isRental
           ? "Thank you — we received your studio rental request. This is not a booking yet: we will check availability and reply by e-mail with the rental terms before any time is reserved."
           : isClothing
-            ? "Thank you — we received your interest in the first MRKLL Clothing drop. It is free and non-binding: it is not a purchase or an order, nothing is charged and no item is set aside. We will write to you with more information when the first drop is organised."
+            ? "Thank you — we received your interest in the first MRKLL Clothing drop. It is a reservation request, not an apparel purchase or order: nothing is charged and no item is set aside. We will write to you with more information when the first drop is organised."
             : isProducer
               ? "Thank you — we received your introduction to MRKLL Records. Every submission is listened to and reviewed by MRKLL; we reply by e-mail when there is a fit. A submission does not create any agreement, signing or commitment to use your work."
               : "Thank you — we received your request. We will reply by e-mail as soon as possible."],

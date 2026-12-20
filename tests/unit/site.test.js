@@ -316,7 +316,8 @@ test("first paint never depends on the external stylesheet: critical CSS is inli
 
 test("records, contact and clothing: honest content, working request forms", () => {
   const records = read("records.html");
-  assert.match(records, /<form[^>]*id="recordsForm"[^>]*data-request-form[^>]*data-service="records"|<form[^>]*data-service="records"[^>]*id="recordsForm"/);
+  assert.match(records, /<form[^>]*id="recordsForm"[^>]*data-request-form[^>]*data-service-field="role"/);
+  assert.match(records, /<option value="Rapper" data-service="records">/);
   assert.match(records, /<script src="js\/request-form\.js"/);
   assert.match(records, /type="url"[^>]*required|required[^>]*type="url"/, "a demo link is required");
   assert.doesNotMatch(records, /type="file"/);
@@ -363,7 +364,7 @@ test("phase 4: no public 19:00 limit; Starter, Pro and Legend can always be requ
   assert.ok(read("recording.html").includes('href="booking.html?service=recording#bookingRequestForm"'), "recording → request a session");
 });
 
-test("WhatsApp only at the final step: no floating button, no WhatsApp link or prompt on any page", () => {
+test("WhatsApp only at the final step (and the Clothing reservation links): no floating button, no other WhatsApp link or prompt", () => {
   const wa = require("../../js/whatsapp.js");
   assert.equal(wa.NUMBER, "34644136936");
   assert.equal(wa.CONTINUE_LABEL, "Continue to WhatsApp");
@@ -377,8 +378,13 @@ test("WhatsApp only at the final step: no floating button, no WhatsApp link or p
     // The staff agenda (noindex, sign-in only) shares a confirmed order's
     // link with a customer; it is not a public page.
     if (p === "studio-admin.html") continue;
-    assert.doesNotMatch(s, /wa\.me|whatsapp:\/\/|api\.whatsapp\.com/i, `${p}: no WhatsApp link in the page itself`);
-    assert.doesNotMatch(s, /<a\b[^>]*>[^<]*whatsapp[^<]*<\/a>/i, `${p}: no link labelled WhatsApp`);
+    // Clothing reserves through WhatsApp by design: exactly its two
+    // product reservation links (checked in the Clothing test), nothing else.
+    const page = p === "clothing.html"
+      ? s.replace(/<a href="https:\/\/wa\.me\/34644136936\?text=Hello%20MRKLL%2C%20I%20would%20like%20to%20express%20my%20interest%20in%20reserving[^"]*"[^>]*data-reserve="[^"]+">Reserve via WhatsApp<\/a>/g, "")
+      : s;
+    assert.doesNotMatch(page, /wa\.me|whatsapp:\/\/|api\.whatsapp\.com/i, `${p}: no WhatsApp link in the page itself`);
+    assert.doesNotMatch(page, /<a\b[^>]*>[^<]*whatsapp[^<]*<\/a>/i, `${p}: no link labelled WhatsApp`);
     assert.doesNotMatch(s, /<button\b[^>]*>[^<]*whatsapp[^<]*<\/button>/i, `${p}: no button labelled WhatsApp`);
     assert.doesNotMatch(s, /data-whatsapp-preview|btn--whatsapp/, `${p}: no WhatsApp element before the request is registered`);
   }
@@ -576,34 +582,83 @@ test("Records: the nine topics are an accordion (details/summary), the first one
   assert.equal([...list.matchAll(/class="topic-index">(\d\d)</g)].map((m) => m[1]).join(","), "01,02,03,04,05,06,07,08,09");
 });
 
-test("Records: Producer Network form posts to the contact service 'producer', with the agreed fields and no uploads", () => {
+test("Records: artists, Serious Work (text only), Are you a beatmaker?, one introduction form, then the final CTA", () => {
   const s = read("records.html");
-  const sec = (s.match(/<section[^>]*id="producers"[\s\S]*?<\/section>/) || [])[0];
-  assert.ok(sec, "producers section");
-  assert.match(sec, /Create with <span class="accent">MRKLL\.<\/span>/);
-  const form = (sec.match(/<form[^>]*id="producerForm"[^>]*>/) || [])[0];
-  assert.match(form, /data-request-form/);
-  assert.match(form, /data-service="producer"/);
-  for (const id of ["pf-name", "pf-email", "pf-location", "pf-role", "pf-portfolio", "pf-link1", "pf-message", "pf-website"]) assert.ok(sec.includes(`id="${id}"`), id);
-  assert.ok(!/type="file"/.test(sec), "no file upload");
-  assert.match(sec, /Submit your work/i);
-  assert.ok(!/\b(we will sign|guaranteed|contract offer|placement guaranteed)\b/i.test(sec), "no promises");
+  const order = ['id="artists"', 'aria-labelledby="honest-title"', 'id="producers"', 'id="submit"', 'class="cta-band"'].map((m) => s.indexOf(m));
+  assert.ok(order.every((i) => i > 0), `all five sections present: ${order}`);
+  assert.deepEqual([...order].sort((a, b) => a - b), order, "in the agreed order");
+  const section = (re) => (s.match(re) || [])[0] || "";
+  const artists = section(/<section[^>]*id="artists"[\s\S]*?<\/section>/);
+  assert.match(artists, /Your sound\. Your identity\. <span class="accent">Your space\.<\/span>/);
+  assert.match(artists, /data-img="IMG-40"[\s\S]*?<img src="images\/opt\/img-40-records-artist\.jpg"/);
+  assert.match(artists, /rappers, singers/i);
+  assert.ok(!/microphone/i.test(JSON.parse(read("images/manifest.json")).images["IMG-40"].alt), "no microphone is visible in the photo");
+  const honest = section(/<section[^>]*aria-labelledby="honest-title"[\s\S]*?<\/section>/);
+  assert.match(honest, /Serious work\. <span class="accent">No empty promises\.<\/span>/);
+  assert.match(honest, /We don't promise record deals, streaming numbers or overnight success\./);
+  assert.ok(!/<figure|<img|<picture|background-image|data-img=/.test(honest), "Serious Work is text only");
+  const producers = section(/<section[^>]*id="producers"[\s\S]*?<\/section>/);
+  assert.match(producers, /Are you a <span class="accent">beatmaker\?<\/span>/);
+  assert.ok(!/Create with/.test(s), "the old title is gone");
+  assert.match(producers, /data-img="IMG-39"/);
+  assert.match(producers, /samples and drum kits/);
+  assert.match(producers, /does not create a contract, a signing, a placement or a commitment/);
+  assert.ok(!/<form/.test(producers), "no second form");
+  assert.ok(!/\b(we will sign|guaranteed|contract offer|placement guaranteed|record deal for)\b/i.test(producers), "no promises");
+  // One form on the whole page, for artists and producers alike.
+  assert.equal([...s.matchAll(/<form\b/g)].length, 1, "a single contact form");
+  const sub = section(/<section[^>]*id="submit"[\s\S]*?<\/section>/);
+  assert.match(sub, /Introduce yourself\./);
+  const form = (sub.match(/<form[^>]*>/) || [])[0];
+  assert.match(form, /action="\/api\/contact"/);
+  assert.match(form, /data-service-field="role"/);
+  assert.ok(!/ data-service="/.test(form), "the service follows the chosen role");
+  const role = (sub.match(/<select id="rf-role"[\s\S]*?<\/select>/) || [])[0];
+  assert.match(role, /required/);
+  for (const r of ["Rapper", "Singer", "Artist or band", "Other"]) assert.match(role, new RegExp(`value="${r}" data-service="records"`), r);
+  for (const r of ["Producer", "Beatmaker", "Sound designer"]) assert.match(role, new RegExp(`value="${r}" data-service="producer"`), r);
+  for (const id of ["rf-name", "rf-email", "rf-role", "rf-genre", "rf-phone", "rf-city", "rf-stage", "rf-link1", "rf-link2", "rf-message", "rf-website"]) assert.ok(sub.includes(`id="${id}"`), id);
+  assert.ok(!/type="file"/.test(s), "no file upload");
+  // The final section is unchanged and still leads to the form.
+  const cta = section(/<section class="cta-band">[\s\S]*?<\/section>/);
+  assert.match(cta, /Records sits alongside MRKLL Studios/);
+  assert.match(cta, /<a href="#submit" class="btn btn--primary">Submit your project<\/a>/);
   assert.ok(s.includes('src="js/request-form.js"'), "request form script loaded");
+  const { SERVICES } = require("../../api/contact");
+  assert.equal(SERVICES.records, "Records — Artist Submission");
+  assert.equal(SERVICES.producer, "Records — Producer Network");
 });
 
-test("Clothing: first drop, non-binding reservation, no payment, no sizes", () => {
+test("Clothing: first drop, reservation on WhatsApp only — product, image link, not a purchase or order; no payment, no form", () => {
   const s = read("clothing.html");
+  const wa = require("../../js/whatsapp.js");
   assert.match(s, /MRKLL Bandana/);
   assert.match(s, /MRKLL Sweatshirt/);
-  const form = (s.match(/<form[^>]*id="clothingForm"[\s\S]*?<\/form>/) || [])[0];
-  assert.ok(form, "clothing form");
-  assert.match(form, /data-service="clothing"/);
-  assert.match(form, /data-success="[^"]*non-binding/i);
-  for (const id of ["cf-name", "cf-email", "cf-product", "cf-quantity", "cf-message", "cf-website"]) assert.ok(form.includes(`id="${id}"`), id);
-  assert.ok(!/size/i.test(form), "no size field while sizes are not confirmed");
-  assert.match(s, /Reserve your interest/i);
-  assert.ok(!/stripe|checkout\.html|order\.html|add to cart|buy now|in stock|limited stock|only \d+ left/i.test(s), "no payment or scarcity claims");
-  assert.equal([...s.matchAll(/data-prefill="product"/g)].length, 2, "each product prefills the form");
+  assert.ok(!/<form\b/.test(s), "no e-mail reservation form: WhatsApp only");
+  assert.ok(!/\bfree\b/i.test(s), "the reservation is not described as free");
+  assert.ok(!/non-binding/i.test(s), "no 'non-binding'");
+  assert.match(s, /Not an apparel purchase or order\./);
+  assert.ok(!/stripe|checkout\.html|order\.html|add to cart|buy now|in stock|limited stock|only \d+ left|deposit (is|of)|pay now/i.test(s), "no payment or scarcity claims");
+  const links = [...s.matchAll(/<a href="(https:\/\/wa\.me\/[^"]+)"([^>]*)>([^<]*)<\/a>/g)];
+  assert.equal(links.length, 2, "one reservation link per product");
+  const manifest = JSON.parse(read("images/manifest.json")).images;
+  for (const [i, [product, id]] of [["MRKLL Bandana", "IMG-25"], ["MRKLL Sweatshirt", "IMG-26"]].entries()) {
+    const [, href, attrs, label] = links[i];
+    assert.equal(label, "Reserve via WhatsApp");
+    assert.match(attrs, new RegExp(`data-reserve="${product}"`));
+    assert.match(attrs, /target="_blank" rel="noopener noreferrer"/);
+    const url = new URL(href.replace(/&amp;/g, "&"));
+    assert.equal(url.origin + url.pathname, wa.BASE_URL, "the official number from js/whatsapp.js");
+    const text = url.searchParams.get("text");
+    const image = `https://mrkll.com/images/opt/${manifest[id].file.toLowerCase()}.jpg`;
+    assert.equal(text, wa.clothingReservation({ product, imageUrl: image }));
+    assert.match(text, new RegExp(`^Hello MRKLL, I would like to express my interest in reserving the ${product}\\.`));
+    assert.match(text, /I understand this is a reservation request and not a purchase or confirmed order\. Please let me know the next steps\./);
+    assert.ok(text.includes(`Product image: ${image}`), "the product's own image");
+    assert.ok(fs.existsSync(path.join(ROOT, `images/opt/${manifest[id].file.toLowerCase()}.jpg`)), `${id} image exists`);
+    assert.ok(!/size/i.test(text), "no size while sizes are not confirmed");
+    assert.ok(!/€|pay|deposit|order confirmed/i.test(text.replace(/not a purchase or confirmed order/, "")), "nothing about payment");
+  }
 });
 
 test("Studios equipment: complete manufacturer figures, the iD44 as a first-generation unit, no MKII-only values", () => {
@@ -688,13 +743,13 @@ test("supplied images: Home Clothing card = Clothing main visual, studioback in 
   assert.equal(src(home, "IMG-32"), "images/opt/img-32-home-hero.jpg", "the homepage hero image is unchanged");
 });
 
-test("Recording hero reuses recording-room (artist on the right); Serious Work and Mixing images unchanged; order summary says VAT is included", () => {
+test("Recording hero reuses recording-room (artist on the right); Serious Work text only, Mixing image unchanged; order summary says VAT is included", () => {
   const rec = read("recording.html");
   const hero = (rec.match(/<div class="hero-media">([\s\S]*?)<\/figure><\/div>/) || [])[1] || "";
   assert.match(hero, /data-img="IMG-11" style="--pos:50% 35%;--pos-m:86% 40%"/, "favours the artist on the right on mobile");
   assert.match(hero, /<img src="images\/opt\/recording-room\.jpg"/);
   assert.ok(!/images\/opt\/recording-room-?\d|recording-room-copy/.test(rec), "no duplicate asset");
-  assert.match(read("records.html"), /data-img="IMG-31"[\s\S]*?<img src="images\/opt\/img-31-records-collaboration\.jpg"[\s\S]*?Serious work, no empty promises\./);
+  assert.ok(!read("records.html").includes('data-img="IMG-31"'), "Serious Work is text only now (IMG-31 kept in the manifest)");
   assert.match(read("mixing.html"), /data-img="IMG-13"[\s\S]*?<img src="images\/opt\/img-13-mixing-hero\.jpg"/);
   const order = read("order.html");
   assert.match(order, /<span>Net amount<\/span><strong id="sumNet">/);
@@ -745,4 +800,16 @@ test("Recording prices confirmed by MRKLL: €64.89 / €119.89 / €169.89 ever
   const m13 = read("supabase/migrations/20261222000000_recording_progressive_prices.sql");
   assert.match(m13, /\('pro', 11989\), \('legend', 16989\)/);
   assert.doesNotMatch(m13.slice(m13.indexOf("begin;")), /mix_services s|update public\.mix_services|rental/i, "only Recording rows change");
+});
+
+test("Contact: one decorative red speech bubble beside \"Let's talk.\", hidden from assistive technology", () => {
+  const s = read("contact.html");
+  const head = (s.match(/<div class="talk-head">([\s\S]*?)<\/div>/) || [])[1] || "";
+  assert.match(head, /<h1>Let's <span class="accent">talk\.<\/span><\/h1>/);
+  const icons = [...head.matchAll(/<svg\b[^>]*>/g)];
+  assert.equal(icons.length, 1, "one icon");
+  assert.match(icons[0][0], /class="talk-icon"[^>]*aria-hidden="true"[^>]*focusable="false"/);
+  assert.match(head, /fill="currentColor"/);
+  assert.ok(!/<a\b|<button|<text|role=|tabindex/.test(head), "no link, interaction or text");
+  assert.match(read("css/mrkll.css"), /\.talk-icon \{[^}]*color: var\(--red\);/, "the same red as the accent word");
 });

@@ -19,6 +19,9 @@
  *   {{img IMG-07 class="x" eager}}  picture / placeholder for a manifest slot
  *   {{email}}                    the public e-mail address
  *   {{whatsapp}} {{whatsapp-url}}  official WhatsApp Business number / wa.me link
+ *   {{clothing-reserve-url IMG-25 "MRKLL Bandana"}}  wa.me link with the Clothing
+ *                                reservation message for that product and the
+ *                                public URL of its image (size="M" when sizes exist)
  *   {{part player}}              a shared block from scripts/site/parts/
  *   {{price rec-pro}}            final price, VAT included (api/_lib/catalog.js)
  *   {{capacity}}                 maximum people in the studio (catalog.js)
@@ -371,6 +374,11 @@ function render(name) {
   body = body.replace(/\{\{capacity\}\}/g, String(catalog.STUDIO_MAX_PEOPLE));
   body = body.replace(/\{\{rental-rates\}\}/g, esc(JSON.stringify(RENTAL_RATES)));
   body = body.replace(/\{\{root\}\}/g, r).replace(/\{\{email\}\}/g, EMAIL);
+  body = body.replace(/\{\{clothing-reserve-url (IMG-\d+) "([^"]+)"(?: size="([^"]+)")?\}\}/g, (_, id, product, size) => {
+    const src = sources(id);
+    if (!src) throw new Error(`${name}: ${id} has no approved image for the reservation message`);
+    return esc(WA.clothingReservationUrl({ product, size, imageUrl: `${SITE}/${src.desktop}.jpg` }));
+  });
   body = body.replace(/\{\{whatsapp-url\}\}/g, WA.BASE_URL).replace(/\{\{whatsapp\}\}/g, WA.DISPLAY_NUMBER);
   if (/\{\{/.test(body)) throw new Error(`${name}: unknown token ${body.match(/\{\{[^}]*\}\}/)[0]}`);
 

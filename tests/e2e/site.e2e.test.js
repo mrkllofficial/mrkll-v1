@@ -158,7 +158,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await context.close();
   });
 
-  await t.test("WhatsApp only at the final step: no floating button and no WhatsApp action on any page, mobile and desktop", async () => {
+  await t.test("WhatsApp only at the final step (and the Clothing reservation links): no floating button and no other WhatsApp action, mobile and desktop", async () => {
     const JOURNEYS = new Set(["checkout.html", "studio-rental.html", "order.html", "booking.html"]);
     const ALL = [...new Set([...PAGES, "checkout.html", "order.html?service=mix-bv", "mixing-beat-vocals.html", "mixing-full-stems.html",
       "order-success.html", "upload.html"])];
@@ -168,16 +168,20 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
         const name = path.split("?")[0];
         const page = await context.newPage();
         await page.goto(`${server.base}/${path}`);
-        const found = await page.evaluate(() => {
+        const found = await page.evaluate((clothing) => {
+          // Clothing reserves through WhatsApp by design: its two product
+          // links (data-reserve) are the one exception, checked on their own.
+          const allowed = (e) => clothing && e.matches("a[data-reserve][href^='https://wa.me/34644136936?text=']");
           const sel = "a[href*='wa.me'], a[href^='whatsapp:'], a[href*='api.whatsapp.com'], .whatsapp-float, [data-whatsapp], [data-wa-open], .wa-preview, [data-whatsapp-preview]";
-          const els = [...document.querySelectorAll(sel)].map((e) => e.outerHTML.slice(0, 120));
+          const els = [...document.querySelectorAll(sel)].filter((e) => !allowed(e)).map((e) => e.outerHTML.slice(0, 120));
           const labelled = [...document.querySelectorAll("a, button, [role=button]")]
-            .filter((e) => /whatsapp/i.test(e.textContent) || /whatsapp/i.test(e.getAttribute("aria-label") || ""))
+            .filter((e) => !allowed(e) && (/whatsapp/i.test(e.textContent) || /whatsapp/i.test(e.getAttribute("aria-label") || "")))
             .map((e) => e.outerHTML.slice(0, 120));
           const fixed = [...document.querySelectorAll("body *")].filter((e) => getComputedStyle(e).position === "fixed" && /whatsapp/i.test(e.textContent + (e.getAttribute("aria-label") || "")))
             .map((e) => e.outerHTML.slice(0, 120));
           return { els, labelled, fixed };
-        });
+        }, name === "clothing.html");
+        if (name === "clothing.html") assert.equal(await page.locator("a[data-reserve]").count(), 2, `${width}px clothing: the two reservation links`);
         assert.deepEqual(found, { els: [], labelled: [], fixed: [] }, `${width}px ${name}: no WhatsApp action before a request is registered`);
         if (JOURNEYS.has(name)) {
           assert.equal(await page.locator("[data-wa-request]").count(), 1, `${name}: one Register Request button`);
@@ -284,7 +288,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     }
   });
 
-  await t.test("records: submit your project sends the demo links and details, no file upload", async () => {
+  await t.test("records: the one introduction form sends an artist's demo links and details as a Records submission, no file upload", async () => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "x-real-ip": "198.19.0.3" } });
     const page = await context.newPage();
     await page.goto(`${server.base}/records.html`);
@@ -301,18 +305,21 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     assert.equal(await page.getAttribute("#rf-link1", "aria-invalid"), "true", "a real link is required");
     assert.equal(server.log.contact.length, before);
     await page.fill("#rf-link1", "https://soundcloud.com/example/demo");
-    await page.selectOption("#rf-type", "EP");
+    await page.click("#recordsForm button[type=submit]");
+    assert.equal(await page.getAttribute("#rf-role", "aria-invalid"), "true", "who you are is required");
+    assert.equal(server.log.contact.length, before);
+    await page.selectOption("#rf-role", "Singer");
     await page.selectOption("#rf-stage", "Recorded, not released");
     await page.click("#recordsForm button[type=submit]");
     await page.waitForFunction(() => document.querySelector("#recordsForm [data-form-status]").getAttribute("data-tone") === "ok");
     const mail = server.log.contact[server.log.contact.length - 1];
     assert.equal(mail.subject, "Website request — Records — Artist Submission — Ana García");
-    for (const line of [/Genre: Alt R&B/, /Stage: Recorded, not released/, /Link: https:\/\/soundcloud\.com\/example\/demo/, /EP/]) assert.match(mail.text, line);
+    for (const line of [/Role: Singer/, /Genre: Alt R&B/, /Stage: Recorded, not released/, /Link: https:\/\/soundcloud\.com\/example\/demo/]) assert.match(mail.text, line);
     assert.equal(await page.locator("#recordsForm input[type=file]").count(), 0);
     await context.close();
   });
 
-  await t.test("records: the nine topics open and close; Producer Network form sends the links and role", async () => {
+  await t.test("records: the nine topics open and close; a beatmaker uses the same form and reaches the Producer Network", async () => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "x-real-ip": "198.19.0.4" } });
     const page = await context.newPage();
     await page.goto(`${server.base}/records.html`);
@@ -321,44 +328,56 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.click(".topics li:nth-child(2) summary");
     assert.equal(await page.$eval(".topics li:nth-child(2) details", (d) => d.open), true, "a topic opens on tap");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no horizontal scroll");
+    assert.equal(await page.locator("form").count(), 1, "one form on the page");
+    await page.click("#producers a[href='#submit']");
+    await page.waitForFunction(() => location.hash === "#submit");
     const before = server.log.contact.length;
-    await page.fill("#pf-name", "Leo Beats");
-    await page.fill("#pf-email", "leo@example.com");
-    await page.fill("#pf-location", "Barcelona");
-    await page.selectOption("#pf-role", "Producer");
-    await page.fill("#pf-portfolio", "https://instagram.com/example");
-    await page.fill("#pf-link1", "https://soundcloud.com/example/beat");
-    await page.fill("#pf-message", "Trap and afro beats, open to collaborations.");
+    await page.fill("#rf-name", "Leo Beats");
+    await page.fill("#rf-email", "leo@example.com");
+    await page.selectOption("#rf-role", "Beatmaker");
+    await page.fill("#rf-genre", "Trap, afro");
+    await page.fill("#rf-city", "Barcelona");
+    await page.fill("#rf-link1", "https://soundcloud.com/example/beat");
+    await page.fill("#rf-link2", "https://instagram.com/example");
+    await page.fill("#rf-message", "Trap and afro beats, open to collaborations.");
     await page.waitForTimeout(2600);
-    await page.click("#producerForm button[type=submit]");
-    await page.waitForFunction(() => document.querySelector("#producerForm [data-form-status]").getAttribute("data-tone") === "ok");
+    await page.click("#recordsForm button[type=submit]");
+    await page.waitForFunction(() => document.querySelector("#recordsForm [data-form-status]").getAttribute("data-tone") === "ok");
     assert.equal(server.log.contact.length, before + 1);
     const mail = server.log.contact[server.log.contact.length - 1];
     assert.equal(mail.subject, "Website request — Records — Producer Network — Leo Beats");
-    for (const line of [/Location: Barcelona/, /Role: Producer/, /https:\/\/instagram\.com\/example/, /https:\/\/soundcloud\.com\/example\/beat/]) assert.match(mail.text, line);
-    assert.equal(await page.locator("#producerForm input[type=file]").count(), 0);
+    for (const line of [/City: Barcelona/, /Role: Beatmaker/, /https:\/\/instagram\.com\/example/, /https:\/\/soundcloud\.com\/example\/beat/]) assert.match(mail.text, line);
+    assert.match(await page.textContent("#recordsForm [data-form-status]"), /Thank you — your introduction has been sent/);
+    assert.equal(await page.locator("input[type=file]").count(), 0);
     await context.close();
   });
 
-  await t.test("clothing: reserve your interest prefills the product, free and non-binding, no payment", async () => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "x-real-ip": "198.19.0.5" } });
+  await t.test("clothing: each product's Reserve via WhatsApp opens the written reservation message — no form, no payment", async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    // WhatsApp itself is never contacted: the opened tab gets a stub page.
+    const asked = [];
+    await context.route("https://wa.me/**", (r) => { asked.push(r.request().url()); return r.fulfill({ status: 200, contentType: "text/html", body: "<title>stub</title>" }); });
     const page = await context.newPage();
     await page.goto(`${server.base}/clothing.html`);
-    await page.click("a[data-prefill='product'][data-value='MRKLL Sweatshirt']");
-    await page.waitForFunction(() => location.hash === "#reserve");
-    assert.equal(await page.inputValue("#cf-product"), "MRKLL Sweatshirt", "the chosen product is preselected");
-    const before = server.log.contact.length;
-    await page.fill("#cf-name", "Ana García");
-    await page.fill("#cf-email", "ana@example.com");
-    await page.selectOption("#cf-quantity", "2");
-    await page.waitForTimeout(2600);
-    await page.click("#clothingForm button[type=submit]");
-    await page.waitForFunction(() => document.querySelector("#clothingForm [data-form-status]").getAttribute("data-tone") === "ok");
-    assert.match(await page.textContent("#clothingForm [data-form-status]"), /non-binding/i);
-    assert.equal(server.log.contact.length, before + 1);
-    const mail = server.log.contact[server.log.contact.length - 1];
-    assert.equal(mail.subject, "Website request — Clothing — First Drop Interest — Ana García");
-    for (const line of [/Product: MRKLL Sweatshirt/, /Quantity: 2/]) assert.match(mail.text, line);
+    assert.equal(await page.locator("form").count(), 0, "no reservation form: WhatsApp only");
+    for (const product of ["MRKLL Bandana", "MRKLL Sweatshirt"]) {
+      const link = page.locator(`a[data-reserve="${product}"]`);
+      assert.equal(await link.textContent(), "Reserve via WhatsApp");
+      const [tab] = await Promise.all([context.waitForEvent("page"), link.click()]);
+      await tab.waitForLoadState();
+      const text = waText(tab.url());
+      assert.match(text, new RegExp(`^Hello MRKLL, I would like to express my interest in reserving the ${product}\\.`));
+      assert.match(text, /I understand this is a reservation request and not a purchase or confirmed order\. Please let me know the next steps\./);
+      const image = (text.match(/Product image: (https:\/\/mrkll\.com\/(images\/opt\/[a-z0-9-]+\.jpg))$/) || [])[2];
+      assert.ok(image, "the product's image link");
+      const res = await page.request.get(`${server.base}/${image}`);
+      assert.equal(res.status(), 200, `${image} is served`);
+      await tab.close();
+    }
+    assert.equal(asked.length, 2);
+    const body = await page.textContent("main");
+    assert.match(body, /Not an apparel purchase or order\./);
+    assert.doesNotMatch(body, /\bfree\b|non-binding/i);
     assert.equal(await page.locator("a[href*='checkout'], a[href*='order.html'], [data-stripe]").count(), 0, "no payment path");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no horizontal scroll");
     await context.close();

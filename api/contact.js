@@ -95,9 +95,9 @@ const SERVICES = {
   mastering: "Mastering",
   mixmaster: "Mixing + Mastering",
   rental: "Studio Rental", // studio-rental.html: self-operated, no engineer
-  records: "Records — Artist Submission", // records.html: project submission
-  producer: "Records — Producer Network", // records.html#producers: expression of interest
-  clothing: "Clothing — First Drop Interest", // clothing.html: free, non-binding reservation
+  records: "Records — Artist Submission", // records.html#submit, role: rapper, singer, artist or band, other
+  producer: "Records — Producer Network", // records.html#submit, role: producer, beatmaker, sound designer (expression of interest)
+  clothing: "Clothing — First Drop Interest", // reservation interest by e-mail; clothing.html now reserves through WhatsApp only (kept for older pages and links)
   other: "Other",
 };
 // Services a WhatsApp booking request (?op=request) may name: not the two

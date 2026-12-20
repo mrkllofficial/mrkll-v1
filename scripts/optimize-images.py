@@ -23,6 +23,19 @@ OUT = os.path.join(SRC, "opt")
 PHOTO_EXT = (".jpg", ".jpeg")
 ICONS = (("favicon-32.png", 32), ("apple-touch-icon.png", 180), ("icon-192.png", 192), ("icon-512.png", 512))
 
+# Photos supplied already compressed and at (or below) their web size: a
+# second lossy pass at the default quality visibly softens them (grain,
+# fine print). For these the copies avoid re-compression where possible:
+#   "jpeg": None keeps the master's JPEG bytes as they are; a number
+#           re-encodes at that quality instead of the default 82.
+#   "webp": the WebP quality (default 80), or
+#   "webp_source": the original WebP as supplied, copied byte for byte when
+#           it has exactly the master's pixel size (no re-encoding at all).
+PRESERVE = {
+    "img-19-clothing-hero": {"jpeg": 92, "webp_source": "public/images/incoming/2026-12-20-clothing-page.webp"},
+    "img-40-records-artist": {"jpeg": None, "webp": 80},
+}
+
 
 def photos():
     for name in sorted(os.listdir(SRC)):
@@ -39,6 +52,11 @@ def target_size(name, w, h):
     return max(1, round(w * scale)), max(1, round(h * scale))
 
 
+def copy(src, dst):
+    with open(src, "rb") as fin, open(dst, "wb") as fout:
+        fout.write(fin.read())
+
+
 def build():
     os.makedirs(OUT, exist_ok=True)
     before = after = 0
@@ -50,12 +68,20 @@ def build():
             im = im.resize(size, Image.LANCZOS)
         jpg = os.path.join(OUT, base + ".jpg")
         webp = os.path.join(OUT, base + ".webp")
-        im.save(jpg, "JPEG", quality=82, optimize=True, progressive=True)
-        im.save(webp, "WEBP", quality=80, method=6)
-        # Already well compressed at the right size: keep the original bytes.
-        if size == Image.open(src).size and os.path.getsize(jpg) >= os.path.getsize(src):
-            with open(src, "rb") as fin, open(jpg, "wb") as fout:
-                fout.write(fin.read())
+        keep = PRESERVE.get(base, {})
+        same_size = size == Image.open(src).size
+        if keep.get("jpeg", 0) is None and same_size:
+            copy(src, jpg)
+        else:
+            im.save(jpg, "JPEG", quality=keep.get("jpeg") or 82, optimize=True, progressive=True)
+            # Already well compressed at the right size: keep the original bytes.
+            if same_size and os.path.getsize(jpg) >= os.path.getsize(src):
+                copy(src, jpg)
+        original_webp = keep.get("webp_source") and os.path.join(ROOT, keep["webp_source"])
+        if original_webp and Image.open(original_webp).size == size:
+            copy(original_webp, webp)
+        else:
+            im.save(webp, "WEBP", quality=keep.get("webp", 80), method=6)
         before += os.path.getsize(src)
         after += os.path.getsize(jpg)
         print(f"{name:44s} {size[0]}x{size[1]}  {os.path.getsize(src)//1024:>6} KB -> jpg {os.path.getsize(jpg)//1024:>4} KB, webp {os.path.getsize(webp)//1024:>4} KB")
