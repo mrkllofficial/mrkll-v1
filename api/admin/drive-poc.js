@@ -52,7 +52,8 @@ function createDrivePocHandler({
     }
     const session = auth.readSession(req, config, now());
     if (!session) return sendError(res, 401, "NOT_AUTHENTICATED", "Please sign in again.");
-    if (!auth.isSameSiteWrite(req, site.allowedOrigins)) return sendError(res, 403, "ORIGIN_NOT_ALLOWED", "Request not allowed.");
+    const denied = auth.checkWrite(req, session, config, site.allowedOrigins);
+    if (denied) return sendError(res, denied.status, denied.code, denied.message);
 
     let body;
     try {

@@ -104,7 +104,7 @@ test("Drive upload PoC page in a real browser (simulated Google)", { skip: !chro
     const page = await open(base);
     await page.goto(`${page.base}/studio-admin.html`);
     await page.waitForSelector("#adminLogin:not([hidden])");
-    await page.fill("#al-name", "Carlo");
+    await page.fill("#al-username", "admin");
     await page.fill("#al-password", PASSWORD);
     await page.click("#adminLoginForm button[type=submit]");
     await page.waitForSelector("#adminApp:not([hidden])");

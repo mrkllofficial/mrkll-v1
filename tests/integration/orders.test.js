@@ -15,12 +15,12 @@ const { createFakeStripe } = require("../helpers/fake-stripe");
 const { createFakeDrive } = require("../helpers/fake-drive");
 const ev = require("../helpers/stripe-events");
 const { invoke, postJson, SITE } = require("../helpers/http");
+const { staffEnv, staffCookie: signedInCookie } = require("../helpers/staff");
 const { createMixOrderHandler } = require("../../api/_lib/mix-order-create");
 const { createMixOrderStatusHandler } = require("../../api/_lib/mix-order-status");
 const { createOrderUploadHandler } = require("../../api/_lib/mix-order-upload");
 const { createWebhookHandler } = require("../../api/stripe-webhook");
 const { createAdminOrdersHandler } = require("../../api/admin/orders");
-const auth = require("../../api/_lib/admin-auth");
 const orders = require("../../api/_lib/orders");
 
 const DB_URL = process.env.TEST_DATABASE_URL;
@@ -55,12 +55,12 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     getLivemode: () => false, sendEmail: mailer.send, getSiteHost: () => new URL(SITE).host,
     getOrderLinkSecret: () => LINK_SECRET, getSiteUrl: () => SITE,
   });
-  const adminCfg = { ADMIN_PASSWORD_HASH: await auth.hashPassword("staff password", { N: 16384 }), ADMIN_SESSION_SECRET: "a".repeat(40) };
+  const adminCfg = await staffEnv("staff password", { secret: "a".repeat(40) });
   const admin = createAdminOrdersHandler({
     env: adminCfg, getSite: site, getRepository: () => repo, getSecret: () => LINK_SECRET,
     getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, getDrive: () => drive,
   });
-  const staffCookie = `__Host-mrkll_admin=${auth.createSessionToken("Tech", auth.getAdminConfig(adminCfg))}`;
+  const staffCookie = signedInCookie(adminCfg);
   const staffGet = (query) => invoke(admin, { method: "GET", query, headers: { cookie: staffCookie } });
   const staffPost = (body) => postJson(admin, body, { headers: { cookie: staffCookie } });
 
@@ -325,7 +325,7 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     const late = await staffPost({ action: "check_file", fileId: received[0].id, accept: false, note: "too late now" });
     assert.equal(late.status, 409, "files of a completed order cannot be re-checked");
     assert.equal(late.json.error.code, "ORDER_FILES_LOCKED");
-    const audit = (await staffGet({ id: bv.id })).json.events.filter((e) => e.actor === "Tech").map((e) => e.action);
+    const audit = (await staffGet({ id: bv.id })).json.events.filter((e) => e.actor === "admin").map((e) => e.action);
     assert.deepEqual(audit.slice(-3), ["status_files_received", "status_in_production", "status_completed"]);
   });
 

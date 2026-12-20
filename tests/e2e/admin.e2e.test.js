@@ -84,9 +84,9 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     return page;
   }
 
-  async function signIn(page, password = PASSWORD) {
+  async function signIn(page, password = PASSWORD, username = "admin") {
     await page.waitForSelector("#adminLogin:not([hidden])");
-    await page.fill("#al-name", "Marta");
+    await page.fill("#al-username", username);
     await page.fill("#al-password", password);
     await page.click("#adminLoginForm button[type=submit]");
   }
@@ -135,19 +135,56 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
   });
 
   let page;
-  await t.test("sign in: wrong password refused, right password opens the agenda", async () => {
+  await t.test("login form: Username, Password and Login only (no e-mail, sign-up or reset)", async () => {
+    const p = await open();
+    await p.waitForSelector("#adminLogin:not([hidden])");
+    const fields = await p.$$eval("#adminLoginForm input", (xs) => xs.map((x) => [x.name, x.type, x.autocomplete]));
+    assert.deepEqual(fields, [["username", "text", "username"], ["password", "password", "current-password"]]);
+    assert.deepEqual(await p.$$eval("#adminLoginForm label", (xs) => xs.map((x) => x.textContent.trim())), ["Username", "Password"]);
+    assert.equal((await p.textContent("#adminLoginForm button[type=submit]")).trim(), "Login");
+    assert.doesNotMatch(await p.textContent("#adminLogin"), /e-mail|sign up|register|forgot|reset/i);
+    // MRKLL look: black background, white text, red primary button
+    const look = await p.evaluate(() => ({
+      bg: getComputedStyle(document.body).backgroundColor,
+      text: getComputedStyle(document.querySelector("#login-title")).color,
+      button: getComputedStyle(document.querySelector("#adminLoginForm .btn--primary")).backgroundColor,
+    }));
+    const rgb = (c) => c.match(/\d+/g).slice(0, 3).map(Number);
+    assert.ok(rgb(look.bg).every((v) => v < 30), `dark background ${look.bg}`);
+    assert.ok(rgb(look.text).every((v) => v > 220), `white text ${look.text}`);
+    const [r, g, b] = rgb(look.button);
+    assert.ok(r > 150 && g < 80 && b < 80, `red button ${look.button}`);
+    await p.context().close();
+  });
+
+  await t.test("sign in: wrong password and other usernames refused, right ones open the staff area", async () => {
     page = await open();
     await signIn(page, "not the password");
-    await page.waitForFunction(() => /Wrong password/.test(document.getElementById("adminStatus").textContent));
+    await page.waitForFunction(() => /Wrong username or password/.test(document.getElementById("adminStatus").textContent));
+    await signIn(page, PASSWORD, "Admin");
+    await page.waitForFunction(() => /Wrong username or password/.test(document.getElementById("adminStatus").textContent)
+      && document.getElementById("al-password").value === "");
+    await signIn(page, PASSWORD, "staff");
+    await page.waitForFunction(() => /Wrong username or password/.test(document.getElementById("adminStatus").textContent)
+      && document.getElementById("al-password").value === "");
     assert.equal(await page.isVisible("#adminApp"), false);
     await signIn(page);
     await page.waitForSelector("#adminApp:not([hidden])");
-    assert.equal(await page.textContent("#adminUserName"), "Marta");
+    assert.equal(await page.textContent("#adminUserName"), "admin");
     assert.equal(await page.inputValue("#al-password"), "", "password field cleared");
     const cookies = await page.context().cookies();
     const c = cookies.find((x) => x.name === "__Host-mrkll_admin");
     assert.ok(c && c.httpOnly && c.secure && c.sameSite === "Strict", "HttpOnly, Secure, SameSite=Strict cookie");
-    assert.equal(await page.evaluate(() => document.cookie), "", "not readable from JavaScript");
+    const k = cookies.find((x) => x.name === "__Host-mrkll_csrf");
+    assert.ok(k && !k.httpOnly && k.secure && k.sameSite === "Strict", "CSRF cookie for the page");
+    const visible = await page.evaluate(() => document.cookie);
+    assert.ok(!visible.includes("__Host-mrkll_admin"), "the session is not readable from JavaScript");
+    assert.match(visible, /^__Host-mrkll_csrf=[A-Za-z0-9_-]{43}$/);
+    // a change without the CSRF header is refused, even from the page itself
+    const noCsrf = await page.evaluate(() => fetch("/api/admin/agenda", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "cancel", entryType: "blackout", id: "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed" }) })
+      .then((r) => r.json().then((j) => [r.status, j.error.code])));
+    assert.deepEqual(noCsrf, [403, "CSRF_FAILED"]);
     // Opens on the Overview tab, with real counts only.
     assert.equal(await page.getAttribute('.admin-tab[data-tab="overview"]', "aria-current"), "page");
     await page.waitForFunction(() => document.querySelectorAll("#ovCards .ov-card").length >= 4);
@@ -156,7 +193,7 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     await tab(page, "settings");
     assert.equal(await page.isHidden('.admin-panel[data-panel="overview"]'), true);
     assert.equal(new URL(page.url()).hash, "#settings");
-    await page.waitForFunction(() => /Studio password/.test(document.getElementById("stFacts").textContent));
+    await page.waitForFunction(() => /Username and password checked on the server/.test(document.getElementById("stFacts").textContent));
     assert.match(await page.textContent("#stFacts"), /Online payments/);
     assert.doesNotMatch(await page.textContent("#stFacts"), /e2e-e2e-|scrypt|\$/, "no secret values");
   });
@@ -172,7 +209,7 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     await page.waitForFunction(() => /^Saved: Studio rental MRK-/.test(document.getElementById("adminStatus").textContent));
     await page.waitForSelector(`.ag-entry[data-kind="rental"] >> text=E2E Band`);
     assert.equal((await pool.query("select count(*)::int n from bookings where customer_name = 'E2E Band' and status = 'confirmed'")).rows[0].n, 1);
-    assert.match(await page.textContent("#agAudit"), /Marta added Studio rental MRK-/);
+    assert.match(await page.textContent("#agAudit"), /admin added Studio rental MRK-/);
   });
 
   await t.test("an overlap is refused with what is in the way; the form keeps what was typed", async () => {
@@ -232,7 +269,7 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     await page.waitForFunction(() => /Cancelled\. The time is bookable online again\./.test(document.getElementById("adminStatus").textContent));
     await page.waitForFunction(() => !document.querySelector('.ag-entry[data-kind="rental"]') ||
       ![...document.querySelectorAll('.ag-entry[data-kind="rental"]')].some((e) => e.textContent.includes("E2E Band")));
-    assert.match(await page.textContent("#agAudit"), /Marta cancelled Studio rental/);
+    assert.match(await page.textContent("#agAudit"), /admin cancelled Studio rental/);
     assert.equal((await pool.query("select status::text s from bookings where customer_name = 'E2E Band'")).rows[0].s, "cancelled");
   });
 
@@ -281,7 +318,7 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     assert.match(await page.textContent("#rqFacts"), /Confirmed[\s\S]*Booking\s*MRK-/);
     assert.equal(await page.isHidden("#rqBookingForm"), true, "no second confirmation");
     await page.waitForFunction((r) => document.getElementById("agAudit").textContent.includes(r), refA);
-    assert.match(await page.textContent("#agAudit"), new RegExp(`Marta confirmed Recording session request ${refA} → booking MRK-`));
+    assert.match(await page.textContent("#agAudit"), new RegExp(`admin confirmed Recording session request ${refA} → booking MRK-`));
 
     // The overlapping rental: conflict shown, confirmation refused, request untouched.
     await page.fill("#rq-search", refB);
@@ -298,16 +335,23 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     await page.click('#rqActions button:has-text("Decline")');
     await page.waitForFunction(() => /^Declined\./.test(document.getElementById("rqDetailStatus").textContent));
     const declined = (await pool.query("select status, staff_note, decided_by from booking_requests where reference = $1", [refB])).rows[0];
-    assert.deepEqual(declined, { status: "declined", staff_note: "Time taken", decided_by: "Marta" });
+    assert.deepEqual(declined, { status: "declined", staff_note: "Time taken", decided_by: "admin" });
     page.off("dialog", answer);
     assert.deepEqual(page.errors, []);
   });
 
-  await t.test("sign out ends the session", async () => {
+  await t.test("sign out ends the session, also for a copy of the old cookie", async () => {
+    const before = (await page.context().cookies()).filter((c) => c.name.startsWith("__Host-mrkll_"));
     await page.click("#adminLogout");
     await page.waitForSelector("#adminLogin:not([hidden])");
+    assert.match(await page.textContent("#adminStatus"), /Signed out/);
+    assert.deepEqual((await page.context().cookies()).filter((c) => c.name.startsWith("__Host-mrkll_")), [], "both cookies cleared");
     const r = await page.evaluate(() => fetch("/api/admin/agenda?from=2027-01-01&to=2027-01-02").then((x) => x.status));
     assert.equal(r, 401);
+    // someone who copied the cookie before the sign-out cannot use it
+    await page.context().addCookies(before);
+    const replay = await page.evaluate(() => fetch("/api/admin/agenda?from=2027-01-01&to=2027-01-02").then((x) => x.status));
+    assert.equal(replay, 401);
     await page.context().close();
   });
 

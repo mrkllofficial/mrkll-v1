@@ -11,8 +11,8 @@ const assert = require("node:assert/strict");
 const crypto = require("crypto");
 const core = require("../../js/drive-upload-core");
 const drive = require("../../api/_lib/google-drive");
-const auth = require("../../api/_lib/admin-auth");
 const { createDrivePocHandler, cleanName } = require("../../api/admin/drive-poc");
+const { staffEnv, staffCookie } = require("../helpers/staff");
 const { invoke, SITE } = require("../helpers/http");
 
 const SESSION = "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=ABCdef1234567890_-";
@@ -240,12 +240,9 @@ test("session offset query reads Google's Range header", async () => {
 const PASSWORD = "poc staff password";
 let ENV;
 test.before(async () => {
-  ENV = { ADMIN_PASSWORD_HASH: await auth.hashPassword(PASSWORD, { N: 16384 }), ADMIN_SESSION_SECRET: "p".repeat(40), DRIVE_POC_ENABLED: "1" };
+  ENV = { ...(await staffEnv(PASSWORD, { secret: "p".repeat(40) })), DRIVE_POC_ENABLED: "1" };
 });
-const cookieFor = () => {
-  const cfg = auth.getAdminConfig(ENV);
-  return `__Host-mrkll_admin=${auth.createSessionToken("Carlo", cfg)}`;
-};
+const cookieFor = () => staffCookie(ENV);
 function fakeDrive() {
   const calls = [];
   return {

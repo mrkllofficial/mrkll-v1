@@ -46,8 +46,15 @@
     if (text !== undefined && text !== null) e.textContent = text;
     return e;
   }
+  // CSRF token of the staff session (cookie set by /api/admin/session),
+  // sent back on every change; the server compares it with the session.
+  function csrfToken() {
+    var m = /(?:^|;\s*)__Host-mrkll_csrf=([^;]+)/.exec(document.cookie);
+    return m ? m[1] : "";
+  }
   function api(method, url, body) {
     var opts = { method: method, headers: { Accept: "application/json" }, credentials: "same-origin", cache: "no-store" };
+    if (method !== "GET") opts.headers["X-CSRF-Token"] = csrfToken();
     if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
     return fetch(url, opts).then(function (res) {
       return res.json().catch(function () { return null; }).then(function (json) {

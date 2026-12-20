@@ -15,13 +15,13 @@ const { createPool, createPgRepository } = require("../helpers/pg-repository");
 const { createFakeDrive } = require("../helpers/fake-drive");
 const ev = require("../helpers/stripe-events");
 const { invoke, postJson, SITE } = require("../helpers/http");
+const { staffEnv, staffCookie: signedInCookie } = require("../helpers/staff");
 const { createContactRouter, SERVICES } = require("../../api/contact");
 const { createRequestHandler } = require("../../api/_lib/request-create");
 const { createAgendaHandler } = require("../../api/admin/agenda");
 const { createAdminOrdersHandler } = require("../../api/admin/orders");
 const { createOrderUploadHandler } = require("../../api/_lib/mix-order-upload");
 const { createAvailabilityHandler } = require("../../api/availability");
-const auth = require("../../api/_lib/admin-auth");
 
 const DB_URL = process.env.TEST_DATABASE_URL;
 const LINK_SECRET = "order-link-secret-for-tests-only-0123456789";
@@ -50,7 +50,7 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
     contact: async (req, res) => { res.statusCode = 500; res.end(); },
     request: createRequestHandler({ projectServices: SERVICES, getSite: site, getRepository: () => repo, getSalt: () => "r".repeat(40), env: {} }),
   });
-  const env = { ADMIN_PASSWORD_HASH: await auth.hashPassword("staff password", { N: 16384 }), ADMIN_SESSION_SECRET: "b".repeat(40) };
+  const env = await staffEnv("staff password", { secret: "b".repeat(40) });
   const agenda = createAgendaHandler({ env, getSite: site, getRepository: () => repo });
   const admin = createAdminOrdersHandler({
     env, getSite: site, getRepository: () => repo, getSecret: () => LINK_SECRET,
@@ -61,7 +61,7 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
     getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: {},
   });
   const availability = createAvailabilityHandler({ getRepository: () => repo });
-  const cookie = `__Host-mrkll_admin=${auth.createSessionToken("Carlo", auth.getAdminConfig(env))}`;
+  const cookie = signedInCookie(env);
   const staffGet = (query) => invoke(agenda, { method: "GET", query, headers: { cookie } });
   const staffPost = (body) => postJson(agenda, body, { headers: { cookie } });
   const ordersPost = (body) => postJson(admin, body, { headers: { cookie } });
@@ -176,7 +176,7 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
     assert.equal(av.json.days.find((d) => d.date === day).slots.find((s) => s.start === "12:30").available, false, "now the calendar is blocked");
     const audit = (await owner.query("select * from admin_audit_log where entity = 'request' and action = 'confirm' and summary->>'reference' = $1", [rec.reference])).rows;
     assert.equal(audit.length, 1);
-    assert.equal(audit[0].actor, "Carlo");
+    assert.equal(audit[0].actor, "admin");
     assert.ok(!JSON.stringify(audit[0].summary).includes("ana@example.com"), "no customer data in the audit summary");
 
     const clash = await staffPost({ action: "request_confirm", id: rival.row.id, name: "Bea", shortNotice: false });
@@ -232,7 +232,7 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
     const o = ok.json.order;
     assert.equal(o.status, "confirmed");
     assert.equal(o.paymentMethod, "manual");
-    assert.equal(o.confirmedBy, "Carlo");
+    assert.equal(o.confirmedBy, "admin");
     assert.equal(o.paidAt, null);
     assert.equal(o.amountPaidCents ?? null, null);
     assert.equal(ok.json.request.status, "confirmed");

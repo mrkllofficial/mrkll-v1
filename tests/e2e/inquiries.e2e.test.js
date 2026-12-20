@@ -3,14 +3,16 @@
 // Browser test (Chromium) of the project inquiry path with the real API
 // handlers and the real SQL schema (migration 14): the Contact form saves an
 // inquiry, the client confirmation and the studio notification are sent
-// (fake Brevo), staff sign in with Supabase Auth (fake Auth endpoint) and an
-// allowlist, then inspect, note, mark contacted and approve the inquiry, and
-// find the client with the same history. Nothing is booked by an approval.
+// (fake Brevo), staff sign in with the staff username and password (checked
+// by the server, not by Supabase), then inspect, note, mark contacted and
+// approve the inquiry, and find the client with the same history. Nothing is
+// booked by an approval.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createPool, createPgRepository } = require("../helpers/pg-repository");
 const { startTestServer } = require("../helpers/test-server");
+const auth = require("../../api/_lib/admin-auth");
 
 const DB_URL = process.env.TEST_DATABASE_URL;
 let chromium = null;
@@ -20,24 +22,24 @@ try {
   chromium = null;
 }
 
-const STAFF = "staff.e2e@example.org";
-const OUTSIDER = "someone.e2e@example.org";
-const PASSWORD = "e2e supabase password";
+const STAFF = "admin";
+const PASSWORD = "e2e staff password";
 
 test("project inquiries: public form to staff area", { skip: (!DB_URL && "TEST_DATABASE_URL not set") || (!chromium && "playwright not installed") }, async (t) => {
   const pool = createPool(DB_URL);
   const repo = createPgRepository(pool);
   const installed = (await pool.query("select to_regclass('public.inquiries') is not null ok")).rows[0].ok;
   if (!installed) { t.skip("migration 14 not applied to the test database"); await pool.end(); return; }
-  const admin = { users: { [STAFF]: PASSWORD, [OUTSIDER]: PASSWORD }, allowed: [STAFF], secret: "e2e-inquiries-".repeat(3) };
+  const admin = { passwordHash: await auth.hashPassword(PASSWORD, { N: 16384 }), secret: "e2e-inquiries-".repeat(3) };
   const server = await startTestServer({ repository: repo, admin });
+  const startedAt = new Date();
   const browser = await chromium.launch();
   const email = `ana.e2e.${Date.now()}@example.com`;
   t.after(async () => {
     await browser.close();
     await server.close();
     const owner = new (require("pg").Pool)({ connectionString: DB_URL, max: 1 });
-    await owner.query("delete from admin_audit_log where actor = $1", [STAFF]);
+    await owner.query("delete from admin_audit_log where actor = $1 and at >= $2", [STAFF, startedAt]);
     await owner.query("delete from client_notes where client_id in (select id from clients where email = $1)", [email]);
     await owner.query("delete from inquiry_emails where inquiry_id in (select id from inquiries where email = $1)", [email]);
     await owner.query("delete from inquiries where email = $1", [email]);
@@ -111,24 +113,23 @@ test("project inquiries: public form to staff area", { skip: (!DB_URL && "TEST_D
   });
 
   let staff;
-  await t.test("staff sign-in: Supabase Auth + allowlist; /admin", async () => {
+  await t.test("staff sign-in: username + password at /admin; e-mail addresses are not usernames", async () => {
     staff = await open("/admin");
-    await staff.waitForSelector("#adminLogin:not([hidden]) #alEmailField:not([hidden])");
-    assert.equal(await staff.isHidden("#alNameField"), true, "no free-text name in Supabase mode");
-    // A real Supabase user who is not on the allowlist: same answer as a wrong password.
-    for (const [user, pw] of [[OUTSIDER, PASSWORD], [STAFF, "wrong password"]]) {
-      await staff.fill("#al-email", user);
+    await staff.waitForSelector("#adminLogin:not([hidden])");
+    assert.equal(await staff.$("#al-email"), null, "no e-mail field");
+    for (const [user, pw] of [["admin@mrkll.com", PASSWORD], ["ADMIN", PASSWORD], [STAFF, "wrong password"]]) {
+      await staff.fill("#al-username", user);
       await staff.fill("#al-password", pw);
       await staff.click("#adminLoginForm button[type=submit]");
-      await staff.waitForFunction(() => /Wrong e-mail or password, or this account has no staff access\./.test(document.getElementById("adminStatus").textContent));
+      await staff.waitForFunction(() => /Wrong username or password\./.test(document.getElementById("adminStatus").textContent)
+        && document.getElementById("al-password").value === "");
       assert.equal(await staff.isVisible("#adminApp"), false);
     }
-    await staff.fill("#al-email", STAFF.toUpperCase());
+    await staff.fill("#al-username", STAFF);
     await staff.fill("#al-password", PASSWORD);
     await staff.click("#adminLoginForm button[type=submit]");
     await staff.waitForSelector("#adminApp:not([hidden])");
     assert.equal(await staff.textContent("#adminUserName"), STAFF);
-    assert.ok(server.log.supabaseAuth.includes("/auth/v1/logout"), "the Supabase session is closed at once");
     const c = (await staff.context().cookies()).find((x) => x.name === "__Host-mrkll_admin");
     assert.ok(c && c.httpOnly && c.secure && c.sameSite === "Strict");
     await staff.waitForFunction(() => Number(document.getElementById("tabPendingCount").textContent) >= 1);
@@ -156,7 +157,7 @@ test("project inquiries: public form to staff area", { skip: (!DB_URL && "TEST_D
     await staff.click('[data-iq-action="contacted"]');
     await staff.waitForFunction(() => /^Status\s*Contacted/.test(document.getElementById("iqFacts").textContent));
     await staff.click('[data-iq-action="approved"]');
-    await staff.waitForFunction(() => /^Status\s*Approved by staff\.e2e@example\.org/.test(document.getElementById("iqFacts").textContent));
+    await staff.waitForFunction(() => /^Status\s*Approved by admin/.test(document.getElementById("iqFacts").textContent));
     assert.equal(await staff.isDisabled('[data-iq-action="rejected"]'), true, "a decision is final");
     const row = (await pool.query("select status, decided_by from inquiries where reference = $1", [reference])).rows[0];
     assert.deepEqual(row, { status: "approved", decided_by: STAFF });
@@ -182,18 +183,24 @@ test("project inquiries: public form to staff area", { skip: (!DB_URL && "TEST_D
     assert.deepEqual(staff.errors, []);
   });
 
-  await t.test("removing someone from the allowlist ends the session", async () => {
-    // A session token is bound to the allowlist: a server with another list refuses it.
-    const other = await startTestServer({ repository: repo, admin: { ...admin, allowed: [OUTSIDER] } });
-    try {
-      const cookie = (await staff.context().cookies()).find((x) => x.name === "__Host-mrkll_admin");
-      const r = await fetch(`${other.base}/api/admin/agenda?view=settings`, { headers: { cookie: `${cookie.name}=${cookie.value}` } });
-      assert.equal(r.status, 401);
-    } finally {
-      await other.close();
+  await t.test("a new password or a new session secret ends the session", async () => {
+    const cookie = (await staff.context().cookies()).find((x) => x.name === "__Host-mrkll_admin");
+    const header = { cookie: `${cookie.name}=${cookie.value}` };
+    assert.equal((await fetch(`${server.base}/api/admin/agenda?view=settings`, { headers: header })).status, 200, "control");
+    for (const changed of [
+      { ...admin, passwordHash: await auth.hashPassword("another e2e password", { N: 16384 }) },
+      { ...admin, secret: "rotated-e2e-secret-".repeat(3) },
+    ]) {
+      const other = await startTestServer({ repository: repo, admin: changed });
+      try {
+        assert.equal((await fetch(`${other.base}/api/admin/agenda?view=settings`, { headers: header })).status, 401);
+      } finally {
+        await other.close();
+      }
     }
     await staff.click("#adminLogout");
     await staff.waitForSelector("#adminLogin:not([hidden])");
+    assert.equal((await fetch(`${server.base}/api/admin/agenda?view=settings`, { headers: header })).status, 401, "revoked at sign-out");
     await staff.context().close();
   });
 });

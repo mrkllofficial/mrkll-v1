@@ -34,7 +34,17 @@ function createRateLimiter({ limit, windowMs, maxKeys = 5000, now = () => Date.n
     return { allowed: true, retryAfterSeconds: 0 };
   }
 
-  return { take, size: () => hits.size };
+  // Same answer as take() would give, without counting an attempt.
+  function check(key) {
+    const t = now();
+    const entry = hits.get(key);
+    if (entry && entry.resetAt > t && entry.count >= limit) {
+      return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - t) / 1000)) };
+    }
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+
+  return { take, check, size: () => hits.size };
 }
 
 module.exports = { createRateLimiter };

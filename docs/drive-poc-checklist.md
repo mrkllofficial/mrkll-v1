@@ -94,8 +94,9 @@ Progetto `mrkll-v1` → **Settings → Environment Variables** → ambiente
 | `GOOGLE_DRIVE_REFRESH_TOKEN` | stampato dallo script (punto E) |
 | `GOOGLE_DRIVE_FOLDER_ID` | stampato dallo script (punto E) |
 | `DRIVE_POC_ENABLED` | `1` |
-| `ADMIN_PASSWORD_HASH` | da `node scripts/admin-password.js` (se non già impostata) |
-| `ADMIN_SESSION_SECRET` | da `node scripts/admin-password.js` (se non già impostata) |
+| `ADMIN_USERNAME` | `admin` (se non già impostata) |
+| `ADMIN_PASSWORD_HASH` | da `node scripts/admin-password.js --out-dir …` (se non già impostata) |
+| `ADMIN_SESSION_SECRET` | da `node scripts/admin-password.js --out-dir …` (se non già impostata) |
 
 Poi **Redeploy** dell'ultima Preview del branch (le variabili valgono solo per
 i deploy successivi).

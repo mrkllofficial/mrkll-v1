@@ -2,21 +2,20 @@
 
 // /api/admin/session — staff sign-in for the staff area (/admin).
 //
-//   GET     → 200 { authenticated: false, mode } | { authenticated: true, name, mode, expiresAt }
-//   POST    Supabase Auth mode: { email, password }; studio password mode: { name, password }
-//           → 200 { authenticated: true, name, mode, expiresAt } + session cookie
-//   DELETE  → 200 { authenticated: false } + cookie cleared (sign out)
-//   mode: "supabase" | "password" (api/_lib/admin-auth.js)
+//   GET     → 200 { authenticated: false } | { authenticated: true, name, expiresAt, csrfToken }
+//   POST    { username, password } → 200 { authenticated: true, name, expiresAt, csrfToken }
+//           + session cookie (HttpOnly) + CSRF cookie
+//   DELETE  (header X-CSRF-Token when signed in) → 200 { authenticated: false }:
+//           the session is revoked and both cookies are cleared (sign out)
 //
-// 400 INVALID_INPUT  401 INVALID_CREDENTIALS  403 ORIGIN_NOT_ALLOWED
-// 405  413  415  429 RATE_LIMITED (Retry-After)  503 ADMIN_NOT_CONFIGURED | AUTH_UNAVAILABLE
+// 400 INVALID_INPUT  401 INVALID_CREDENTIALS  403 ORIGIN_NOT_ALLOWED | CSRF_FAILED
+// 405  413  415  429 RATE_LIMITED (Retry-After)  503 ADMIN_NOT_CONFIGURED
 //
-// The password is checked by Supabase Auth (then the e-mail must be on
-// ADMIN_ALLOWED_EMAILS) or against ADMIN_PASSWORD_HASH (scrypt); it is never
-// logged. The same answer is given for a wrong password and for a valid
-// account without staff access (no account discovery). Failed attempts are
-// limited per client (best effort per warm instance, see _lib/rate-limit.js)
-// and always take at least the same time.
+// User name and password are checked against ADMIN_USERNAME and
+// ADMIN_PASSWORD_HASH (scrypt) on the server only; neither is ever logged.
+// The same answer, after at least the same time, is given for a wrong user
+// name and a wrong password. Attempts are limited per client and in total
+// (best effort per warm instance, see _lib/rate-limit.js).
 
 const crypto = require("crypto");
 const { sendJson, sendError, allowMethods, log } = require("../_lib/http");
@@ -26,15 +25,24 @@ const { createRateLimiter } = require("../_lib/rate-limit");
 const security = require("../_lib/security");
 const auth = require("../_lib/admin-auth");
 
+const MIN_ANSWER_MS = 600;
+
 function createSessionHandler({
   env = process.env,
   getSite = () => getSiteConfig(env),
   getConfig = () => auth.getAdminConfig(env),
   now = () => Date.now(),
+  // every attempt, per client (hashed IP)
   loginLimiter = createRateLimiter({ limit: 5, windowMs: 15 * 60 * 1000 }),
+  // failed attempts from everyone together (slows a distributed guess)
+  failureLimiter = createRateLimiter({ limit: 30, windowMs: 15 * 60 * 1000 }),
   salt = crypto.randomBytes(32).toString("hex"),
-  fetchImpl = (...args) => fetch(...args),
+  minAnswerMs = MIN_ANSWER_MS,
 } = {}) {
+  const rateLimited = (res, retryAfterSeconds) =>
+    sendError(res, 429, "RATE_LIMITED", "Too many attempts. Please wait and try again.", {},
+      { "Retry-After": String(retryAfterSeconds) });
+
   return async function adminSession(req, res) {
     if (!allowMethods(req, res, ["GET", "POST", "DELETE"])) return;
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
@@ -48,9 +56,11 @@ function createSessionHandler({
       return sendError(res, 503, "ADMIN_NOT_CONFIGURED", "The staff area is not enabled on this deployment.");
     }
 
+    const session = auth.readSession(req, config, now());
+
     if (req.method === "GET") {
-      const session = auth.readSession(req, config, now());
-      return sendJson(res, 200, session ? { authenticated: true, ...session } : { authenticated: false, mode: config.mode });
+      if (!session) return sendJson(res, 200, { authenticated: false });
+      return sendJson(res, 200, auth.publicSession(session, config), { "Set-Cookie": auth.csrfCookie(session, config) });
     }
 
     if (!auth.isSameSiteWrite(req, site.allowedOrigins)) {
@@ -58,15 +68,28 @@ function createSessionHandler({
     }
 
     if (req.method === "DELETE") {
-      return sendJson(res, 200, { authenticated: false }, { "Set-Cookie": auth.clearCookie() });
+      if (session) {
+        const denied = auth.checkWrite(req, session, config, site.allowedOrigins);
+        if (denied) return sendError(res, denied.status, denied.code, denied.message);
+        auth.revokeSession(session, now());
+        log("info", "admin_logout", { staff: session.name });
+      }
+      return sendJson(res, 200, { authenticated: false }, { "Set-Cookie": auth.clearCookies() });
     }
 
+    // POST: sign in
+    // Checked BEFORE the password: while limited, not even the right
+    // password is accepted (otherwise a guess could still be confirmed).
     const key = security.hashIp(security.getClientIp(req), salt);
     const limit = loginLimiter.take(key);
     if (!limit.allowed) {
-      log("warn", "admin_login_rate_limited", {});
-      return sendError(res, 429, "RATE_LIMITED", "Too many attempts. Please wait and try again.", {},
-        { "Retry-After": String(limit.retryAfterSeconds) });
+      log("warn", "admin_login_rate_limited", { scope: "client" });
+      return rateLimited(res, limit.retryAfterSeconds);
+    }
+    const overall = failureLimiter.check("all");
+    if (!overall.allowed) {
+      log("warn", "admin_login_rate_limited", { scope: "all" });
+      return rateLimited(res, overall.retryAfterSeconds);
     }
 
     let body;
@@ -77,51 +100,28 @@ function createSessionHandler({
       return sendError(res, 400, "INVALID_JSON", "Invalid JSON body.");
     }
 
-    const started = now();
-    const slow = async () => {
-      // same response time whatever failed
-      const wait = Math.max(0, 400 - (now() - started));
-      await new Promise((r) => setTimeout(r, wait));
-    };
-    let name;
-    if (config.mode === "supabase") {
-      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-      if (!email || email.length > 254 || /[\s<>]/.test(email) || !email.includes("@") || typeof body.password !== "string" || !body.password) {
-        return sendError(res, 400, "INVALID_INPUT", "Enter your e-mail and password.");
-      }
-      const result = await auth.verifySupabasePassword(email, body.password, config, { fetchImpl });
-      if (!result.ok && result.reason !== "invalid") {
-        log("warn", "admin_login_auth_unavailable", { reason: result.reason });
-        return sendError(res, 503, "AUTH_UNAVAILABLE", "Sign-in is temporarily unavailable. Please try again in a few minutes.");
-      }
-      if (!result.ok || !auth.isAllowedAdmin(result.email, config)) {
-        await slow();
-        log("warn", result.ok ? "admin_login_not_authorised" : "admin_login_failed", {});
-        return sendError(res, 401, "INVALID_CREDENTIALS", "Wrong e-mail or password, or this account has no staff access.");
-      }
-      name = result.email;
-    } else {
-      name = auth.parseStaffName(body.name);
-      if (!name || typeof body.password !== "string" || !body.password) {
-        return sendError(res, 400, "INVALID_INPUT", "Enter your name and the studio password.");
-      }
-      let valid = false;
-      try {
-        valid = await auth.verifyPassword(body.password, config.passwordHash);
-      } catch {
-        valid = false;
-      }
-      if (!valid) {
-        await slow();
-        log("warn", "admin_login_failed", {});
-        return sendError(res, 401, "INVALID_CREDENTIALS", "Wrong password.");
-      }
+    const username = typeof body.username === "string" ? body.username.trim() : "";
+    const password = typeof body.password === "string" ? body.password : "";
+    if (!username || username.length > 100 || !password || password.length > 200) {
+      return sendError(res, 400, "INVALID_INPUT", "Enter your username and password.");
     }
 
-    const token = auth.createSessionToken(name, config, now());
-    const session = auth.verifySessionToken(token, config, now());
-    log("info", "admin_login", { staff: name });
-    return sendJson(res, 200, { authenticated: true, ...session }, { "Set-Cookie": auth.sessionCookie(token) });
+    const started = now();
+    const valid = await auth.verifyCredentials(username, password, config);
+    if (!valid) {
+      const wait = Math.max(0, minAnswerMs - (now() - started));
+      await new Promise((r) => setTimeout(r, wait));
+      failureLimiter.take("all");
+      log("warn", "admin_login_failed", {});
+      return sendError(res, 401, "INVALID_CREDENTIALS", "Wrong username or password.");
+    }
+
+    const token = auth.createSessionToken(config.username, config, now());
+    const created = auth.verifySessionToken(token, config, now());
+    log("info", "admin_login", { staff: created.name });
+    return sendJson(res, 200, auth.publicSession(created, config), {
+      "Set-Cookie": [auth.sessionCookie(token), auth.csrfCookie(created, config)],
+    });
   };
 }
 

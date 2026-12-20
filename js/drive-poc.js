@@ -29,10 +29,16 @@
     dl.appendChild(dt); dl.appendChild(dd);
   }
 
+  // CSRF token of the staff session (cookie set by /api/admin/session),
+  // sent back on every change; the server compares it with the session.
+  function csrfToken() {
+    var m = /(?:^|;\s*)__Host-mrkll_csrf=([^;]+)/.exec(document.cookie);
+    return m ? m[1] : "";
+  }
   function api(body) {
     return fetch("/api/admin/drive-poc", {
       method: "POST", credentials: "same-origin", cache: "no-store",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": csrfToken() },
       body: JSON.stringify(body),
     }).then(function (r) {
       return r.json().catch(function () { return null; }).then(function (j) { return { status: r.status, json: j }; });

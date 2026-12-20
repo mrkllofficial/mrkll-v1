@@ -48,8 +48,15 @@
   function when(iso) { return iso ? new Date(iso).toLocaleString("en-GB", { timeZone: "Europe/Madrid", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"; }
   function mb(n) { return (Number(n) / 1048576).toFixed(1) + " MB"; }
   function say(text, tone) { $("orStatus").textContent = text || ""; $("orStatus").setAttribute("data-tone", tone || ""); }
+  // CSRF token of the staff session (cookie set by /api/admin/session),
+  // sent back on every change; the server compares it with the session.
+  function csrfToken() {
+    var m = /(?:^|;\s*)__Host-mrkll_csrf=([^;]+)/.exec(document.cookie);
+    return m ? m[1] : "";
+  }
   function api(method, url, body) {
     var opts = { method: method, credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } };
+    if (method !== "GET") opts.headers["X-CSRF-Token"] = csrfToken();
     if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
     return fetch(url, opts).then(function (r) {
       return r.json().catch(function () { return null; }).then(function (j) { return { status: r.status, json: j }; });

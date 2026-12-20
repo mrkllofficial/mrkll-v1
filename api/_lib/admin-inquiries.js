@@ -67,7 +67,7 @@ function settingsView(env, session) {
   try { getEmailConfig(env); email = true; } catch { email = false; }
   const notify = String(env.INQUIRY_NOTIFICATION_EMAIL || "").trim();
   return {
-    signIn: session.mode === "supabase" ? "Supabase Auth (e-mail and password) + staff allowlist" : "Studio password (older mode)",
+    signIn: "Username and password checked on the server (ADMIN_USERNAME, ADMIN_PASSWORD_HASH)",
     emailProvider: email ? "Brevo API key set" : "Not configured (BREVO_API_KEY missing)",
     senderAddress: env.BREVO_SENDER_EMAIL ? "Set (BREVO_SENDER_EMAIL)" : "Default sender (studios@mrkll.com)",
     inquiryNotifications: notify && EMAIL_RE.test(notify) ? "Set (INQUIRY_NOTIFICATION_EMAIL)"

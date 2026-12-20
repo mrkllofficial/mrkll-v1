@@ -12,11 +12,11 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createPool, createPgRepository } = require("../helpers/pg-repository");
 const { invoke, postJson, SITE } = require("../helpers/http");
+const { staffEnv, staffCookie: signedInCookie } = require("../helpers/staff");
 const { createContactRouter } = require("../../api/contact");
 const { createInquiryHandler } = require("../../api/_lib/inquiry");
 const { createAgendaHandler } = require("../../api/admin/agenda");
 const { createAvailabilityHandler } = require("../../api/availability");
-const auth = require("../../api/_lib/admin-auth");
 
 const DB_URL = process.env.TEST_DATABASE_URL;
 const EMAIL = { apiKey: "xkeysib-test", sender: { email: "studios@mrkll.com", name: "MRKLL Studios" }, studio: { email: "inbox@example.org", name: "MRKLL Studios" } };
@@ -54,9 +54,9 @@ test("project inquiries against the real database", { skip: !DB_URL && "TEST_DAT
       env: {}, getSite: site, getSalt: () => "i".repeat(40), getEmail: () => EMAIL, sendEmail, getRepository: () => repo,
     }),
   });
-  const env = { ADMIN_ALLOWED_EMAILS: "carlo@example.org", ADMIN_SESSION_SECRET: "q".repeat(40), SUPABASE_URL: "https://ref.supabase.co", SUPABASE_SECRET_KEY: "sb_secret_x" };
+  const env = { ...(await staffEnv("staff password", { secret: "q".repeat(40) })), SUPABASE_URL: "https://ref.supabase.co", SUPABASE_SECRET_KEY: "sb_secret_x" };
   const agenda = createAgendaHandler({ env, getSite: site, getRepository: () => repo, getEmail: () => EMAIL, sendEmail });
-  const cookie = `__Host-mrkll_admin=${auth.createSessionToken("carlo@example.org", auth.getAdminConfig(env))}`;
+  const cookie = signedInCookie(env);
   const staffGet = (query) => invoke(agenda, { method: "GET", query, headers: { cookie } });
   const staffPost = (body) => postJson(agenda, body, { headers: { cookie } });
   const availability = createAvailabilityHandler({ getRepository: () => repo });
@@ -114,7 +114,7 @@ test("project inquiries against the real database", { skip: !DB_URL && "TEST_DAT
   assert.equal(second.json.confirmation, "accepted");
   const list = await staffGet({ view: "inquiries" });
   assert.equal(list.status, 200);
-  assert.equal(list.json.staff, "carlo@example.org");
+  assert.equal(list.json.staff, "admin");
   assert.ok(list.json.emailProblems >= 1, "visible to staff");
   const item = list.json.items.find((i) => i.reference === second.json.reference);
   assert.equal(item.emails.internal_notification.status, "failed");
@@ -134,7 +134,7 @@ test("project inquiries against the real database", { skip: !DB_URL && "TEST_DAT
   assert.equal(contacted.status, 200);
   assert.equal(contacted.json.inquiry.status, "contacted");
   assert.equal(contacted.json.inquiry.staffNotes[0].body, "Called, prefers March.");
-  assert.equal(contacted.json.inquiry.staffNotes[0].actor, "carlo@example.org");
+  assert.equal(contacted.json.inquiry.staffNotes[0].actor, "admin");
   const approved = await staffPost({ action: "inquiry_status", id: saved[0].id, status: "approved" });
   assert.equal(approved.json.inquiry.status, "approved");
   const final = await staffPost({ action: "inquiry_status", id: saved[0].id, status: "rejected" });
@@ -146,7 +146,7 @@ test("project inquiries against the real database", { skip: !DB_URL && "TEST_DAT
   assert.equal(foreign.status, 403, "writes need the site origin");
   const { rows: audit } = await owner.query("select actor, action from admin_audit_log where at >= $1 and entity = 'inquiry' order by id", [startedAt]);
   assert.deepEqual(audit.map((a) => a.action), ["contacted", "approve", "reject"]);
-  assert.ok(audit.every((a) => a.actor === "carlo@example.org"));
+  assert.ok(audit.every((a) => a.actor === "admin"));
 
   // --- same address later: same client; history; search ---
   await submit({ description: "Second project: a full album for later this year.", service: "mastering" });

@@ -27,7 +27,7 @@
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-  var state = { month: null, entries: [], editing: null, pending: null, busy: false, mode: "password" };
+  var state = { month: null, entries: [], editing: null, pending: null, busy: false };
 
   // ---------- helpers ----------
   function todayLocal() {
@@ -73,8 +73,16 @@
     if (tone) s.setAttribute("data-tone", tone); else s.removeAttribute("data-tone");
   }
 
+  // CSRF token of the staff session (cookie set by /api/admin/session),
+  // sent back on every change; the server compares it with the session.
+  function csrfToken() {
+    var m = /(?:^|;\s*)__Host-mrkll_csrf=([^;]+)/.exec(document.cookie);
+    return m ? m[1] : "";
+  }
+
   function api(method, url, body) {
     var opts = { method: method, headers: { Accept: "application/json" }, credentials: "same-origin", cache: "no-store" };
+    if (method !== "GET") opts.headers["X-CSRF-Token"] = csrfToken();
     if (body !== undefined) {
       opts.headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(body);
@@ -108,24 +116,11 @@
     api("GET", "/api/admin/session").then(function (r) {
       if (r.status === 503) { show("off"); return; }
       if (r.status !== 200 || !r.json) { show("login"); status(errorText(r), "error"); return; }
-      if (r.json.authenticated) signedIn(r.json.name); else { setMode(r.json.mode); show("login"); }
+      if (r.json.authenticated) signedIn(r.json.name); else show("login");
     });
   }
 
-  // Supabase Auth (e-mail + password, staff allowlist) or the older studio
-  // password (name + password): the server decides, never the page.
-  function setMode(mode) {
-    state.mode = mode === "supabase" ? "supabase" : "password";
-    var supa = state.mode === "supabase";
-    $("alEmailField").hidden = !supa;
-    $("alNameField").hidden = supa;
-    $("al-email").required = supa;
-    $("al-name").required = !supa;
-    $("alPasswordLabel").textContent = supa ? "Password" : "Studio password";
-  }
-
   function signedIn(name) {
-    if (name.indexOf("@") > 0) setMode("supabase");
     $("adminUserName").textContent = name;
     show("app");
     state.month = state.month || todayLocal().slice(0, 7);
@@ -136,16 +131,14 @@
 
   $("adminLoginForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    var supa = state.mode === "supabase";
-    var who = supa ? $("al-email").value.trim() : $("al-name").value.trim();
+    var username = $("al-username").value.trim();
     var password = $("al-password").value;
-    if (!who || !password) { status(supa ? "Enter your e-mail and password." : "Enter your name and the studio password.", "error"); return; }
+    if (!username || !password) { status("Enter your username and password.", "error"); return; }
     status("Signing in…");
-    var body = supa ? { email: who, password: password } : { name: who, password: password };
-    api("POST", "/api/admin/session", body).then(function (r) {
+    api("POST", "/api/admin/session", { username: username, password: password }).then(function (r) {
       $("al-password").value = "";
       if (r.status === 200 && r.json && r.json.authenticated) { status(""); signedIn(r.json.name); return; }
-      status(r.status === 401 && !supa ? "Wrong password." : errorText(r), "error");
+      status(errorText(r), "error");
     });
   });
 

@@ -13,12 +13,12 @@ const { createFakeStripe } = require("../helpers/fake-stripe");
 const { createFakeDrive } = require("../helpers/fake-drive");
 const ev = require("../helpers/stripe-events");
 const { invoke, postJson, SITE } = require("../helpers/http");
+const { staffEnv, staffCookie: signedInCookie } = require("../helpers/staff");
 const { createMixOrderHandler } = require("../../api/_lib/mix-order-create");
 const { createMixOrderStatusHandler } = require("../../api/_lib/mix-order-status");
 const { createOrderUploadHandler } = require("../../api/_lib/mix-order-upload");
 const { createWebhookHandler } = require("../../api/stripe-webhook");
 const { createAdminOrdersHandler } = require("../../api/admin/orders");
-const auth = require("../../api/_lib/admin-auth");
 const portal = require("../../api/_lib/order-portal");
 
 const DB_URL = process.env.TEST_DATABASE_URL;
@@ -51,12 +51,12 @@ test("project notes stay in sync with the database", { skip: !DB_URL && "TEST_DA
     getLivemode: () => false, sendEmail: mailer.send, getSiteHost: () => new URL(SITE).host,
     getOrderLinkSecret: () => LINK_SECRET, getSiteUrl: () => SITE,
   });
-  const adminCfg = { ADMIN_PASSWORD_HASH: await auth.hashPassword("staff password", { N: 16384 }), ADMIN_SESSION_SECRET: "a".repeat(40) };
+  const adminCfg = await staffEnv("staff password", { secret: "a".repeat(40) });
   const admin = createAdminOrdersHandler({
     env: adminCfg, getSite: site, getRepository: () => repo, getSecret: () => LINK_SECRET,
     getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, getDrive: () => drive,
   });
-  const staffCookie = `__Host-mrkll_admin=${auth.createSessionToken("Tech", auth.getAdminConfig(adminCfg))}`;
+  const staffCookie = signedInCookie(adminCfg);
   const staffPost = (body) => postJson(admin, body, { headers: { cookie: staffCookie } });
 
   let ip = 0;

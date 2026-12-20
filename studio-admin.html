@@ -46,22 +46,18 @@
 
   <!-- 1. sign in -->
   <section id="adminLogin" class="admin-card" aria-labelledby="login-title" hidden>
-    <h1 id="login-title" class="h3">Staff sign in</h1>
+    <h1 id="login-title" class="h3">Staff login</h1>
     <form class="form" id="adminLoginForm" novalidate>
-      <div class="field" id="alEmailField" hidden>
-        <label for="al-email">E-mail</label>
-        <input type="email" id="al-email" name="email" autocomplete="username" maxlength="254" spellcheck="false" autocapitalize="off">
-      </div>
-      <div class="field" id="alNameField">
-        <label for="al-name">Your name <span class="optional">(shown in the change log)</span></label>
-        <input type="text" id="al-name" name="name" autocomplete="name" maxlength="40" required>
+      <div class="field">
+        <label for="al-username">Username</label>
+        <input type="text" id="al-username" name="username" autocomplete="username" maxlength="40" spellcheck="false" autocapitalize="none" autocorrect="off" required>
       </div>
       <div class="field">
-        <label for="al-password" id="alPasswordLabel">Studio password</label>
+        <label for="al-password">Password</label>
         <input type="password" id="al-password" name="password" autocomplete="current-password" maxlength="200" required>
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn btn--primary">Sign in</button>
+        <button type="submit" class="btn btn--primary">Login</button>
       </div>
     </form>
   </section>

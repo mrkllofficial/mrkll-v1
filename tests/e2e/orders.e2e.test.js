@@ -190,7 +190,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     staff.on("dialog", (d) => d.accept());
     await staff.goto(`${staff.base}/studio-admin.html#pending`);
     await staff.waitForSelector("#adminLogin:not([hidden])");
-    await staff.fill("#al-name", "Tech");
+    await staff.fill("#al-username", "admin");
     await staff.fill("#al-password", PASSWORD);
     await staff.click("#adminLoginForm button[type=submit]");
     await staff.waitForSelector('.admin-panel[data-panel="pending"]:not([hidden]) #rqList tr'); // opened on the Pending requests tab
@@ -219,7 +219,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     assert.match(await staff.textContent("#rqFacts"), /Confirmed/);
     const order = (await pool.query("select o.* from mix_orders o join booking_requests r on r.mix_order_id = o.id where r.reference = $1", [mixRequestRef])).rows[0];
     created.push(order.id);
-    assert.deepEqual([order.status, order.payment_method, order.paid_at, order.amount_paid_cents, order.confirmed_by], ["confirmed", "manual", null, null, "Tech"]);
+    assert.deepEqual([order.status, order.payment_method, order.paid_at, order.amount_paid_cents, order.confirmed_by], ["confirmed", "manual", null, null, "admin"]);
     // The order list shows it as confirmed by staff, never as paid.
     await staff.click('.admin-tab[data-tab="approved"]'); // orders sit with the approved bookings
     await staff.click("#orRefresh");
@@ -349,7 +349,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     page.on("dialog", (d) => d.accept());
     await page.goto(`${page.base}/studio-admin.html#approved`);
     await page.waitForSelector("#adminLogin:not([hidden])");
-    await page.fill("#al-name", "Tech");
+    await page.fill("#al-username", "admin");
     await page.fill("#al-password", PASSWORD);
     await page.click("#adminLoginForm button[type=submit]");
     await page.waitForSelector("#orList tr");
@@ -429,7 +429,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     staff.on("dialog", (d) => d.accept());
     await staff.goto(`${staff.base}/studio-admin.html#approved`);
     await staff.waitForSelector("#adminLogin:not([hidden])");
-    await staff.fill("#al-name", "Tech");
+    await staff.fill("#al-username", "admin");
     await staff.fill("#al-password", PASSWORD);
     await staff.click("#adminLoginForm button[type=submit]");
     await staff.waitForSelector(`#orList tr:has-text("${o.reference}")`);
@@ -450,7 +450,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     await staff.selectOption(`${bassBox} .or-class select`, "synth_bass");
     await staff.click(`${bassBox} button:has-text("Correct")`);
     await boxHas("bass clipped.wav", /Corrected: Synth Bass[\s\S]*Copy: 03_BASS\/SYNTH_BASS_01\.wav/);
-    assert.match(await staff.textContent("#orDecisions"), /Tech · correct[\s\S]*Tech · approve/);
+    assert.match(await staff.textContent("#orDecisions"), /admin · correct[\s\S]*admin · approve/);
     assert.match(await staff.textContent(bassBox), /Clipping detected/);
     assert.deepEqual(staff.errors, []);
     await staff.context().close();

@@ -78,18 +78,20 @@ Pagina privata (noindex, non collegata dal sito). Ogni richiesta è verificata s
 
 **Attivazione (solo Preview, a cura di Carlo):**
 
-1. In locale: `node scripts/admin-password.js` → chiede la password dello studio due volte (senza mostrarla)
-   e stampa `ADMIN_PASSWORD_HASH` (hash scrypt, non la password) e `ADMIN_SESSION_SECRET` (casuale).
-2. Vercel → Settings → Environment Variables → ambiente **Preview**, tipo **Sensitive**: incollare i due valori.
-   Non incollarli mai in chat, commit o ticket.
-3. Redeploy della Preview. Senza le due variabili l'area staff risponde «not enabled» (503).
+1. In locale: `node scripts/admin-password.js --out-dir ~/mrkll-admin-secrets` → chiede la password due volte
+   (senza mostrarla) e scrive, fuori dal repository e senza stamparli, i file `ADMIN_PASSWORD_HASH` (hash scrypt,
+   non la password) e `ADMIN_SESSION_SECRET` (casuale). Procedura completa: `docs/admin-and-inquiries.md` §3.
+2. Vercel → Settings → Environment Variables → ambiente **Preview**, tipo **Sensitive**: `ADMIN_USERNAME`
+   (`admin`) e i due valori. Non incollarli mai in chat, commit o ticket. Poi cancellare la cartella.
+3. Redeploy della Preview. Senza le tre variabili l'area staff risponde «not enabled» (503).
 4. La migrazione 5 deve essere stata approvata ed eseguita sullo staging con il workflow protetto
    (dopo la migrazione 4).
 
 **Uso:**
 
-- Accesso con nome (finisce nel registro modifiche) + password dello studio. Sessione di 12 ore in un cookie
-  `__Host-` HttpOnly/Secure/SameSite=Strict. Cambiare password o segreto chiude tutte le sessioni.
+- Accesso con username (`admin`, finisce nel registro modifiche) + password. Sessione di 8 ore in un cookie
+  `__Host-` HttpOnly/Secure/SameSite=Strict, token CSRF per ogni modifica. Cambiare password o segreto chiude
+  tutte le sessioni.
 - **Add entry** → tipo (Studio rental / Internal use / Maintenance / Closure), inizio, fine, nome o motivo,
   contatti e importo (solo rental) → **Review** → riepilogo → **Confirm**. Nulla viene salvato prima della conferma.
 - Sovrapposizioni rifiutate dal database sotto lock, con messaggio che dice cosa occupa la sala

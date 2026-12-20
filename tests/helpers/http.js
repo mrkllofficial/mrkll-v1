@@ -10,6 +10,10 @@ async function invoke(handler, { method = "GET", url = "/", query, headers = {},
   const resHeaders = {};
   let resBody = "";
   const lowerHeaders = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
+  // Like the staff pages: a change sends back the CSRF cookie of the staff
+  // session in X-CSRF-Token. Pass "x-csrf-token" explicitly (e.g. "") to test without it.
+  const csrf = /(?:^|;\s*)__Host-mrkll_csrf=([^;]+)/.exec(String(lowerHeaders.cookie || ""));
+  if (csrf && method !== "GET" && !("x-csrf-token" in lowerHeaders)) lowerHeaders["x-csrf-token"] = csrf[1];
 
   let req;
   if (stream !== undefined) {

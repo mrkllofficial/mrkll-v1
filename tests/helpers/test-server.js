@@ -45,9 +45,8 @@ function applyVercelHeaders(res, pathname) {
   }
 }
 
-// admin: { passwordHash, secret } enables the staff area (otherwise it answers 503 like an unconfigured deployment);
-//   { users: { "a@b.c": "password" }, allowed: ["a@b.c"], secret } instead enables Supabase Auth mode
-//   against a fake Supabase Auth endpoint (users not in `allowed` can sign in to Supabase but are refused).
+// admin: { passwordHash, secret, username? } enables the staff area with ADMIN_USERNAME (default "admin")
+//   (otherwise it answers 503 like an unconfigured deployment).
 // inquiries: { mailer: async (message) => ({ messageId }) } overrides the fake Brevo of project inquiries;
 //   log.inquiryMail holds every message sent.
 // drive: a fake Google Drive client enables the upload proof of concept (DRIVE_POC_ENABLED=1).
@@ -125,26 +124,9 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
       minFillMs: requests.minFillMs === undefined ? 2500 : requests.minFillMs,
     }),
   });
-  let adminEnv = admin ? { ADMIN_PASSWORD_HASH: admin.passwordHash, ADMIN_SESSION_SECRET: admin.secret } : {};
-  let authFetch;
-  if (admin && admin.users) {
-    adminEnv = {
-      ADMIN_ALLOWED_EMAILS: (admin.allowed || Object.keys(admin.users)).join(","), ADMIN_SESSION_SECRET: admin.secret,
-      SUPABASE_URL: "http://127.0.0.1:9", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-    };
-    log.supabaseAuth = [];
-    // Fake Supabase Auth: password grant + logout. Never leaves the process.
-    authFetch = async (url, init) => {
-      const u = new URL(url);
-      log.supabaseAuth.push(u.pathname);
-      const json = (status, body) => ({ status, json: async () => body });
-      if (u.pathname === "/auth/v1/logout") return json(204, null);
-      const { email, password } = JSON.parse(init.body);
-      const known = Object.keys(admin.users).find((e) => e === String(email).toLowerCase());
-      if (!known || admin.users[known] !== password) return json(400, { error: "invalid_grant" });
-      return json(200, { access_token: "fake-access", user: { email: known } });
-    };
-  }
+  const adminEnv = admin
+    ? { ADMIN_USERNAME: admin.username || "admin", ADMIN_PASSWORD_HASH: admin.passwordHash, ADMIN_SESSION_SECRET: admin.secret }
+    : {};
   const orderRoutes = {};
   let webhook = null;
   if (orders) {
@@ -181,7 +163,7 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
     ...orderRoutes,
     "/api/availability": availability, "/api/create-checkout-session": checkout, "/api/release-hold": release,
     "/api/booking-status": bookingStatus, "/api/contact": contact,
-    "/api/admin/session": createSessionHandler({ env: adminEnv, getSite: site, ...(authFetch ? { fetchImpl: authFetch } : {}) }),
+    "/api/admin/session": createSessionHandler({ env: adminEnv, getSite: site }),
     "/api/admin/agenda": createAgendaHandler({
       env: adminEnv, getSite: site, getRepository: () => repository, getEmail: inquiryEmail, sendEmail: (m) => inquirySend(m),
     }),

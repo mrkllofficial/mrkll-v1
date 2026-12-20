@@ -69,7 +69,7 @@ Tutte le chiavi e i segreti come **Sensitive**.
 | `SITE_URL` | URL **stabile** del branch, es. `https://mrkll-v1-git-claude-elegant-hawking-oukftc-<team>.vercel.app` (non l'URL del singolo deploy) | già esistente, da verificare |
 | `ORDER_LINK_SECRET` | ≥ 32 caratteri casuali. Generali **sul tuo computer**: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` | **nuova** |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN`, `GOOGLE_DRIVE_FOLDER_ID` | vedi punto 5 | nuove (se la PoC non è ancora configurata) |
-| `ADMIN_PASSWORD_HASH`, `ADMIN_SESSION_SECRET` | da `node scripts/admin-password.js` (pannello staff) | se non già impostate |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `ADMIN_SESSION_SECRET` | `admin` + da `node scripts/admin-password.js --out-dir …` (pannello staff, `docs/admin-and-inquiries.md` §3) | se non già impostate |
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY` (`sk_test_…`), `STRIPE_WEBHOOK_SECRET`, `BREVO_API_KEY`, `BOOKING_IP_SALT` | come da `docs/launch-checklist.md` | già esistenti |
 
 | `AUDIO_WORKER_TOKEN` | **facoltativa**: ≥ 32 caratteri casuali, solo se usi il worker di analisi sul computer dello studio (`docs/mix-master-portal.md` §7). Senza, l'analisi leggera gira subito sul server | nuova, facoltativa |

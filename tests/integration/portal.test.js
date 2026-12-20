@@ -16,13 +16,13 @@ const { createFakeStripe } = require("../helpers/fake-stripe");
 const { createFakeDrive } = require("../helpers/fake-drive");
 const ev = require("../helpers/stripe-events");
 const { invoke, postJson, SITE } = require("../helpers/http");
+const { staffEnv, staffCookie: signedInCookie } = require("../helpers/staff");
 const { wav, signals } = require("../helpers/synth-audio");
 const audio = require("../../js/audio-analysis.js");
 const { createMixOrderHandler } = require("../../api/_lib/mix-order-create");
 const { createOrderUploadHandler } = require("../../api/_lib/mix-order-upload");
 const { createWebhookHandler } = require("../../api/stripe-webhook");
 const { createAdminOrdersHandler } = require("../../api/admin/orders");
-const auth = require("../../api/_lib/admin-auth");
 const orders = require("../../api/_lib/orders");
 
 const DB_URL = process.env.TEST_DATABASE_URL;
@@ -64,13 +64,13 @@ test("Mix & Master portal against the real database", { skip: !DB_URL && "TEST_D
     getLivemode: () => false, sendEmail: mailer.send, getSiteHost: () => new URL(SITE).host,
     getOrderLinkSecret: () => LINK_SECRET, getSiteUrl: () => SITE,
   });
-  const adminEnv = { ADMIN_PASSWORD_HASH: await auth.hashPassword("staff password", { N: 16384 }), ADMIN_SESSION_SECRET: "a".repeat(40) };
+  const adminEnv = await staffEnv("staff password", { secret: "a".repeat(40) });
   const adminWith = (env) => createAdminOrdersHandler({
     env, getSite: site, getRepository: () => repo, getSecret: () => LINK_SECRET,
     getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, getDrive: () => drive,
   });
   const admin = adminWith(adminEnv);
-  const staffCookie = `__Host-mrkll_admin=${auth.createSessionToken("Tech", auth.getAdminConfig(adminEnv))}`;
+  const staffCookie = signedInCookie(adminEnv);
   const staffGet = (query) => invoke(admin, { method: "GET", query, headers: { cookie: staffCookie } });
   const staffPost = (body) => postJson(admin, body, { headers: { cookie: staffCookie } });
 
@@ -260,7 +260,7 @@ test("Mix & Master portal against the real database", { skip: !DB_URL && "TEST_D
     assert.equal(after[ids.kick].status, "approved");
     const decisions = rp.json.extras.decisions.map((d) => d.action);
     for (const a of ["approve", "correct", "rename", "reprocess"]) assert.ok(decisions.includes(a), a);
-    assert.ok(rp.json.extras.decisions.every((d) => d.actor === "Tech" || d.actor === "customer"));
+    assert.ok(rp.json.extras.decisions.every((d) => d.actor === "admin" || d.actor === "customer"));
     // the originals were never renamed or moved
     for (const id of Object.values(ids)) {
       const f = (await pool.query("select drive_file_id, file_name from mix_order_files where id = $1", [id])).rows[0];

@@ -250,9 +250,8 @@ function createAgendaHandler({
     }
 
     // POST
-    if (!auth.isSameSiteWrite(req, site.allowedOrigins)) {
-      return sendError(res, 403, "ORIGIN_NOT_ALLOWED", "Request not allowed.");
-    }
+    const denied = auth.checkWrite(req, session, config, site.allowedOrigins);
+    if (denied) return sendError(res, denied.status, denied.code, denied.message);
     let body;
     try {
       body = await readJsonBody(req, { maxBytes: 8 * 1024 });

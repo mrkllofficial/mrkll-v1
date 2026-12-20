@@ -8,8 +8,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const auth = require("../../api/_lib/admin-auth");
 const { createSessionHandler } = require("../../api/admin/session");
+const { staffEnv, cookiesFrom } = require("../helpers/staff");
 const { createAgendaHandler } = require("../../api/admin/agenda");
 const { createAvailabilityHandler } = require("../../api/availability");
 const { createPool, createPgRepository } = require("../helpers/pg-repository");
@@ -21,7 +21,7 @@ const DB_URL = process.env.TEST_DATABASE_URL;
 test("technician agenda against the real database", { skip: !DB_URL && "TEST_DATABASE_URL not set" }, async (t) => {
   const pool = createPool(DB_URL);
   const repo = createPgRepository(pool);
-  const env = { ADMIN_PASSWORD_HASH: await auth.hashPassword("studio password 2027", { N: 16384 }), ADMIN_SESSION_SECRET: "x".repeat(40) };
+  const env = await staffEnv("studio password 2027", { secret: "x".repeat(40) });
   const site = () => ({ siteUrl: SITE, allowedOrigins: new Set([SITE]) });
   const session = createSessionHandler({ env, getSite: site });
   const agenda = createAgendaHandler({ env, getSite: site, getRepository: () => repo });
@@ -41,10 +41,10 @@ test("technician agenda against the real database", { skip: !DB_URL && "TEST_DAT
 
   const loginRes = await invoke(session, {
     method: "POST", headers: { "content-type": "application/json", origin: SITE, "x-real-ip": "203.0.113.77" },
-    body: { name: "Carlo", password: "studio password 2027" },
+    body: { username: "admin", password: "studio password 2027" },
   });
   assert.equal(loginRes.status, 200);
-  const cookie = loginRes.headers["set-cookie"].split(";")[0];
+  const cookie = cookiesFrom(loginRes);
   const post = (body) => invoke(agenda, { method: "POST", headers: { "content-type": "application/json", origin: SITE, cookie }, body });
   const list = (from, to) => invoke(agenda, { method: "GET", query: { from, to }, headers: { cookie } });
 
@@ -104,9 +104,9 @@ test("technician agenda against the real database", { skip: !DB_URL && "TEST_DAT
     const e = r.json.entries.find((x) => x.id === rentalId);
     assert.deepEqual([e.kind, e.editable, e.title, e.email, e.priceCents, e.start, e.end, e.blockedUntil],
       ["rental", true, "Secret Artist", "secret@example.com", 16000, `${day} 10:00`, `${day} 14:00`, `${day} 14:30`]);
-    assert.equal(r.json.staff, "Carlo");
+    assert.equal(r.json.staff, "admin");
     const log = r.json.audit.find((a) => a.summary.reference === e.reference);
-    assert.equal(log.actor, "Carlo");
+    assert.equal(log.actor, "admin");
     assert.equal(log.action, "create");
     assert.doesNotMatch(JSON.stringify(r.json.audit), /secret@example|600 111|Private note/);
   });

@@ -12,7 +12,7 @@ Nothing here enables payments: online payments stay off.
 | Inquiry form | `contact.html` (`#contactForm`), `records.html` (`#recordsForm`), `js/inquiry-form.js` | Posts to `/api/contact?op=inquiry`. Success is shown only when the server answers `saved: true`. |
 | Inquiry API | `api/_lib/inquiry.js` (routed by `api/contact.js`, no new function file) | Validate → save → client confirmation → studio notification → record both outcomes. |
 | E-mail templates | `api/_lib/inquiry-emails.js` | Table layout, inline CSS, no JavaScript, no web fonts, no emoji, HTTPS logo only. |
-| Staff sign-in | `api/admin/session.js`, `api/_lib/admin-auth.js` | Supabase Auth e-mail + password, checked on the server, plus an explicit allowlist. |
+| Staff sign-in | `api/admin/session.js`, `api/_lib/admin-auth.js` | One account: username + password checked on the server against `ADMIN_USERNAME` and an scrypt hash. Supabase is **not** used for sign-in. |
 | Staff data | `api/admin/agenda.js` + `api/_lib/admin-inquiries.js` | `?view=inquiries / clients / settings`, `?inquiry=`, `?client=`; POST actions `inquiry_status`, `note`, `inquiry_email_retry`, `client_update`, `client_erase`. |
 | Staff page | `studio-admin.html`, served at `/admin` (rewrite in `vercel.json`) | Tabs: Overview, Pending requests, Approved bookings, Calendar, Clients, Settings (`js/admin-dashboard.js`). |
 | Database | `supabase/migrations/20261223000000_inquiries_clients.sql` (migration 14) | Tables `clients`, `inquiries`, `inquiry_emails`, `client_notes`; RLS on, no policies; only `service_role` can use the functions. |
@@ -20,20 +20,23 @@ Nothing here enables payments: online payments stay off.
 
 ## 2. Environment variables (Vercel → Project → Settings → Environment Variables)
 
-Set them for the environment you are preparing (Preview first). Values are
-never written in the repository or in chat.
+Set them for the environment you are preparing (Preview first), type
+**Sensitive** for anything secret. Values are never written in the repository
+or in chat. **A change takes effect only after a new deployment** (Vercel reads
+variables when it builds).
 
 | Name | Required for | Value |
 |---|---|---|
-| `ADMIN_ALLOWED_EMAILS` | Staff sign-in | Comma-separated staff e-mail addresses. Only these can open the staff area, even if other Supabase users exist. Removing an address ends that person's sessions at once. |
-| `ADMIN_SESSION_SECRET` | Staff sign-in | At least 32 random characters (e.g. `openssl rand -base64 48`). Changing it signs everyone out. |
-| `SUPABASE_URL` | Staff sign-in, data | Already set for the booking API. |
-| `SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_ANON_KEY`) | Staff sign-in | The publishable/anon key, used **only on the server** for the password check. |
-| `SUPABASE_SECRET_KEY` / service role | Data | Already set (server only). |
+| `ADMIN_USERNAME` | Staff sign-in | The staff username, e.g. `admin` (3–40 letters, digits, `.` `_` `-`; case matters). |
+| `ADMIN_PASSWORD_HASH` | Staff sign-in | scrypt hash of the password, made locally with `node scripts/admin-password.js` (section 3). **Never the password.** Sensitive: a leaked hash of a weak password can be guessed offline. |
+| `ADMIN_SESSION_SECRET` | Staff sign-in | At least 32 random characters (the script makes 64). Signs sessions and CSRF tokens. Changing it signs everyone out. Different value per environment. |
+| `SITE_URL` | Inquiry form, staff area, e-mails | The public https address of the deployment (origin check, e-mail logo, link to `/admin`). Without it the form and the staff area answer "not enabled". |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Data | Already set for the booking API (server only). The database stays on Supabase; sign-in does not. |
+| `BOOKING_IP_SALT` | Anti-spam limits | At least 32 random characters; without it the per-IP limit of inquiries is not applied (a warning is logged). |
 | `BREVO_API_KEY` | Both inquiry e-mails | Already used by the contact form. |
 | `BREVO_SENDER_EMAIL` (+ `BREVO_SENDER_NAME`) | Both inquiry e-mails | A sender verified in Brevo (Senders, Domains & Dedicated IPs). |
-| `INQUIRY_NOTIFICATION_EMAIL` | Studio notification | The inbox that receives every new inquiry (the address agreed with MRKLL). If unset, `STUDIO_NOTIFICATION_EMAIL` is used. Kept out of the public repository on purpose. |
-| `ADMIN_PASSWORD_HASH` | — | Older single-password mode. Ignored as soon as `ADMIN_ALLOWED_EMAILS` is set; can be removed afterwards. |
+| `INQUIRY_NOTIFICATION_EMAIL` | Studio notification | The inbox that receives every new inquiry (the address agreed with MRKLL). If unset or invalid, `STUDIO_NOTIFICATION_EMAIL` is used. Kept out of the public repository on purpose. |
+| `ADMIN_ALLOWED_EMAILS`, `SUPABASE_PUBLISHABLE_KEY` | — | From the earlier Supabase Auth sign-in. **No longer used**: remove `ADMIN_ALLOWED_EMAILS`; the publishable key is not needed for the staff area. |
 
 If something is missing the site says so instead of pretending: the form
 answers "could not be sent and was not saved" when the database is not ready,
@@ -41,23 +44,60 @@ the staff Settings tab shows which item is not configured (yes/no only, never
 a value), and an e-mail that cannot be sent is recorded as failed with the
 reason `email_not_configured` and can be retried from the inquiry.
 
-## 3. Supabase Auth set-up (once per Supabase project)
+## 3. Staff account: set-up, sign-in, security
 
-1. Dashboard → **Authentication → Sign In / Providers → Email**: keep Email
-   enabled; turn **Allow new users to sign up** **off** (no public
-   registration).
-2. **Authentication → Users → Add user → Create new user**: the staff e-mail,
-   a strong password, **Auto Confirm User** ticked. Repeat per person.
-3. Add the same addresses to `ADMIN_ALLOWED_EMAILS`.
-4. Passwords are changed or reset by an admin from the same Users page.
+There is one staff account. There is no registration, no e-mail sign-in and
+no public "forgot password" page. Supabase Auth is not involved: a Supabase
+user has no access to `/admin` at all.
 
-How sign-in works: the browser sends e-mail + password to
-`/api/admin/session` only. The server asks Supabase Auth (password grant),
-closes that Supabase session immediately, checks the allowlist, and issues its
-own cookie `__Host-mrkll_admin` (HttpOnly, Secure, SameSite=Strict, 12 hours).
-A wrong password and a Supabase user who is not on the allowlist get the same
-answer. Supabase being down or rate-limiting gives "temporarily unavailable".
-Every staff API call re-checks the cookie and the allowlist on the server.
+### Setting or changing the password (on your own computer, never in chat)
+
+1. In a terminal, in your local copy of the repository:
+
+   ```bash
+   node scripts/admin-password.js --out-dir ~/mrkll-admin-secrets
+   ```
+
+   Type the password twice (nothing is shown). A password shorter than 12
+   characters is accepted only after typing `temporary`. The script writes two
+   files, readable only by you, **outside** the repository:
+   `ADMIN_PASSWORD_HASH` and `ADMIN_SESSION_SECRET`. It prints neither the
+   password nor the values, and sends nothing anywhere.
+2. Vercel → Settings → Environment Variables → environment **Preview** (later
+   Production, with its own values): `ADMIN_USERNAME` = `admin`;
+   `ADMIN_PASSWORD_HASH` and `ADMIN_SESSION_SECRET` = the content of the two
+   files (open each file, copy, paste; type **Sensitive**).
+3. Redeploy (Deployments → … → Redeploy), open `/admin`, sign in.
+4. Delete the folder: `rm -r ~/mrkll-admin-secrets`.
+
+To change the password later, repeat the same steps: the new hash ends every
+open session. The initial password is **temporary and weak**: replace it with
+a long one (16+ characters, from a password manager) before the public launch.
+
+### How sign-in works
+
+- The browser sends username + password to `/api/admin/session` only. The
+  server compares the username (exact, case-sensitive) and checks the password
+  against the scrypt hash (N=2^17, r=8, p=1, random salt). The hash is
+  computed even for a wrong username, and every failure waits at least 0.6 s,
+  so the answer does not reveal which part was wrong: always "Wrong username or
+  password." Nothing typed is logged.
+- Limits (per warm server instance): 5 attempts per 15 minutes per client, 30
+  failures per 15 minutes in total. While limited, even the right password is
+  refused (429). For a hard limit add a Vercel Firewall rule on
+  `/api/admin/session` (`docs/launch-checklist.md`).
+- Session: cookie `__Host-mrkll_admin` — HttpOnly, Secure, SameSite=Strict,
+  host-only, **8 hours**, HMAC-SHA256 signed with `ADMIN_SESSION_SECRET`, bound
+  to the username and the password hash. Every staff endpoint
+  (`/api/admin/agenda`, `/orders`, `/drive-poc`, `/session`) checks it on the
+  server; without it they answer 401 and never reach the database.
+- CSRF: every change (POST/DELETE) needs the site's own `Origin` **and** the
+  header `X-CSRF-Token` equal to the token of that session (cookie
+  `__Host-mrkll_csrf`, readable only by the site's pages). Otherwise 403.
+- Sign out: revokes the session id and clears both cookies. Revocation is kept
+  in the memory of the server instance that handled it; the cookie is gone from
+  the browser either way. To end **every** session everywhere (lost device,
+  suspicion), change `ADMIN_SESSION_SECRET` (or the password) and redeploy.
 
 ## 4. E-mails
 
@@ -93,14 +133,15 @@ Sequence, each step only with explicit authorization:
    workflow in `docs/staging-migrations.md`: request migration 13, approve,
    check the read-only verification; then a separate request for migration 14,
    approve, verify. One file per run.
-2. On the Preview deployment: set the variables of section 2, create the staff
-   users (section 3), then test: send an inquiry from Contact, check both
+2. On the Preview deployment: set the variables of section 2 and the staff
+   password (section 3), redeploy, then test: send an inquiry from Contact, check both
    e-mails arrive, sign in at `/admin`, find it in Pending requests, add a
    note, mark contacted, approve, open the client.
 3. **Production** — only after Staging is verified and launch is authorized:
-   the same two files in the same order on the Production database, with the
-   same procedure (one file at a time, verification after each), then the
-   Production variables and staff users, then the same smoke test.
+   the same two files in the same order on the Production database (the
+   protected workflow is for Staging only: a Production procedure still has to
+   be agreed), then the Production variables with their own password hash and
+   secret, then the same smoke test.
 
 Both migrations are guarded: migration 14 stops if it was already applied or
 if the audit log contains unexpected rows; migration 13 accepts only the known
