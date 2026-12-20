@@ -104,7 +104,7 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
     assert.match(rec.reference, /^MRK-R-[0-9A-HJKMNP-TV-Z]{8}$/);
     assert.equal(rec.duplicate, false);
     assert.equal(rec.row.status, "prepared");
-    assert.equal(rec.row.gross_cents, 12989);
+    assert.equal(rec.row.gross_cents, 11989);
     assert.equal(rec.row.duration_minutes, 240);
     assert.match(rec.row.ip_hash, /^[0-9a-f]{64}$/);
     const personal = Object.keys(rec.row).filter((c) => /customer|name|email|phone|message|^notes?$/.test(c));
@@ -168,7 +168,7 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
     const r = ok.json.request;
     assert.equal(r.status, "confirmed");
     assert.equal(r.booking.kind, "recording");
-    assert.equal(r.booking.priceCents, 12989, "the snapshot price");
+    assert.equal(r.booking.priceCents, 11989, "the snapshot price");
     const b = (await owner.query("select * from bookings where id = $1", [r.booking.id])).rows[0];
     assert.equal(b.status, "confirmed");
     assert.equal(b.admin_kind, "recording");
@@ -284,8 +284,8 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
     const cases = [
       ["rental", "2", 120, 3989, 3297, 692], ["rental", "4", 240, 7489, 6189, 1300],
       ["rental", "6", 360, 10989, 9082, 1907], ["rental", "day", 480, 14989, 12388, 2601],
-      ["recording", "starter", 120, 6489, 5363, 1126], ["recording", "pro", 240, 12989, 10735, 2254],
-      ["recording", "legend", 360, 18989, 15693, 3296],
+      ["recording", "starter", 120, 6489, 5363, 1126], ["recording", "pro", 240, 11989, 9908, 2081],
+      ["recording", "legend", 360, 16989, 14040, 2949],
       ["mix", "mix-bv", null, 8989, 7429, 1560], ["mix", "mix-stems", null, 14389, 11892, 2497],
       ["mix", "master", null, 4989, 4123, 866], ["mix", "mixmaster-bv", null, 15889, 13131, 2758],
       ["mix", "mixmaster-stems", null, 19889, 16437, 3452],

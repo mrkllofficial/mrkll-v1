@@ -312,6 +312,58 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await context.close();
   });
 
+  await t.test("records: the nine topics open and close; Producer Network form sends the links and role", async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "x-real-ip": "198.19.0.4" } });
+    const page = await context.newPage();
+    await page.goto(`${server.base}/records.html`);
+    assert.equal(await page.locator(".topics details.topic").count(), 9);
+    assert.deepEqual(await page.$$eval(".topics details.topic", (d) => d.map((x) => x.open)), [true, false, false, false, false, false, false, false, false]);
+    await page.click(".topics li:nth-child(2) summary");
+    assert.equal(await page.$eval(".topics li:nth-child(2) details", (d) => d.open), true, "a topic opens on tap");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no horizontal scroll");
+    const before = server.log.contact.length;
+    await page.fill("#pf-name", "Leo Beats");
+    await page.fill("#pf-email", "leo@example.com");
+    await page.fill("#pf-location", "Barcelona");
+    await page.selectOption("#pf-role", "Producer");
+    await page.fill("#pf-portfolio", "https://instagram.com/example");
+    await page.fill("#pf-link1", "https://soundcloud.com/example/beat");
+    await page.fill("#pf-message", "Trap and afro beats, open to collaborations.");
+    await page.waitForTimeout(2600);
+    await page.click("#producerForm button[type=submit]");
+    await page.waitForFunction(() => document.querySelector("#producerForm [data-form-status]").getAttribute("data-tone") === "ok");
+    assert.equal(server.log.contact.length, before + 1);
+    const mail = server.log.contact[server.log.contact.length - 1];
+    assert.equal(mail.subject, "Website request — Records — Producer Network — Leo Beats");
+    for (const line of [/Location: Barcelona/, /Role: Producer/, /https:\/\/instagram\.com\/example/, /https:\/\/soundcloud\.com\/example\/beat/]) assert.match(mail.text, line);
+    assert.equal(await page.locator("#producerForm input[type=file]").count(), 0);
+    await context.close();
+  });
+
+  await t.test("clothing: reserve your interest prefills the product, free and non-binding, no payment", async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "x-real-ip": "198.19.0.5" } });
+    const page = await context.newPage();
+    await page.goto(`${server.base}/clothing.html`);
+    await page.click("a[data-prefill='product'][data-value='MRKLL Sweatshirt']");
+    await page.waitForFunction(() => location.hash === "#reserve");
+    assert.equal(await page.inputValue("#cf-product"), "MRKLL Sweatshirt", "the chosen product is preselected");
+    const before = server.log.contact.length;
+    await page.fill("#cf-name", "Ana García");
+    await page.fill("#cf-email", "ana@example.com");
+    await page.selectOption("#cf-quantity", "2");
+    await page.waitForTimeout(2600);
+    await page.click("#clothingForm button[type=submit]");
+    await page.waitForFunction(() => document.querySelector("#clothingForm [data-form-status]").getAttribute("data-tone") === "ok");
+    assert.match(await page.textContent("#clothingForm [data-form-status]"), /non-binding/i);
+    assert.equal(server.log.contact.length, before + 1);
+    const mail = server.log.contact[server.log.contact.length - 1];
+    assert.equal(mail.subject, "Website request — Clothing — First Drop Interest — Ana García");
+    for (const line of [/Product: MRKLL Sweatshirt/, /Quantity: 2/]) assert.match(mail.text, line);
+    assert.equal(await page.locator("a[href*='checkout'], a[href*='order.html'], [data-stripe]").count(), 0, "no payment path");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no horizontal scroll");
+    await context.close();
+  });
+
   await t.test("studio rental: live availability, registered request then WhatsApp, without payment, separate from session checkout", async () => {
     const month = "2027-02";
     const days = [];
@@ -583,13 +635,13 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.goto(`${server.base}/studios.html`);
     const attr = (sel, name) => page.getAttribute(sel, name);
     // Tabs: roving tabindex, arrow keys move selection.
-    assert.equal(await attr("#tab-africasong", "aria-selected"), "true");
+    assert.equal(await attr("#tab-fulltrack", "aria-selected"), "true");
     assert.equal(await attr("#tab-vocals", "tabindex"), "-1");
-    await page.focus("#tab-africasong");
+    await page.focus("#tab-fulltrack");
     await page.keyboard.press("ArrowRight");
     assert.equal(await page.evaluate(() => document.activeElement.id), "tab-vocals");
     assert.equal(await attr("#tab-vocals", "aria-selected"), "true");
-    assert.equal(await attr("#tab-africasong", "aria-selected"), "false");
+    assert.equal(await attr("#tab-fulltrack", "aria-selected"), "false");
     assert.equal(await attr("#abPanel", "aria-labelledby"), "tab-vocals");
     // A/B switch: aria-pressed follows the choice.
     assert.equal(await attr("#rawBtn", "aria-pressed"), "true");
@@ -661,22 +713,28 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     }
   });
 
-  await t.test("audio lab: Africa Song and Vocals play in RAW and MRKLL, and switching while playing keeps the position", async () => {
+  await t.test("audio lab: Full Track and Vocals play in RAW and MRKLL, loop, and switching while playing lands on the same moment", async () => {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       const context = await browser.newContext({ viewport });
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
       await page.goto(`${server.base}/studios.html`);
-      // Only the two comparisons, Africa Song first.
-      assert.deepEqual(await page.$$eval(".audio-tab", (els) => els.map((e) => e.textContent.trim())), ["Africa Song", "Vocals"]);
+      // Only the two comparisons, Full Track first; no loudness claims.
+      assert.deepEqual(await page.$$eval(".audio-tab", (els) => els.map((e) => e.textContent.trim())), ["Full Track", "Vocals"]);
+      assert.doesNotMatch(await page.textContent(".ab"), /LU\b|loudness/i);
       // currentSrc is set by the browser's (asynchronous) resource selection after load().
       const src = (id, file) => page.waitForFunction(([i, f]) => document.getElementById(i).currentSrc.endsWith(`audio/${f}`), [id, file]).then(() => true, () => false);
       const playing = (id) => page.waitForFunction((i) => { const a = document.getElementById(i); return !a.paused && a.currentTime > 0.4; }, id, { timeout: 10000 });
-      for (const [tab, raw, mixed] of [["africasong", "africasongdemonotmix.mp3", "africasongdemomix.mp3"], ["vocals", "vocals-raw.mp3", "vocals-mixed.mp3"]]) {
-        if (tab !== "africasong") await page.click(`.audio-tab[data-demo='${tab}']`);
+      for (const [tab, raw, mixed, offset, desc] of [
+        ["fulltrack", "africasongdemonotmix.mp3", "africasongdemomix.mp3", -0.01, /mixed and mastered/],
+        ["vocals", "vocals-raw-20s.mp3", "vocals-mixed-20s.mp3", 0.06, /vocal treatment/],
+      ]) {
+        if (tab !== "fulltrack") await page.click(`.audio-tab[data-demo='${tab}']`);
         assert.ok(await src("audioRaw", raw), `${tab} RAW source`);
         assert.ok(await src("audioMixed", mixed), `${tab} MRKLL source`);
+        assert.match(await page.textContent("#abDesc"), desc);
+        assert.deepEqual(await page.evaluate(() => [document.getElementById("audioRaw").loop, document.getElementById("audioMixed").loop]), [true, true], "both versions loop");
         assert.equal(await page.getAttribute(".ab-player", "data-version"), "raw");
         await page.click("#play");
         await playing("audioRaw");                       // RAW really plays
@@ -684,16 +742,30 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
         await playing("audioMixed");                     // MRKLL really plays
         const [r, m] = await page.evaluate(() => [document.getElementById("audioRaw"), document.getElementById("audioMixed")].map((a) => [a.paused, a.currentTime]));
         assert.equal(r[0], true, "RAW paused after the switch");
-        assert.ok(Math.abs(m[1] - r[1]) < 0.5, `${tab}: MRKLL continues from the RAW position (${r[1]} → ${m[1]})`);
+        assert.ok(Math.abs(m[1] - (r[1] + offset)) < 0.5, `${tab}: MRKLL continues from the RAW position (${r[1]} → ${m[1]})`);
         assert.equal(await page.getAttribute("#play", "aria-label"), "Pause");
         await page.click("#play");
         assert.equal(await page.getAttribute("#play", "aria-label"), "Play");
         assert.equal(await page.isVisible("#abStatus"), false, `${tab}: no error message`);
+        // The timing offset is applied exactly when switching while paused.
+        await page.evaluate(() => { document.getElementById("audioMixed").currentTime = 5; });
+        await page.click("#rawBtn");
+        const back = await page.evaluate(() => document.getElementById("audioRaw").currentTime);
+        assert.ok(Math.abs(back - (5 - offset)) < 0.02, `${tab}: RAW lands at ${back}, expected ${5 - offset}`);
+        if (tab === "vocals") {
+          // The shortened Vocals pair: both 20.01 s, and a switch at the very end of
+          // the loop wraps to the start of the other version, still in sync.
+          await page.waitForFunction(() => ["audioRaw", "audioMixed"].every((i) => document.getElementById(i).duration > 0));
+          const lengths = await page.evaluate(() => ["audioRaw", "audioMixed"].map((i) => document.getElementById(i).duration));
+          for (const d of lengths) assert.ok(Math.abs(d - 20.01) < 0.05, `Vocals plays the 20 s cut (${d} s)`);
+          await page.evaluate(() => { document.getElementById("audioRaw").currentTime = 19.98; });
+          await page.click("#mixedBtn");
+          const wrapped = await page.evaluate(() => document.getElementById("audioMixed").currentTime);
+          assert.ok(wrapped >= 0 && wrapped < 0.1, `switching at the loop end lands at the start of MRKLL (${wrapped})`);
+          await page.click("#rawBtn");
+        }
+        if (tab !== "vocals") await page.click("#rawBtn");
       }
-      // Loudness note follows the measurements: not matched on Africa Song, matched on Vocals.
-      assert.match(await page.textContent("#abHonest"), /within 1 LU, measured/);
-      await page.click(".audio-tab[data-demo='africasong']");
-      assert.match(await page.textContent("#abHonest"), /not matched.*2\.6 LU louder/);
       assert.deepEqual(errors, []);
       await context.close();
     }
@@ -993,7 +1065,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.click("#bookingRequestForm button[type=submit]");
     const text = waText(await waLink(page, "#bookingFormStatus"));
     assert.deepEqual([seen[0].kind, seen[0].date, seen[0].time], ["project", "2027-03-10", "11:00"]);
-    assert.match(text, /Option: Legend · 6 hours · €189\.89/);
+    assert.match(text, /Option: Legend · 6 hours · €169\.89/);
     assert.match(text, /Preferred date: Wed,? 10 Mar 2027/);
     assert.match(text, /Preferred time: 11:00 \(Barcelona time\)/);
     const status = await page.textContent("#bookingFormStatus");

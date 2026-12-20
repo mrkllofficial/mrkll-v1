@@ -210,7 +210,7 @@
     database_permission_denied: "This key cannot read the booking tables (a publishable key instead of the secret key?).",
     database_not_seeded: "Studio settings are missing in the database (seed not applied).",
     database_error: "Unexpected database error: see the function logs on Vercel.",
-    price_config_mismatch: "The package price in the booking database differs from the price catalogue (api/_lib/catalog.js): apply migrations 20261220000000_vat_inclusive_89.sql and then 20261221000000_final_catalogue.sql (after migration 20261217000000_final_prices.sql).",
+    price_config_mismatch: "The package price in the booking database differs from the price catalogue (api/_lib/catalog.js): apply migrations 20261220000000_vat_inclusive_89.sql, then 20261221000000_final_catalogue.sql and 20261222000000_recording_progressive_prices.sql (after migration 20261217000000_final_prices.sql).",
   };
 
   function diagnosticText(error) {

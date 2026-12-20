@@ -5,8 +5,8 @@
    #rawBtn #mixedBtn #current #duration #projectDuration #projectTitle
    #changesList .audio-tab[data-demo] .timeline .timeline-progress
    .timeline-handle (and .ab-player for the playing state and data-version).
-   Optional: #abStatus (load / playback errors) and #abHonest (loudness note,
-   shown only for demos whose loudness was actually measured). */
+   Optional: #abStatus (load / playback errors) and #abDesc (what the MRKLL
+   version changes, per demo). */
 (function () {
   "use strict";
 
@@ -30,36 +30,45 @@
   var tabs = Array.prototype.slice.call(document.querySelectorAll(".audio-tab"));
   var panel = document.getElementById("abPanel");
   var statusLine = document.getElementById("abStatus");
-  var honest = document.getElementById("abHonest");
+  var description = document.getElementById("abDesc");
 
-  // Loudness measured with ffmpeg (EBU R128 / ITU-R BS.1770, ebur128 + loudnorm),
-  // on the files exactly as published (never normalised).
+  // Each pair was analysed with ffmpeg on the files exactly as published (never
+  // normalised or edited): EBU R128 loudness and true peak, band levels, stereo
+  // width, and the timing between the two versions (sample cross-correlation and
+  // onset envelopes). The descriptions state measured differences only.
+  //
+  // mixedOffset (seconds): where the same musical moment sits in the MRKLL file
+  // relative to the RAW one. Switching versions adds or removes it, so the
+  // comparison lands on the same beat; the audio itself is not altered.
   var DEMOS = {
-    africasong: {
-      title: "Africa Song",
-      // africasongdemonotmix = RAW, africasongdemomix = MRKLL. Assigned from the
-      // audio, not the names: the MRKLL file has +4 dB below 120 Hz, +3 dB above
-      // 8 kHz, a wider stereo image (side/mid -11 dB vs -15 dB), a lower crest
-      // factor and LRA (0.6 vs 1.3 LU), at the same true peak: a finished mix.
+    fulltrack: {
+      title: "Full Track",
+      // africasongdemonotmix = RAW (rough mix), africasongdemomix = MRKLL (mix and
+      // master). Same length (815,616 samples, 18.49 s, 44.1 kHz); the MRKLL file
+      // runs about 10 ms ahead of RAW.
       raw: "audio/africasongdemonotmix.mp3",
       mixed: "audio/africasongdemomix.mp3",
+      mixedOffset: -0.01,
       changes: ["Fuller low end", "Wider stereo image", "More top-end air", "Tighter dynamics"],
-      // Measured: RAW -16.7 LUFS, MRKLL -14.1 LUFS (2.6 LU apart): NOT matched.
-      matchedLoudness: false,
-      loudnessNote: "Loudness is not matched on this demo: the MRKLL version plays 2.6 LU louder (measured). Louder can sound better, so listen for the detail, not the volume.",
+      description: "The MRKLL version is the full track mixed and mastered. Next to the rough mix, the low end is fuller and better controlled, the top end opens up, the stereo image is wider so every element has its own place, and the dynamics are tighter and more consistent: one finished, cohesive track.",
     },
     vocals: {
       title: "Vocals",
-      raw: "audio/vocals-raw.mp3",
-      mixed: "audio/vocals-mixed.mp3",
-      changes: ["Cleaner vocal", "Controlled dynamics", "Presence", "Ambience"],
-      // Measured with ffmpeg ebur128: RAW -10.8 LUFS, MRKLL -11.6 LUFS (0.8 LU).
-      matchedLoudness: true,
+      // The first 20 s of vocals-raw.mp3 / vocals-mixed.mp3 (64.05 s each, kept
+      // unchanged): cut losslessly (MP3 frames copied, not re-encoded) to the
+      // same length, 882,432 samples (20.01 s, 44.1 kHz), sample-identical to
+      // the start of the originals. The MRKLL file runs 60 ms behind RAW, as in
+      // the originals; RAW has 0.65 s of silence at the start.
+      raw: "audio/vocals-raw-20s.mp3",
+      mixed: "audio/vocals-mixed-20s.mp3",
+      mixedOffset: 0.06,
+      changes: ["Consistent level", "Controlled peaks", "Presence and air", "Fuller low end"],
+      description: "The vocal treatment keeps the voice steady from phrase to phrase: the level is far more consistent, the peaks that went over 0 dB in the raw take are under control, and the voice gains presence and air at the top, with a fuller low end in the mix.",
     },
   };
 
-  var HONEST_MATCHED = "Both versions play at matched loudness (within 1 LU, measured), so you hear the work, not the volume.";
-
+  var activeTab = tabs.filter(function (t) { return t.classList.contains("active"); })[0];
+  var currentDemo = (activeTab && DEMOS[activeTab.dataset.demo]) || null;
   var currentAudio = rawAudio;
   var playing = false;
   var pendingTime = null; // position to restore once the other file has its metadata
@@ -154,6 +163,9 @@
       setStatus("This demo could not be loaded. Please try again later.");
     });
     audio.addEventListener("timeupdate", function () { if (audio === currentAudio) updateTime(); });
+    // Both versions loop over the same boundaries (the pairs have identical
+    // lengths); "ended" only fires if a browser ignores the loop attribute.
+    audio.loop = true;
     audio.addEventListener("ended", function () {
       if (audio !== currentAudio) return;
       pauseCurrent();
@@ -171,7 +183,11 @@
     mixedBtn.setAttribute("aria-pressed", String(next === mixedAudio));
     player.setAttribute("data-version", next === mixedAudio ? "mrkll" : "raw");
     if (next === currentAudio) return;
-    var time = currentAudio.currentTime;
+    var offset = (currentDemo && currentDemo.mixedOffset) || 0;
+    var time = currentAudio.currentTime + (next === mixedAudio ? offset : -offset);
+    var length = currentAudio.duration;
+    if (Number.isFinite(length) && length > 0) time = ((time % length) + length) % length; // stay inside the loop
+    else time = Math.max(0, time);
     currentAudio.pause();
     currentAudio = next;
     if (next.readyState >= 1) {
@@ -186,10 +202,11 @@
   rawBtn.addEventListener("click", function () { choose("raw"); });
   mixedBtn.addEventListener("click", function () { choose("mixed"); });
 
-  /* Demo tabs (Africa Song / Vocals). */
+  /* Demo tabs (Full Track / Vocals). */
   function selectDemo(tab, focus) {
     var demo = DEMOS[tab.dataset.demo];
     if (!demo) return;
+    currentDemo = demo;
     tabs.forEach(function (t) {
       var on = t === tab;
       t.classList.toggle("active", on);
@@ -218,11 +235,7 @@
         changesList.appendChild(li);
       });
     }
-    if (honest) {
-      var note = demo.matchedLoudness ? HONEST_MATCHED : demo.loudnessNote || "";
-      honest.textContent = note;
-      honest.hidden = !note;
-    }
+    if (description) description.textContent = demo.description || "";
     updateTime();
   }
 

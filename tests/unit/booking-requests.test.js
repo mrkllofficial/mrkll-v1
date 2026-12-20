@@ -45,7 +45,7 @@ test("request validation: price snapshot and duration come from the server catal
   const rec = validateRequest(body({ priceCents: 1, grossCents: 1 }), SERVICES).data;
   assert.equal(rec.kind, "recording");
   assert.equal(rec.duration, 240);
-  assert.equal(rec.price.grossCents, 12989);
+  assert.equal(rec.price.grossCents, 11989);
   assert.equal(rec.price.netCents + rec.price.taxCents, rec.price.grossCents);
   const rental = validateRequest(body({ kind: "rental", serviceId: "day", time: "10:00" }), SERVICES).data;
   assert.equal(rental.serviceLabel, "Studio rental — full day (8 hours)");
@@ -142,7 +142,7 @@ test("register: answers the server reference; the database gets the snapshot and
   assert.equal(calls.length, 1);
   const [clientRef, kind, serviceId, label, date, time, duration, gross, net, vat, bps, ipHash] = calls[0];
   assert.deepEqual([clientRef, kind, serviceId, label, date, time, duration], [KEY, "recording", "pro", "Recording Pro", "2027-03-10", "12:00", 240]);
-  assert.deepEqual([gross, net + vat, bps], [12989, 12989, 2100]);
+  assert.deepEqual([gross, net + vat, bps], [11989, 11989, 2100]);
   assert.match(ipHash, /^[0-9a-f]{64}$/);
   const sent = JSON.stringify(calls[0]);
   for (const s of ["203.0.113.10", "Ana", "ana@example.com", "+34 600", "hello"]) assert.ok(!sent.includes(s), `${s} never reaches the database`);
@@ -324,8 +324,8 @@ test("staff confirmation: name required, times all-or-none, explicit short-notic
   assert.match(validateConfirm({ id: ID, name: "Ana", shortNotice: false, startDate: "2027-03-10" }).problem, /all four/);
   assert.match(validateConfirm({ id: ID, name: "Ana", shortNotice: false, bookingKind: "maintenance" }).problem, /Choose/);
   assert.match(validateConfirm({ id: ID, name: "Ana", shortNotice: false, priceCents: 12.5 }).problem, /amount/);
-  const full = validateConfirm({ id: ID, name: "Ana", shortNotice: true, bookingKind: "recording", startDate: "2027-03-10", startTime: "12:00", endDate: "2027-03-10", endTime: "16:00", priceCents: 12989 }).data;
-  assert.deepEqual([full.bookingKind, full.startTime, full.endTime, full.priceCents, full.shortNotice], ["recording", "12:00", "16:00", 12989, true]);
+  const full = validateConfirm({ id: ID, name: "Ana", shortNotice: true, bookingKind: "recording", startDate: "2027-03-10", startTime: "12:00", endDate: "2027-03-10", endTime: "16:00", priceCents: 11989 }).data;
+  assert.deepEqual([full.bookingKind, full.startTime, full.endTime, full.priceCents, full.shortNotice], ["recording", "12:00", "16:00", 11989, true]);
 });
 
 test("manual order: customer name and e-mail required, known service, whole-cent total, link 1–365 days", () => {

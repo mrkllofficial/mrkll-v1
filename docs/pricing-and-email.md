@@ -22,8 +22,8 @@ against it and migration 12. The browser never decides an amount.
 | Studio Rental | 6 h | €109.89 | €90.82 | €19.07 | request |
 | Studio Rental | Full day — 8 h | €149.89 | €123.88 | €26.01 | request |
 | Recording Starter (with engineer) | 2 h | €64.89 | €53.63 | €11.26 | request (internal Stripe: one line of €64.89) |
-| Recording Pro (with engineer) | 4 h | €129.89 | €107.35 | €22.54 | request (one line of €129.89) |
-| Recording Legend (with engineer) | 6 h | €189.89 | €156.93 | €32.96 | request (one line of €189.89) |
+| Recording Pro (with engineer) | 4 h | €119.89 | €99.08 | €20.81 | request (one line of €119.89) |
+| Recording Legend (with engineer) | 6 h | €169.89 | €140.40 | €29.49 | request (one line of €169.89) |
 | Mix — Beat + Vocals | per track | €89.89 | €74.29 | €15.60 | request (internal Stripe: one line of €89.89) |
 | Mix — Full Stems | per track | €143.89 | €118.92 | €24.97 | request |
 | Mastering | per track | €49.89 | €41.23 | €8.66 | request |
@@ -32,23 +32,25 @@ against it and migration 12. The browser never decides an amount.
 
 Previous prices, for the record: Rental €39.90 / €74.90 / €109.90 / €149.90;
 Recording €69.90 / €129.90 / €189.90 (migration 8; €120 / €200 / €280 in the
-original seed), then €69.89 / €129.89 / €189.89 (migration 11); Mixing &
+original seed), then €69.89 / €129.89 / €189.89 (migration 11), then
+€64.89 / €129.89 / €189.89 (migration 12); Mixing &
 Mastering were net + 21 % VAT (€89 + VAT = €107.69, €119 → €143.99,
 €49 → €59.29, €138 → €166.98, €168 → €203.28), then €107.89 / €143.89 /
-€59.89 / €166.89 / €203.89 (migration 11). The table above (migration 12) is
-the final approved catalogue.
+€59.89 / €166.89 / €203.89 (migration 11). The table above (migration 12 for
+Mix & Master, migration 13 for Recording Pro and Legend, confirmed by MRKLL
+on 20 December 2026) is the final approved catalogue.
 
 VAT split of a final price, integer cents (`catalog.splitGross`, the same in
-`js/whatsapp.js` `priceSplit` and in the SQL of migrations 11 and 12):
+`js/whatsapp.js` `priceSplit` and in the SQL of migrations 11, 12 and 13):
 `net = round(price × 10000 / (10000 + 2100))`, `VAT = price − net`, so
 `net + VAT = price` always (no double VAT, no rounding drift).
 
 How the price is shown everywhere (one wording):
 
-- pages: "€129.89 VAT included", breakdown "Net €107.35 · VAT 21 % €22.54 (included)";
-- request summaries: "Total — €129.89 (VAT included: €107.35 net + €22.54 VAT 21 %)";
-- WhatsApp message: "Total: €129.89 (VAT included)", "of which VAT (21 %): €22.54",
-  "Net amount: €107.35";
+- pages: "€119.89 VAT included", breakdown "Net €99.08 · VAT 21 % €20.81 (included)";
+- request summaries: "Total — €119.89 (VAT included: €99.08 net + €20.81 VAT 21 %)";
+- WhatsApp message: "Total: €119.89 (VAT included)", "of which VAT (21 %): €20.81",
+  "Net amount: €99.08";
 - e-mails: "Total paid (VAT included)", "of which VAT 21 %", "Net amount";
 - staff panel: "€89.89 VAT included (of which VAT €15.60, net €74.29)".
 
@@ -81,7 +83,8 @@ If the price stored in the booking database differs from the catalogue:
 - `GET /api/availability` still serves the room calendar, with
   `package.bookableOnline: false`, the published price and the diagnostic
   "Package pro: price differs from catalogue (apply migrations
-  20261220000000_vat_inclusive_89.sql and 20261221000000_final_catalogue.sql)"
+  20261220000000_vat_inclusive_89.sql, 20261221000000_final_catalogue.sql and
+  20261222000000_recording_progressive_prices.sql)"
   (`priceCheck`);
 - the checkout page says online booking for this session is paused while
   prices are updated — the WhatsApp request still works;
@@ -103,7 +106,15 @@ If the price stored in the booking database differs from the catalogue:
   new one for each row, otherwise stops and rolls back naming the rows
   ("adjusted by hand?"). Safe to re-run. After it, migrations 8 and 11 refuse
   to run again (their guards do not know these prices) and change nothing.
-- `supabase/seed.sql` already contains 6489 / 12989 / 18989 for empty
+- **Migration 13 `20261222000000_recording_progressive_prices.sql`**
+  (forward-only, data only): Recording Pro 11989 and Legend 16989 (Starter
+  6489 unchanged), so the price per hour goes down with the session length
+  (€32.45, €29.97, €28.32). Requires migration 12. Accepts only migration
+  12's price or the new one for each row, otherwise stops and rolls back
+  naming the rows. Safe to re-run. After it, migrations 8, 11 and 12 refuse
+  to run again and change nothing. Mix & Master and Studio Rental are not
+  touched.
+- `supabase/seed.sql` already contains 6489 / 11989 / 16989 for empty
   databases.
 
 **Why the Preview shows "Package pro: price differs from catalogue".** The

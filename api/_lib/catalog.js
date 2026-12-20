@@ -42,8 +42,8 @@ const TAX = {
 // Final prices, VAT INCLUDED (gross), in cents. Each ends in ,89.
 const RECORDING = {
   starter: { name: "Recording Starter", minutes: 120, grossCents: 6489, tax: TAX.ES_IVA_GENERAL },
-  pro: { name: "Recording Pro", minutes: 240, grossCents: 12989, tax: TAX.ES_IVA_GENERAL },
-  legend: { name: "Recording Legend", minutes: 360, grossCents: 18989, tax: TAX.ES_IVA_GENERAL },
+  pro: { name: "Recording Pro", minutes: 240, grossCents: 11989, tax: TAX.ES_IVA_GENERAL },
+  legend: { name: "Recording Legend", minutes: 360, grossCents: 16989, tax: TAX.ES_IVA_GENERAL },
 };
 
 const RENTAL = {

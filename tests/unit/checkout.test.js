@@ -23,7 +23,7 @@ function holdRow(overrides = {}) {
     ends_at: "2026-12-03T13:00:00+00:00",
     hold_expires_at: new Date(NOW + 35 * 60000).toISOString(),
     checkout_expires_at: new Date(NOW + 30 * 60000).toISOString(),
-    price_cents: 12989,
+    price_cents: 11989,
     currency: "eur",
     timezone: "Europe/Madrid",
     ...overrides,
@@ -179,7 +179,7 @@ test("success: hold, Stripe session with database price, link, response", async 
   assert.equal(options.idempotencyKey, `checkout-${BOOKING_ID}`);
   assert.equal(params.mode, "payment");
   assert.deepEqual(params.payment_method_types, ["card"]);
-  assert.equal(params.line_items[0].price_data.unit_amount, 12989);
+  assert.equal(params.line_items[0].price_data.unit_amount, 11989);
   assert.equal(params.line_items[0].price_data.currency, "eur");
   assert.equal(params.client_reference_id, BOOKING_ID);
   assert.equal(params.metadata.booking_id, BOOKING_ID);
@@ -279,17 +279,17 @@ test("if the session cannot be linked, it is expired and the hold released", asy
 
 test("Stripe parameters use Barcelona time, also in summer", () => {
   const winter = buildCheckoutSessionParams({ hold: holdRow(), siteUrl: SITE, nowMs: NOW });
-  assert.match(winter.line_items[0].price_data.product_data.description, /^Thursday 3 December 2026 · 10:00–14:00 \(Barcelona time\) · incl\. 21% VAT €22\.54 · Ref\. MRK-1A2B3C4D$/);
+  assert.match(winter.line_items[0].price_data.product_data.description, /^Thursday 3 December 2026 · 10:00–14:00 \(Barcelona time\) · incl\. 21% VAT €20\.81 · Ref\. MRK-1A2B3C4D$/);
   assert.equal(winter.metadata.time, "10:00");
   assert.equal(winter.metadata.date, "3 December 2026");
 
   const summer = buildCheckoutSessionParams({
-    hold: holdRow({ package_id: "legend", package_name: "Recording Legend", starts_at: "2027-06-23T13:00:00Z", ends_at: "2027-06-23T19:00:00Z", price_cents: 18989 }),
+    hold: holdRow({ package_id: "legend", package_name: "Recording Legend", starts_at: "2027-06-23T13:00:00Z", ends_at: "2027-06-23T19:00:00Z", price_cents: 16989 }),
     siteUrl: SITE,
     nowMs: NOW,
   });
   assert.match(summer.line_items[0].price_data.product_data.description, /^Wednesday 23 June 2027 · 15:00–21:00/);
-  assert.equal(summer.line_items[0].price_data.unit_amount, 18989);
+  assert.equal(summer.line_items[0].price_data.unit_amount, 16989);
   assert.equal(summer.cancel_url, `${SITE}/checkout.html?package=legend&cancelled=1`);
 });
 
@@ -308,8 +308,8 @@ const catalog = require("../../api/_lib/catalog");
 test("every Recording package is charged exactly its catalogue price, VAT included, with the breakdown", () => {
   const expected = {
     starter: { gross: 6489, net: 5363, tax: 1126, hours: [9, 11] },
-    pro: { gross: 12989, net: 10735, tax: 2254, hours: [9, 13] },
-    legend: { gross: 18989, net: 15693, tax: 3296, hours: [9, 15] },
+    pro: { gross: 11989, net: 9908, tax: 2081, hours: [9, 13] },
+    legend: { gross: 16989, net: 14040, tax: 2949, hours: [9, 15] },
   };
   for (const [id, e] of Object.entries(expected)) {
     assert.equal(catalog.RECORDING[id].grossCents, e.gross);
@@ -331,7 +331,7 @@ test("every Recording package is charged exactly its catalogue price, VAT includ
 });
 
 test("database price different from the catalogue: no payment, hold released, 503 PRICE_CONFIG_MISMATCH", async () => {
-  for (const drift of [{ price_cents: 12989 + 1 }, { price_cents: 20000 }, { currency: "usd" }, { ends_at: "2026-12-03T14:00:00+00:00" }]) {
+  for (const drift of [{ price_cents: 11989 + 1 }, { price_cents: 20000 }, { currency: "usd" }, { ends_at: "2026-12-03T14:00:00+00:00" }]) {
     const repo = fakeRepository({ async createHold() { return holdRow(drift); } });
     const { handler, stripe } = setup({ repo, env: { VERCEL_ENV: "preview" } });
     const r = await postJson(handler, VALID);
@@ -347,5 +347,5 @@ test("database price different from the catalogue: no payment, hold released, 50
   const r = await postJson(setup({ repo }).handler, VALID);
   assert.equal(r.status, 503);
   assert.equal(r.json.error.diagnostic, undefined);
-  assert.doesNotMatch(r.body, /20000|12989|packages table/);
+  assert.doesNotMatch(r.body, /20000|11989|packages table/);
 });

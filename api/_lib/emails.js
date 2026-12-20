@@ -5,7 +5,7 @@
 // returns { subject, html, text }. All dynamic values are HTML-escaped.
 
 const LOCATION = "MRKLL Studios · Barcelona";
-const MOTTO = "Where Sound Becomes Frequencies"; // official slogan, exact wording
+const MOTTO = "Where Frequencies Become Reality"; // official slogan, exact wording
 
 function escapeHtml(value) {
   return String(value === undefined || value === null ? "" : value)
@@ -408,7 +408,7 @@ const templates = {
   // Acknowledgement to the person who sent a website request. Fixed text:
   // nothing the sender typed (name, message) is repeated, so the form cannot
   // be used to send arbitrary content to a third-party address.
-  contact_ack({ serviceLabel, preferredDate, preferredTime, isRental }) {
+  contact_ack({ serviceLabel, preferredDate, preferredTime, isRental, isClothing, isProducer }) {
     const rows = [["Request", serviceLabel]];
     if (preferredDate) rows.push(["Preferred date", preferredDate]);
     if (preferredTime) rows.push(["Preferred start", `${preferredTime} (Barcelona time)`]);
@@ -418,7 +418,11 @@ const templates = {
         "Request received",
         ["Hello,", isRental
           ? "Thank you — we received your studio rental request. This is not a booking yet: we will check availability and reply by e-mail with the rental terms before any time is reserved."
-          : "Thank you — we received your request. We will reply by e-mail as soon as possible."],
+          : isClothing
+            ? "Thank you — we received your interest in the first MRKLL Clothing drop. It is free and non-binding: it is not a purchase or an order, nothing is charged and no item is set aside. We will write to you with more information when the first drop is organised."
+            : isProducer
+              ? "Thank you — we received your introduction to MRKLL Records. Every submission is listened to and reviewed by MRKLL; we reply by e-mail when there is a fit. A submission does not create any agreement, signing or commitment to use your work."
+              : "Thank you — we received your request. We will reply by e-mail as soon as possible."],
         rows,
         ["If you did not send this request, you can ignore this e-mail.", "MRKLL Studios · Barcelona"]
       ),

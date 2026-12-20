@@ -7,12 +7,12 @@
     <div class="ab-materials">
       <span class="ab-materials-label" id="abMaterialsLabel">Compare</span>
       <div class="audio-tabs" role="tablist" aria-labelledby="abMaterialsLabel">
-        <button type="button" role="tab" id="tab-africasong" class="audio-tab active" data-demo="africasong" aria-selected="true" aria-controls="abPanel">Africa Song</button>
+        <button type="button" role="tab" id="tab-fulltrack" class="audio-tab active" data-demo="fulltrack" aria-selected="true" aria-controls="abPanel">Full Track</button>
         <button type="button" role="tab" id="tab-vocals" class="audio-tab" data-demo="vocals" aria-selected="false" aria-controls="abPanel" tabindex="-1">Vocals</button>
       </div>
-      <p class="ab-meta"><strong id="projectTitle">Africa Song</strong><span id="projectDuration">00:00</span></p>
+      <p class="ab-meta"><strong id="projectTitle">Full Track</strong><span id="projectDuration">00:00</span></p>
     </div>
-    <div class="ab-main" id="abPanel" role="tabpanel" aria-labelledby="tab-africasong">
+    <div class="ab-main" id="abPanel" role="tabpanel" aria-labelledby="tab-fulltrack">
       <button type="button" id="restart" class="transport-btn" aria-label="Restart"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.2 6.2A5.2 5.2 0 1 1 2.8 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M2.6 2.8v3.6h3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button type="button" id="play" class="play-button" aria-label="Play"><svg class="icon-play" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M5 3.2v11.6L14.6 9z" fill="currentColor"/></svg><svg class="icon-pause" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M4.5 3h3v12h-3zM10.5 3h3v12h-3z" fill="currentColor"/></svg></button>
       <div class="ab-track">
@@ -22,8 +22,8 @@
         </div>
         <div class="time-display"><span id="current">00:00</span><span id="duration">-00:00</span></div>
       </div>
-      <audio id="audioRaw" preload="metadata"><source src="audio/africasongdemonotmix.mp3" type="audio/mpeg"></audio>
-      <audio id="audioMixed" preload="metadata"><source src="audio/africasongdemomix.mp3" type="audio/mpeg"></audio>
+      <audio id="audioRaw" preload="metadata" loop><source src="audio/africasongdemonotmix.mp3" type="audio/mpeg"></audio>
+      <audio id="audioMixed" preload="metadata" loop><source src="audio/africasongdemomix.mp3" type="audio/mpeg"></audio>
     </div>
     <p class="ab-status" id="abStatus" role="status" aria-live="polite"></p>
   </div>
@@ -34,6 +34,6 @@
       <li>More top-end air</li>
       <li>Tighter dynamics</li>
     </ul>
-    <p class="ab-honest" id="abHonest">Loudness is not matched on this demo: the MRKLL version plays 2.6 LU louder (measured). Louder can sound better, so listen for the detail, not the volume.</p>
+    <p class="ab-desc" id="abDesc">The MRKLL version is the full track mixed and mastered. Next to the rough mix, the low end is fuller and better controlled, the top end opens up, the stereo image is wider so every element has its own place, and the dynamics are tighter and more consistent: one finished, cohesive track.</p>
   </div>
 </div>

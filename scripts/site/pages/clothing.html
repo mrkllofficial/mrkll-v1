@@ -1,17 +1,21 @@
 <!--{
   "title": "MRKLL Clothing — Apparel, Culture, Identity",
-  "description": "MRKLL Clothing: the identity of a Barcelona music house, made to be worn. Philosophy, design approach and Drop 01, currently in development."
+  "description": "MRKLL Clothing: the first drop — the MRKLL Bandana and Sweatshirt. Reserve your interest for free; no payment, no obligation.",
+  "scripts": ["js/request-form.js"]
 }-->
-<!-- No photographs yet: the garments and the campaign do not exist yet, so
-     the page shows no product images, prices or buy buttons. Image slots
-     IMG-19 and IMG-23…30 in images/manifest.json wait for real photos. -->
-<section class="hero hero--compact">
+<!-- First drop: Bandana and Sweatshirt, presented for a free, non-binding
+     reservation of interest (e-mailed to MRKLL through /api/contact, service
+     "clothing"). No prices, sizes, stock, dates or payment: none are decided.
+     Images: IMG-19 main visual (clothing-page(1).webp, also the Home Clothing
+     card), IMG-25 Bandana and IMG-26 Sweatshirt product photos, shown whole. -->
+<section class="hero">
+  <div class="hero-media">{{img IMG-19 eager}}</div>
   <div class="container hero-content">
     <p class="eyebrow">MRKLL Clothing</p>
     <h1>Wear the<br><span class="accent">message.</span></h1>
     <p class="lead">Designed for people who create culture, not follow it.</p>
     <div class="actions">
-      <a href="#collection" class="btn btn--primary">Drop 01</a>
+      <a href="#collection" class="btn btn--primary">First drop</a>
       <a href="#philosophy" class="btn btn--secondary">Philosophy</a>
     </div>
   </div>
@@ -57,7 +61,7 @@
     <div class="split-text stack-m" data-reveal>
       <p class="eyebrow">Materials and details</p>
       <h2 id="details-title">Transparent from the label.</h2>
-      <p class="body-l">Materials are chosen piece by piece. When Drop 01 is presented, each garment will come with its own facts — fabric, weight, fit and care — written plainly, so you know exactly what you are wearing.</p>
+      <p class="body-l">Materials are chosen piece by piece. When the first drop is presented, each garment will come with its own facts — fabric, weight, fit and care — written plainly, so you know exactly what you are wearing.</p>
     </div>
     <ul class="checklist checklist--large" data-reveal>
       <li>Fabric and composition listed for every piece</li>
@@ -72,19 +76,97 @@
   <div class="container">
     <div class="section-head section-head--split">
       <div class="stack-s">
-        <p class="eyebrow">Drop 01 · In development</p>
-        <h2 id="collection-title">The first <span class="accent">collection.</span></h2>
+        <p class="eyebrow">First drop · Early access</p>
+        <h2 id="collection-title">The first <span class="accent">release.</span></h2>
       </div>
-      <p class="lead">The first MRKLL pieces are being designed now. They are not on sale yet: there is no online store, and nothing can be ordered from this page. The pieces will be shown here when they are ready, with their real photos and details.</p>
+      <p class="lead">Two pieces open the first MRKLL Clothing release. They are not on sale yet: reserve your interest now and be among the first to hear when the drop is organised.</p>
+    </div>
+    <ul class="drop" data-reveal-group>
+      <li class="drop-item">
+        {{img IMG-25 class="media--contain"}}
+        <p class="drop-tag">First drop</p>
+        <h3>MRKLL Bandana</h3>
+        <p>The MRKLL bandana, with the dripping smiley. A small piece that carries the identity everywhere — in the studio, on stage and outside.</p>
+        <a href="#reserve" class="text-link" data-prefill="product" data-value="MRKLL Bandana">Reserve your interest</a>
+      </li>
+      <li class="drop-item">
+        {{img IMG-26 class="media--contain"}}
+        <p class="drop-tag">First drop</p>
+        <h3>MRKLL Sweatshirt</h3>
+        <p>The MRKLL sweatshirt in burgundy, with the MRKLL label detail. Made for long sessions and everything after them.</p>
+        <a href="#reserve" class="text-link" data-prefill="product" data-value="MRKLL Sweatshirt">Reserve your interest</a>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<section class="section section--line" id="reserve" aria-labelledby="reserve-title">
+  <div class="container">
+    <div class="submit-layout">
+      <div class="submit-intro stack-m">
+        <p class="eyebrow">Reserve your interest</p>
+        <h2 id="reserve-title" class="title-m">Be part of the <span class="accent">first drop.</span></h2>
+        <p class="body-l">Tell us which piece you want. We use the requests to decide how to produce and deliver the first drop, and we write to you when it is ready.</p>
+        <ul class="checklist">
+          <li>Free and non-binding</li>
+          <li>Not a purchase and not an order: no payment, nothing charged</li>
+          <li>No item is set aside until the drop is organised and you confirm</li>
+          <li>Your details are used only to write to you about the drop</li>
+        </ul>
+      </div>
+
+      <form class="panel request-form" id="clothingForm" action="/api/contact" method="post" data-request-form data-service="clothing" data-success="Thank you — your interest has been received. It is free and non-binding: it is not a purchase, nothing is charged and no item is set aside. We will write to you when the first drop is organised." novalidate>
+        <div class="form-grid">
+          <div class="field">
+            <label for="cf-name">Name</label>
+            <input type="text" id="cf-name" name="name" autocomplete="name" required minlength="2" maxlength="100">
+          </div>
+          <div class="field">
+            <label for="cf-email">Email</label>
+            <input type="email" id="cf-email" name="email" autocomplete="email" required maxlength="254">
+          </div>
+          <div class="field">
+            <label for="cf-product">Product of interest</label>
+            <select id="cf-product" name="product" data-line="Product" required>
+              <option value="">Choose…</option>
+              <option value="MRKLL Bandana">MRKLL Bandana</option>
+              <option value="MRKLL Sweatshirt">MRKLL Sweatshirt</option>
+              <option value="Both">Both</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cf-quantity">Quantity of interest</label>
+            <select id="cf-quantity" name="quantity" data-line="Quantity">
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="More than 3">More than 3</option>
+            </select>
+          </div>
+          <div class="field span-2">
+            <label for="cf-message">Message <span class="optional">(optional)</span></label>
+            <textarea id="cf-message" name="message" maxlength="1000" placeholder="Anything you would like us to know."></textarea>
+          </div>
+          <div class="form-trap" aria-hidden="true">
+            <label for="cf-website">Website</label>
+            <input type="text" id="cf-website" name="website" tabindex="-1" autocomplete="off">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn--primary">Reserve your interest</button>
+          <p class="form-status" role="status" aria-live="polite" data-form-status></p>
+        </div>
+        <p class="summary-trust">A free, non-binding expression of interest. It is not a purchase: there is no payment and no deposit, and nothing is charged.</p>
+      </form>
     </div>
   </div>
 </section>
 
 <section class="cta-band">
   <div class="container" data-reveal>
-    <p class="eyebrow">Drop 01</p>
-    <h2>Coming <span class="accent">soon.</span></h2>
-    <p class="lead">For questions about Drop 01, a collaboration or the people behind the collection, get in touch.</p>
+    <p class="eyebrow">First drop</p>
+    <h2>Early <span class="accent">access.</span></h2>
+    <p class="lead">For questions about the first drop, a collaboration or the people behind the collection, get in touch.</p>
     <div class="actions">
       <a href="contact.html" class="btn btn--primary">Contact MRKLL</a>
       <a href="records.html" class="btn btn--secondary">MRKLL Records</a>

@@ -79,7 +79,7 @@
     "IMG-04": {
       "page": "Home",
       "section": "Divisions — Live",
-      "subject": "The MRKLL LIVE identity: the logo above a stage of synthesizers and speaker stacks, no audience.",
+      "subject": "The main MRKLL LIVE image (same as the LIVE page hero, IMG-17): a performer at a wall of synthesizers.",
       "direction": "Available stage light; red and white only.",
       "ratio": {
         "desktop": "4:5",
@@ -94,25 +94,29 @@
         "mobile": "Same crop."
       },
       "file": "IMG-04-home-live",
-      "alt": "MRKLL LIVE: the logo above the stage",
-      "status": "final",
+      "alt": "MRKLL LIVE: a performer at a wall of synthesizers in red light",
+      "status": "interim",
+      "interim": { "desktop": "images/opt/music-created-in-the-moment", "mobile": "images/opt/music-created-in-the-moment" },
       "position": {
-        "desktop": "50% 50%",
-        "mobile": "50% 50%"
+        "desktop": "48% 50%",
+        "mobile": "48% 50%"
       },
-      "note": "Cover of Presentation_MRKLL_Live.pdf (MRKLL LIVE presentation supplied by MRKLL), page 1: a concept render, not a photograph of an event. 4:5 centre crop of the 1536 × 1024 image, no other change. Replace with a real MRKLL LIVE photograph when there is one."
+      "note": "Same image as the LIVE page hero (IMG-17), so the Home card and the LIVE page share one visual. Concept render from the MRKLL LIVE material, not an event photo. When a new main LIVE image is supplied, update IMG-17 and this slot together. (images/IMG-04-home-live.jpg, the earlier PDF-cover crop, is kept but no longer used.)"
     },
     "IMG-05": {
       "page": "Home",
       "section": "Divisions — Clothing",
-      "subject": "Detail of an MRKLL garment: label, embroidery or fabric texture.",
-      "direction": "Studio light on a black background.",
+      "subject": "The Clothing main visual: the burgundy MRKLL sweatshirt with the bandana worn over the head.",
+      "direction": "Same image as the Clothing page hero (IMG-19).",
       "ratio": { "desktop": "4:5", "mobile": "4:5" },
       "size": { "desktop": "1200 × 1500", "mobile": "1080 × 1350" },
-      "crop": { "desktop": "Detail centred.", "mobile": "Same crop." },
+      "crop": { "desktop": "Model centred.", "mobile": "Same crop." },
       "file": "IMG-05-home-clothing",
-      "alt": "Detail of an MRKLL Clothing piece",
-      "status": "placeholder"
+      "alt": "MRKLL Clothing: the burgundy sweatshirt and bandana, worn",
+      "status": "interim",
+      "interim": { "desktop": "images/opt/img-19-clothing-hero", "mobile": "images/opt/img-19-clothing-hero" },
+      "position": { "desktop": "47% 50%", "mobile": "47% 50%" },
+      "note": "Uses the Clothing main visual (clothing-page(1).webp, IMG-19), as requested."
     },
     "IMG-06": {
       "page": "Studios",
@@ -162,25 +166,32 @@
         "mobile": "Same crop."
       },
       "file": "IMG-08-studios-mixing",
-      "alt": "Engineer working at the desk while an artist waits at MRKLL Studios",
-      "status": "final",
-      "position": {
-        "desktop": "50% 40%",
-        "mobile": "50% 40%"
+      "alt": "Engineer leaning in to the screen during a mix session at MRKLL Studios",
+      "status": "interim",
+      "interim": {
+        "desktop": "images/opt/img-13-mixing-hero",
+        "mobile": "images/opt/img-13-mixing-hero"
       },
-      "note": "Original MRKLL photograph (public/images/incoming/1(1).jpg, commit e33426f). No retouching; framing by CSS position."
+      "position": {
+        "desktop": "50% 45%",
+        "mobile": "50% 45%"
+      },
+      "note": "Uses the Mixing main visual (IMG-13, public/images/incoming/FF3.jpg), as requested by MRKLL on 2026-12-20; no separate copy. The previous card photo (IMG-08-studios-mixing.jpg, from 1(1).jpg) is kept on disk, unused."
     },
     "IMG-09": {
       "page": "Studios",
       "section": "Services — Mastering",
-      "subject": "Monitors and metering in the MRKLL room.",
-      "direction": "Minimal, symmetric, very dark.",
+      "subject": "The Mastering main visual (IMG-14).",
+      "direction": "Same image as the Mastering page hero.",
       "ratio": { "desktop": "4:3", "mobile": "4:3" },
-      "size": { "desktop": "1600 × 1200", "mobile": "1080 × 810" },
-      "crop": { "desktop": "Monitors centred.", "mobile": "Same crop." },
+      "size": { "desktop": "1200 × 900", "mobile": "1080 × 810" },
+      "crop": { "desktop": "Centre of the graphic.", "mobile": "Same crop." },
       "file": "IMG-09-studios-mastering",
-      "alt": "Mastering setup at MRKLL Studios",
-      "status": "placeholder"
+      "alt": "Red mastering graphic with an EQ curve, limiter meters and LUFS",
+      "status": "interim",
+      "interim": { "desktop": "images/opt/img-14-mastering-hero", "mobile": "images/opt/img-14-mastering-hero" },
+      "position": { "desktop": "50% 50%", "mobile": "50% 50%" },
+      "note": "Uses the Mastering main visual (mastering(1).webp, IMG-14), as requested; no separate copy."
     },
     "IMG-10": {
       "page": "Studios",
@@ -217,11 +228,11 @@
       "size": { "desktop": "2560 × 1440", "mobile": "1080 × 1350" },
       "crop": { "desktop": "Artist in the right half; left side calm for the headline.", "mobile": "Artist centred, headline on the lower third." },
       "file": "IMG-11-recording-hero",
-      "alt": "Artist recording a take at MRKLL Studios",
+      "alt": "An artist recording at the microphone in red light, with the engineer at the desk in the control room behind the glass",
       "status": "interim",
-      "interim": { "desktop": "images/opt/recording", "mobile": "images/opt/recording-mobile" },
-      "position": { "desktop": "70% 40%", "mobile": "50% 30%" },
-      "note": "Interim: existing high-resolution photos (likely originals). MRKLL to confirm."
+      "interim": { "desktop": "images/opt/recording-room", "mobile": "images/opt/recording-room" },
+      "position": { "desktop": "50% 35%", "mobile": "86% 40%" },
+      "note": "Uses the existing images/recording-room.jpg (and its optimised copy images/opt/recording-room), chosen by MRKLL on 2026-12-20 for the recording experience: artist at the microphone on the right, engineer in the control room. The previous interim photos (recording.jpg, recording-mobile.jpg) stay in images/ and still serve the Studios Recording card (IMG-07)."
     },
     "IMG-12": {
       "page": "Recording",
@@ -278,14 +289,16 @@
     "IMG-14": {
       "page": "Mastering",
       "section": "Hero",
-      "subject": "Mastering chain detail: monitors, meters or outboard.",
-      "direction": "Minimal and symmetric, almost abstract.",
+      "subject": "Black and red mastering graphic: EQ curve over a spectrum, limiter meters and LUFS.",
+      "direction": "Supplied graphic, used as is.",
       "ratio": { "desktop": "16:9", "mobile": "4:5" },
-      "size": { "desktop": "2560 × 1440", "mobile": "1080 × 1350" },
-      "crop": { "desktop": "Left 45% calm for the headline.", "mobile": "Single meter or monitor centred." },
+      "size": { "desktop": "1671 × 941 (as supplied)", "mobile": "1671 × 941" },
+      "crop": { "desktop": "Whole graphic.", "mobile": "Centre of the EQ curve." },
       "file": "IMG-14-mastering-hero",
-      "alt": "Mastering setup at MRKLL Studios",
-      "status": "placeholder"
+      "alt": "Red mastering graphic with an EQ curve over the spectrum, limiter meters and a LUFS reading",
+      "status": "final",
+      "position": { "desktop": "50% 50%", "mobile": "50% 50%" },
+      "note": "mastering(1).webp. Supplied by MRKLL in the conversation of 2026-12-20 (kept as received in public/images/incoming/2026-12-20-mastering-1.webp); identified by its content (black and red mastering graphic with EQ, LIMITER and LUFS) as the runtime renamed the file. A graphic, not a photograph of the studio. Master: JPEG q95, pixels only, no metadata; no other change."
     },
     "IMG-15": {
       "page": "Records",
@@ -361,14 +374,16 @@
     "IMG-19": {
       "page": "Clothing",
       "section": "Hero",
-      "subject": "Campaign image for Drop 01, worn by a person from the MRKLL community.",
-      "direction": "Black background, hard light, garment clearly readable.",
+      "subject": "Campaign image for the first drop: the burgundy MRKLL sweatshirt with the MRKLL bandana worn over the head, red backdrop.",
+      "direction": "Red studio backdrop, garment clearly readable.",
       "ratio": { "desktop": "16:9", "mobile": "4:5" },
-      "size": { "desktop": "2560 × 1440", "mobile": "1080 × 1350" },
-      "crop": { "desktop": "Model in the right half.", "mobile": "Garment centred." },
+      "size": { "desktop": "1672 × 941 (as supplied)", "mobile": "1672 × 941" },
+      "crop": { "desktop": "Model centred.", "mobile": "Model centred." },
       "file": "IMG-19-clothing-hero",
-      "alt": "MRKLL Clothing Drop 01",
-      "status": "placeholder"
+      "alt": "A model in the burgundy MRKLL sweatshirt with the MRKLL bandana worn over the head, against a red backdrop",
+      "status": "final",
+      "position": { "desktop": "50% 50%", "mobile": "47% 50%" },
+      "note": "clothing-page(1).webp. Supplied by MRKLL in the conversation of 2026-12-20 (kept as received in public/images/incoming/2026-12-20-clothing-page.webp); identified by its content (the file name was not visible) and the match confirmed by MRKLL on 2026-12-20. Master: JPEG q95, pixels only, no metadata; no other change."
     },
     "IMG-20": {
       "page": "Clothing",
@@ -448,27 +463,29 @@
     },
     "IMG-25": {
       "page": "Clothing",
-      "section": "Collection · Piece 01",
-      "subject": "Product photo of piece 01 of the collection.",
-      "direction": "Plain black background, garment flat or on a hanger, full piece visible.",
+      "section": "Collection · Piece 01 (MRKLL Bandana)",
+      "subject": "Product photo of the MRKLL Bandana.",
+      "direction": "Plain black background, full piece visible.",
       "ratio": { "desktop": "4:5", "mobile": "4:5" },
-      "size": { "desktop": "1200 × 1500", "mobile": "1080 × 1350" },
-      "crop": { "desktop": "Garment centred with 10% margin.", "mobile": "Same crop." },
+      "size": { "desktop": "1254 × 1254 (as supplied)", "mobile": "1254 × 1254" },
+      "crop": { "desktop": "Whole piece shown (contain on black), never cropped.", "mobile": "Same." },
       "file": "IMG-25-clothing-piece01",
-      "alt": "MRKLL collection, piece 01",
-      "status": "placeholder"
+      "alt": "The MRKLL Bandana in burgundy, with the dripping smiley, stars and MRKLL lettering",
+      "status": "final",
+      "note": "Bandana MRKLL con Smiley Colante.webp. Supplied by MRKLL in the conversation of 2026-12-20 (kept as received in public/images/incoming/2026-12-20-bandana-mrkll-smiley.webp); identified by its content (the file name was not visible) and the match confirmed by MRKLL on 2026-12-20. Master: JPEG q95, pixels only, no metadata; no other change."
     },
     "IMG-26": {
       "page": "Clothing",
-      "section": "Collection · Piece 02",
-      "subject": "Product photo of piece 02 of the collection.",
-      "direction": "Same set-up as piece 01.",
+      "section": "Collection · Piece 02 (MRKLL Sweatshirt)",
+      "subject": "Product photo of the MRKLL Sweatshirt: back, front and the neck label detail.",
+      "direction": "Plain black background, full piece visible.",
       "ratio": { "desktop": "4:5", "mobile": "4:5" },
-      "size": { "desktop": "1200 × 1500", "mobile": "1080 × 1350" },
-      "crop": { "desktop": "Garment centred with 10% margin.", "mobile": "Same crop." },
+      "size": { "desktop": "1088 × 1446 (as supplied)", "mobile": "1088 × 1446" },
+      "crop": { "desktop": "Whole image shown (contain on black), never cropped.", "mobile": "Same." },
       "file": "IMG-26-clothing-piece02",
-      "alt": "MRKLL collection, piece 02",
-      "status": "placeholder"
+      "alt": "The MRKLL Sweatshirt in burgundy, back and front, with a close-up of the neck label",
+      "status": "final",
+      "note": "Felpa MRKLL bordeaux con dettaglio etichetta.webp. Supplied by MRKLL in the conversation of 2026-12-20 (kept as received in public/images/incoming/2026-12-20-felpa-bordeaux-etichetta.webp); identified by its content (the file name was not visible) and the match confirmed by MRKLL on 2026-12-20. Master: JPEG q95, pixels only, no metadata; no other change."
     },
     "IMG-27": {
       "page": "Clothing",
@@ -572,7 +589,7 @@
     },
     "IMG-33": {
       "page": "Live",
-      "section": "The stage (second image, before the final section)",
+      "section": "Not used (removed from the LIVE page on request)",
       "subject": "The MRKLL LIVE identity: the logo above a stage of synthesizers and speaker stacks, no audience.",
       "direction": "Red stage light and haze, no audience needed. Real equipment only.",
       "ratio": {
@@ -594,7 +611,7 @@
         "desktop": "50% 50%",
         "mobile": "50% 45%"
       },
-      "note": "Cover of Presentation_MRKLL_Live.pdf (MRKLL LIVE presentation supplied by MRKLL), page 1: a concept render, not a photograph of an event. Full 1536 × 1024 frame, no change. Replace with a real MRKLL LIVE photograph when there is one."
+      "note": "Cover of Presentation_MRKLL_Live.pdf (MRKLL LIVE presentation supplied by MRKLL), page 1: a concept render, not a photograph of an event. Full 1536 × 1024 frame, no change. Removed from the LIVE page (not approved); replaced there by IMG-38."
     },
     "IMG-34": {
       "page": "Live",
@@ -666,25 +683,64 @@
       "subject": "The lounge corner of the studio: sofa, floor lamp and the red light line.",
       "direction": "Real room as it is, low light.",
       "ratio": {
-        "desktop": "4:5",
+        "desktop": "3:2",
         "mobile": "4:5"
       },
       "size": {
-        "desktop": "1200 × 1500",
-        "mobile": "1080 × 1350"
+        "desktop": "1440 × 960 (as supplied)",
+        "mobile": "1440 × 960"
       },
       "crop": {
         "desktop": "Sofa and lamp in frame.",
         "mobile": "Same crop."
       },
-      "file": "IMG-37-studios-room",
-      "alt": "The lounge corner of MRKLL Studios: sofa, floor lamp and red light",
+      "file": "IMG-37-studios-room-back",
+      "alt": "The lounge of MRKLL Studios: sofa, floor lamp and the red light line along the ceiling",
       "status": "final",
       "position": {
-        "desktop": "40% 62%",
-        "mobile": "40% 62%"
+        "desktop": "50% 60%",
+        "mobile": "46% 60%"
       },
-      "note": "Original MRKLL photograph (public/images/incoming/IMG_0637.JPG, iPhone HEIC, commit e33426f). Converted to JPEG with all metadata removed (the original contains GPS coordinates); light exposure lift only (+12 %)."
+      "note": "Original MRKLL photograph (studioback.webp). Supplied by MRKLL in the conversation of 2026-12-20 (kept as received in public/images/incoming/2026-12-20-studioback.jpg); identified by its content (the file name was not visible) and the match confirmed by MRKLL on 2026-12-20. Master: JPEG q95, pixels only, no metadata; no other change. The previous photo (IMG-37-studios-room.jpg, from IMG_0637.JPG) is kept in images/ but no longer used."
+    },
+    "IMG-38": {
+      "page": "Live",
+      "section": "Second image (band before \"Why we exist\")",
+      "subject": "Two performers creating live: one at drum machines and samplers, one on guitar, the MRKLL sign behind them. No audience.",
+      "direction": "Red stage light and haze; people interacting with instruments and machines.",
+      "ratio": {
+        "desktop": "3:2",
+        "mobile": "4:3"
+      },
+      "size": {
+        "desktop": "930 × 640 (largest available)",
+        "mobile": "930 × 640"
+      },
+      "crop": {
+        "desktop": "Both performers in frame.",
+        "mobile": "Both performers in frame."
+      },
+      "file": "IMG-38-live-together",
+      "alt": "Two performers creating live with drum machines and a guitar under the MRKLL sign",
+      "status": "final",
+      "position": {
+        "desktop": "50% 50%",
+        "mobile": "50% 50%"
+      },
+      "note": "From Presentation_MRKLL_Live.pdf, page 9 (\"Human + machine\"): the image half of the page, cropped to leave out the page text, the header and the caption box; no other change. A concept render, not an event photograph. 930 × 640 is the largest size the PDF holds, so it is shown no wider than that."
+    },
+    "IMG-39": {
+      "page": "Records",
+      "section": "Producer Network",
+      "subject": "A producer playing a MIDI keyboard in the studio.",
+      "direction": "Real session, low light.",
+      "ratio": { "desktop": "3:2", "mobile": "3:2" },
+      "size": { "desktop": "2000 × 1333 (as supplied)", "mobile": "2000 × 1333" },
+      "crop": { "desktop": "Whole frame.", "mobile": "Whole frame." },
+      "file": "IMG-39-records-producer",
+      "alt": "A producer playing a MIDI keyboard at MRKLL Studios",
+      "status": "final",
+      "note": "Original MRKLL photograph (records-producer.webp). Supplied by MRKLL in the conversation of 2026-12-20 (kept as received in public/images/incoming/2026-12-20-records-producer.jpg); identified by its content (the file name was not visible) and the match confirmed by MRKLL on 2026-12-20. Master: JPEG q95, pixels only, no metadata; no other change."
     }
   }
 }

@@ -102,7 +102,7 @@ select pg_temp.ok((select starts_at = pg_temp.at(pg_temp.day('a'), '10:00') and 
 insert into ids values ('web', (select booking_id from create_booking_hold('pro', pg_temp.day('b'), '10:00', 'ag-ip-1', repeat(md5('ag1'), 2))));
 select pg_temp.fails(pg_temp.save_sql('rental', pg_temp.day('b'), '13:00', '14:00'), 'AGENDA_CONFLICT', 'a customer payment in progress is never overwritten', 'customer payment in progress');
 select attach_checkout_session(pg_temp.id('web'), 'cs_ag');
-select confirm_booking(pg_temp.id('web'), 'cs_ag', 'pi_ag', 12989, 'eur', 'Web Client', 'web@example.com', null);
+select confirm_booking(pg_temp.id('web'), 'cs_ag', 'pi_ag', 11989, 'eur', 'Web Client', 'web@example.com', null);
 select pg_temp.fails(pg_temp.save_sql('internal', pg_temp.day('b'), '14:00', '15:00'), 'AGENDA_CONFLICT', 'a paid website booking is never overwritten', 'recording session MRK-');
 select pg_temp.ok(pg_temp.save('internal', pg_temp.day('b'), '15:00', '16:00') is not null, 'internal use after the website session + buffer');
 

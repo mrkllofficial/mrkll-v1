@@ -102,13 +102,14 @@ rows(n, step, status, detail) as (
   select 17, 'migration 7: mix & master portal (links, analysis, review)',
          case when to_regclass('public.mix_access_tokens') is not null then 'APPLIED' else 'NOT APPLIED' end,
          null
-  -- Migrations 8-12 and the data they touch. Queries on tables that may not
+  -- Migrations 8-13 and the data they touch. Queries on tables that may not
   -- exist yet run through query_to_xml (parsed only when executed), so this
   -- file works at every stage. Counts only: no personal data.
   union all
-  select 18, 'Recording prices (cents, VAT incl.; catalogue 6489/12989/18989)',
+  select 18, 'Recording prices (cents, VAT incl.; catalogue 6489/11989/16989)',
          case (select string_agg(id || '=' || price_cents, ',' order by id) from public.packages where id in ('starter', 'pro', 'legend'))
-              when 'legend=18989,pro=12989,starter=6489' then 'CATALOGUE'
+              when 'legend=16989,pro=11989,starter=6489' then 'CATALOGUE'
+              when 'legend=18989,pro=12989,starter=6489' then 'MIGRATION 12'
               when 'legend=18990,pro=12990,starter=6990' then 'MIGRATION 8'
               when 'legend=18989,pro=12989,starter=6989' then 'MIGRATION 11'
               when 'legend=28000,pro=20000,starter=12000' then 'SEED (OLD)'

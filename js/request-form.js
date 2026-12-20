@@ -1,4 +1,4 @@
-/* MRKLL — simple request forms (contact.html, records.html).
+/* MRKLL — simple request forms (contact.html, records.html, clothing.html).
 
    Every form with data-request-form is sent to POST /api/contact, the same
    endpoint and the same server-side checks as the booking request form
@@ -7,7 +7,9 @@
    - The service comes from data-service on the form, or from the
      data-service of the chosen topic option.
    - Fields with data-line="Label" are added to the message as
-     "Label: value" lines, before the visitor's own message. */
+     "Label: value" lines, before the visitor's own message.
+   - data-success on the form replaces the first sentence of the thank-you
+     message (e.g. the non-binding wording of the Clothing reservation). */
 (function () {
   "use strict";
 
@@ -22,9 +24,24 @@
     link1: "a valid link (starting with https://)",
     link2: "a valid second link (starting with https://)",
     message: "a few words (10+ characters)",
+    location: "your city or country",
+    role: "your main role",
+    portfolio: "a valid portfolio or social link (starting with https://)",
+    product: "a product",
   };
 
   Array.prototype.forEach.call(document.querySelectorAll("form[data-request-form]"), setup);
+
+  // Links like <a href="#reserve" data-prefill="product" data-value="…"> choose
+  // that option in the form they lead to (the link still scrolls there).
+  Array.prototype.forEach.call(document.querySelectorAll("a[data-prefill]"), function (link) {
+    link.addEventListener("click", function () {
+      var target = document.getElementById((link.getAttribute("href") || "").slice(1));
+      var form = target && target.querySelector("form[data-request-form]");
+      var field = form && form.elements[link.getAttribute("data-prefill")];
+      if (field) field.value = link.getAttribute("data-value");
+    });
+  });
 
   function setup(form) {
     var status = form.querySelector("[data-form-status]");
@@ -129,7 +146,7 @@
             form.reset();
             startedAt = Date.now();
             submissionId = newSubmissionId();
-            say("Thank you — your message has been sent. We'll reply personally by e-mail." +
+            say((form.getAttribute("data-success") || "Thank you — your message has been sent. We'll reply personally by e-mail.") +
               (res.json && res.json.confirmation ? " A confirmation is on its way to your inbox." : " We could not send you a confirmation e-mail, but the studio has your message."), "ok");
             return;
           }

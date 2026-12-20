@@ -21,7 +21,7 @@ test("the official number, exactly", () => {
 });
 
 test("the link carries only the message, correctly encoded, and decodes back to it exactly", () => {
-  const text = "Hello & welcome? #1 100% + tax = €129.89 / día ñ ü — «quotes» \"double\" 'single' <b>x</b>\nnew line\n\n🎤🎧 emoji 漢字 a=b&c=d";
+  const text = "Hello & welcome? #1 100% + tax = €119.89 / día ñ ü — «quotes» \"double\" 'single' <b>x</b>\nnew line\n\n🎤🎧 emoji 漢字 a=b&c=d";
   const link = wa.url(text);
   const d = decode(link);
   assert.equal(d.host, "wa.me");
@@ -40,7 +40,7 @@ function sample(overrides) {
     reference: wa.reference("recording", ["pro", "2026-12-19", "14:00", "Ana López", "ana@example.com", "", ""]),
     details: [["Service", "Recording session with engineer"], ["Package", "Pro"], ["Date", "19 December 2026"],
       ["Time", "14:00 – 18:00 (Barcelona time)"], ["Duration", "4 hours"], ["Empty", ""]],
-    price: wa.priceLines(12989),
+    price: wa.priceLines(11989),
     contact: [["Name", "Ana López"], ["Email", "ana@example.com"], ["Phone", ""]],
     notes: "",
   }, overrides || {});
@@ -52,7 +52,7 @@ test("the message: professional, complete, in English, no empty rows, no payment
   assert.match(text, /\*BOOKING REQUEST — RECORDING SESSION\*/);
   assert.match(text, /\nReference: MRK-REC-[0-9A-Z]{8}\n/);
   for (const line of ["Service: Recording session with engineer", "Package: Pro", "Date: 19 December 2026", "Time: 14:00 – 18:00 (Barcelona time)",
-    "Duration: 4 hours", "Total: €129.89 (VAT included)", "of which VAT (21 %): €22.54", "Net amount: €107.35", "Name: Ana López", "Email: ana@example.com"]) {
+    "Duration: 4 hours", "Total: €119.89 (VAT included)", "of which VAT (21 %): €20.81", "Net amount: €99.08", "Name: Ana López", "Email: ana@example.com"]) {
     assert.ok(text.includes(line), line);
   }
   assert.doesNotMatch(text, /Empty:|Phone:/, "empty values are left out");
@@ -162,11 +162,11 @@ test("prices: final and VAT included — the breakdown is worked out backwards, 
   }
   assert.equal(wa.priceSummary(14989), "€149.89 (VAT included: €123.88 net + €26.01 VAT 21 %)");
   assert.equal(wa.vatBreakdown(3989), "VAT included: €32.97 net + €6.92 VAT 21 %");
-  assert.deepEqual(wa.priceLines(12989, 2254, 2100), [["Total", "€129.89 (VAT included)"], ["of which VAT (21 %)", "€22.54"], ["Net amount", "€107.35"]]);
-  assert.deepEqual(wa.priceLines(12989, 99999), wa.priceLines(12989), "an impossible VAT from outside is recomputed");
+  assert.deepEqual(wa.priceLines(11989, 2081, 2100), [["Total", "€119.89 (VAT included)"], ["of which VAT (21 %)", "€20.81"], ["Net amount", "€99.08"]]);
+  assert.deepEqual(wa.priceLines(11989, 99999), wa.priceLines(11989), "an impossible VAT from outside is recomputed");
   assert.deepEqual(wa.priceLines(0), [], "no price, no price lines");
   assert.equal(wa.priceSummary(null), "");
-  const text = wa.message(sample({ price: wa.priceLines(18989) }));
-  assert.match(text, /Total: €189\.89 \(VAT included\)\nof which VAT \(21 %\): €32\.96\nNet amount: €156\.93/);
+  const text = wa.message(sample({ price: wa.priceLines(16989) }));
+  assert.match(text, /Total: €169\.89 \(VAT included\)\nof which VAT \(21 %\): €29\.49\nNet amount: €140\.40/);
   assert.doesNotMatch(text, /\+ VAT|excl\. VAT|plus VAT/i);
 });

@@ -40,7 +40,7 @@ const EMAIL = "contact@mrkll.com";
 // The WhatsApp number comes from the same module the pages use.
 const WA = require("../../js/whatsapp.js");
 // The official MRKLL motto: keep it exactly as written (approved wording).
-const BRAND_LINE = "Where Sound Becomes Frequencies";
+const BRAND_LINE = "Where Frequencies Become Reality";
 
 // Every public price comes from the server price catalogue
 // (api/_lib/catalog.js), the one source also used by the server, in

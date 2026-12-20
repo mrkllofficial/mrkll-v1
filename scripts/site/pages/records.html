@@ -36,18 +36,20 @@
         <p class="eyebrow">What we coordinate</p>
         <h2 id="services-title">Everything around the song.</h2>
       </div>
-      <p class="lead">Each project gets the parts it needs, agreed with you in writing before work starts.</p>
+      <p class="lead">Nine parts, one plan. Each project gets the parts it needs, agreed with you in writing before work starts. Open any of them for the detail.</p>
     </div>
-    <ol class="rows" data-reveal-group>
-      <li class="row"><span class="row-index">01</span><h3>Artist identity and direction</h3><p>Who you are as an artist, what you stand for and where you are going — the brief every other decision follows.</p></li>
-      <li class="row"><span class="row-index">02</span><h3>Creative development and songwriting</h3><p>Working on songs, structures and lyrics with you, to bring out the strongest version of your ideas.</p></li>
-      <li class="row"><span class="row-index">03</span><h3>Ghostwriting support</h3><p>Writing support for lyrics or toplines, only where it is agreed with you in advance.</p></li>
-      <li class="row"><span class="row-index">04</span><h3>Session musicians</h3><p>Collaboration with musicians — guitarists, bassists and other players — when a song needs them.</p></li>
-      <li class="row"><span class="row-index">05</span><h3>Recording and production</h3><p>Recording and production at <a class="inline-link" href="studios.html">MRKLL Studios</a>, with an engineer who knows the project.</p></li>
-      <li class="row"><span class="row-index">06</span><h3>Mixing and mastering</h3><p>Mixes and masters prepared for release on streaming platforms and beyond.</p></li>
-      <li class="row"><span class="row-index">07</span><h3>Cover artwork and visual identity</h3><p>Artwork and visuals that belong to the music, consistent from the first single onwards.</p></li>
-      <li class="row"><span class="row-index">08</span><h3>Digital distribution</h3><p>Delivery of your releases to the major streaming platforms through a distribution service.</p></li>
-      <li class="row"><span class="row-index">09</span><h3>Release planning and development</h3><p>A release plan built step by step, and the long-term development of the artist around it.</p></li>
+    <!-- The nine topics as titles first; each opens to its detail (native
+         <details>: keyboard and screen-reader friendly, works without JS). -->
+    <ol class="topics" data-reveal-group>
+      <li><details class="topic" open><summary><span class="topic-index">01</span><h3 class="topic-title">Artist identity and direction</h3></summary><p>Who you are as an artist, what you stand for and where you are going — the brief every other decision follows.</p></details></li>
+      <li><details class="topic"><summary><span class="topic-index">02</span><h3 class="topic-title">Creative development and songwriting</h3></summary><p>Working on songs, structures and lyrics with you, to bring out the strongest version of your ideas.</p></details></li>
+      <li><details class="topic"><summary><span class="topic-index">03</span><h3 class="topic-title">Ghostwriting support</h3></summary><p>Writing support for lyrics or toplines, only where it is agreed with you in advance.</p></details></li>
+      <li><details class="topic"><summary><span class="topic-index">04</span><h3 class="topic-title">Session musicians</h3></summary><p>Collaboration with musicians — guitarists, bassists and other players — when a song needs them.</p></details></li>
+      <li><details class="topic"><summary><span class="topic-index">05</span><h3 class="topic-title">Recording and production</h3></summary><p>Recording and production at <a class="inline-link" href="studios.html">MRKLL Studios</a>, with an engineer who knows the project.</p></details></li>
+      <li><details class="topic"><summary><span class="topic-index">06</span><h3 class="topic-title">Mixing and mastering</h3></summary><p>Mixes and masters prepared for release on streaming platforms and beyond.</p></details></li>
+      <li><details class="topic"><summary><span class="topic-index">07</span><h3 class="topic-title">Cover artwork and visual identity</h3></summary><p>Artwork and visuals that belong to the music, consistent from the first single onwards.</p></details></li>
+      <li><details class="topic"><summary><span class="topic-index">08</span><h3 class="topic-title">Digital distribution</h3></summary><p>Delivery of your releases to the major streaming platforms through a distribution service.</p></details></li>
+      <li><details class="topic"><summary><span class="topic-index">09</span><h3 class="topic-title">Release planning and development</h3></summary><p>A release plan built step by step, and the long-term development of the artist around it.</p></details></li>
     </ol>
   </div>
 </section>
@@ -191,6 +193,83 @@
           <p class="form-status" role="status" aria-live="polite" data-form-status></p>
         </div>
         <p class="summary-trust">Submitting a project does not create any obligation for you or for MRKLL.</p>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- Producer Network: an expression of interest, e-mailed to MRKLL through
+     /api/contact (service "producer"); nothing is stored, no files are uploaded.
+     The image (records-producer.webp) has not been supplied yet. -->
+<section class="section section--line" id="producers" aria-labelledby="producers-title">
+  <div class="container">
+    <div class="submit-layout">
+      <div class="submit-intro stack-m">
+        {{img IMG-39}}
+        <p class="eyebrow">Producer Network</p>
+        <h2 id="producers-title" class="title-m">Create with <span class="accent">MRKLL.</span></h2>
+        <p class="body-l">A space for producers, beatmakers and sound designers to connect with MRKLL Records, share their sound and explore opportunities to contribute to future projects.</p>
+        <ul class="checklist">
+          <li>Introduce yourself and your sound</li>
+          <li>Share beats, instrumentals and productions</li>
+          <li>Share samples and drum material</li>
+          <li>Be considered for productions with artists who work with MRKLL</li>
+          <li>Build relationships across the MRKLL Records and Lab network</li>
+        </ul>
+        <p class="note">Submissions are expressions of interest, reviewed by MRKLL. Sending your work does not create a contract, a signing, a placement or a commitment to use it — anything beyond a conversation is agreed separately, in writing. Share links only; no files are uploaded here.</p>
+      </div>
+
+      <form class="panel request-form" id="producerForm" action="/api/contact" method="post" data-request-form data-service="producer" data-success="Thank you — your introduction has been sent. MRKLL reviews every submission and replies by e-mail when there is a fit." novalidate>
+        <div class="form-grid">
+          <div class="field">
+            <label for="pf-name">Name / artist or producer name</label>
+            <input type="text" id="pf-name" name="name" autocomplete="name" required minlength="2" maxlength="100">
+          </div>
+          <div class="field">
+            <label for="pf-email">Email</label>
+            <input type="email" id="pf-email" name="email" autocomplete="email" required maxlength="254">
+          </div>
+          <div class="field">
+            <label for="pf-location">Location</label>
+            <input type="text" id="pf-location" name="location" data-line="Location" autocomplete="address-level2" required minlength="2" maxlength="80">
+          </div>
+          <div class="field">
+            <label for="pf-role">Main role</label>
+            <select id="pf-role" name="role" data-line="Role" required>
+              <option value="">Choose…</option>
+              <option value="Producer">Producer</option>
+              <option value="Beatmaker">Beatmaker</option>
+              <option value="Sound designer">Sound designer</option>
+              <option value="Producer and engineer">Producer and engineer</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="field span-2">
+            <label for="pf-portfolio">Portfolio or social link</label>
+            <input type="url" id="pf-portfolio" name="portfolio" data-line="Portfolio" inputmode="url" placeholder="https://" required maxlength="300">
+          </div>
+          <div class="field span-2">
+            <label for="pf-link1">Music or production link</label>
+            <input type="url" id="pf-link1" name="link1" data-line="Music" inputmode="url" placeholder="https://" required maxlength="300">
+          </div>
+          <div class="field span-2">
+            <label for="pf-link2">Another link <span class="optional">(optional — beats, samples or drum kits)</span></label>
+            <input type="url" id="pf-link2" name="link2" data-line="Music" inputmode="url" placeholder="https://" maxlength="300">
+          </div>
+          <div class="field span-2">
+            <label for="pf-message">Message</label>
+            <textarea id="pf-message" name="message" required minlength="10" maxlength="2000" placeholder="Your sound, what you make and how you would like to work with MRKLL."></textarea>
+          </div>
+          <div class="form-trap" aria-hidden="true">
+            <label for="pf-website">Website</label>
+            <input type="text" id="pf-website" name="website" tabindex="-1" autocomplete="off">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn--primary">Submit your work</button>
+          <p class="form-status" role="status" aria-live="polite" data-form-status></p>
+        </div>
+        <p class="summary-trust">Free and without obligation for you or for MRKLL. Your details are used only to reply to you.</p>
       </form>
     </div>
   </div>

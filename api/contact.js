@@ -96,8 +96,13 @@ const SERVICES = {
   mixmaster: "Mixing + Mastering",
   rental: "Studio Rental", // studio-rental.html: self-operated, no engineer
   records: "Records — Artist Submission", // records.html: project submission
+  producer: "Records — Producer Network", // records.html#producers: expression of interest
+  clothing: "Clothing — First Drop Interest", // clothing.html: free, non-binding reservation
   other: "Other",
 };
+// Services a WhatsApp booking request (?op=request) may name: not the two
+// expressions of interest above, which are never bookings.
+const PROJECT_SERVICES = Object.fromEntries(Object.entries(SERVICES).filter(([key]) => key !== "producer" && key !== "clothing"));
 const PROJECT_TYPES = ["Single", "EP", "Album", "Podcast", "Video Content", "Other"];
 
 const str = (v) => (typeof v === "string" ? v.trim() : "");
@@ -246,7 +251,7 @@ function createContactHandler({
       try {
         const ack = templates.contact_ack({
           serviceLabel: SERVICES[d.service], preferredDate: d.preferredDate, preferredTime: d.preferredTime,
-          isRental: d.service === "rental",
+          isRental: d.service === "rental", isClothing: d.service === "clothing", isProducer: d.service === "producer",
         });
         const sent = await sendEmail({
           apiKey: email.apiKey, sender: email.sender, to: { email: d.email }, replyTo: email.studio,
@@ -277,10 +282,11 @@ function createContactRouter({ contact, request }) {
   };
 }
 
-module.exports = createContactRouter({ contact: createContactHandler(), request: createRequestHandler({ projectServices: SERVICES }) });
+module.exports = createContactRouter({ contact: createContactHandler(), request: createRequestHandler({ projectServices: PROJECT_SERVICES }) });
 module.exports.createContactHandler = createContactHandler;
 module.exports.createContactRouter = createContactRouter;
 module.exports.validateContact = validateContact;
 module.exports.SERVICES = SERVICES;
+module.exports.PROJECT_SERVICES = PROJECT_SERVICES;
 module.exports.createDedup = createDedup;
 module.exports.PROJECT_TYPES = PROJECT_TYPES;

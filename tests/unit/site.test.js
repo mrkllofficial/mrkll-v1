@@ -198,11 +198,12 @@ test("generated pages match their sources (npm run site:check) and image slots a
 });
 
 test("the MRKLL motto appears exactly as approved, and the old line is gone", () => {
-  const MOTTO = "Where Sound Becomes Frequencies";
+  const MOTTO = "Where Frequencies Become Reality";
   for (const p of PAGES) {
     const s = read(p);
     assert.ok(s.includes(MOTTO), `${p}: motto`);
-    assert.doesNotMatch(s, /Where frequencies becomes reality|Where the frequencies become|frequencies become reality/i, `${p}: no other wording`);
+    assert.doesNotMatch(s, /Where Sound Becomes Frequencies|Frequencies Becomes Reality|Where the frequencies become/i, `${p}: no obsolete wording`);
+    for (const m of s.matchAll(/where frequencies become reality/gi)) assert.equal(m[0], MOTTO, `${p}: exact capitalisation`);
   }
   assert.ok(read("index.html").includes(`"slogan": "${MOTTO}"`) || read("index.html").includes(`"slogan":"${MOTTO}"`), "structured data slogan");
 });
@@ -244,7 +245,7 @@ test("prices: every public price is final, VAT included, ends in ,89 — the sam
   assert.equal(VAT_BPS, 2100);
   // The approved final prices (December 2026): VAT included, ending in ,89.
   assert.deepEqual(catalog.allPrices().map((p) => [p.id, p.grossCents]), [
-    ["starter", 6489], ["pro", 12989], ["legend", 18989],
+    ["starter", 6489], ["pro", 11989], ["legend", 16989],
     ["2", 3989], ["4", 7489], ["6", 10989], ["day", 14989],
     ["mix-bv", 8989], ["mix-stems", 14389], ["master", 4989], ["mixmaster-bv", 15889], ["mixmaster-stems", 19889],
   ]);
@@ -277,16 +278,16 @@ test("prices: every public price is final, VAT included, ends in ,89 — the sam
     for (const pr of prices) assert.ok(block.includes(pr), `mixing ${id}: ${pr}`);
   }
   assert.match(mixing, /Fixed prices per track, VAT \(21 %\) included/);
-  assert.match(mixing, /Recommended upgrade/, "mixing + mastering is an upgrade, not the only offer");
+  assert.match(mixing, /<p class="plan-tag">Take it all the way\.<\/p>/, "mixing + mastering is an upgrade, not the only offer");
   for (const page of ["mixing-beat-vocals.html", "mixing-full-stems.html"]) {
     assert.ok(mixing.includes(`href="${page}"`), `mixing only can be ordered: ${page}`);
   }
   assert.match(mixing, /id="workflow"/, "the workflow is explained");
   const recording = read("recording.html");
-  for (const pr of ["€64.89", "€129.89", "€189.89"]) assert.ok(recording.includes(pr), `recording package ${pr}`);
+  for (const pr of ["€64.89", "€119.89", "€169.89"]) assert.ok(recording.includes(pr), `recording package ${pr}`);
   assert.equal((recording.match(/<span class="meta"><strong>\d hours<\/strong>VAT included<\/span>/g) || []).length, 3, "recording prices labelled VAT included");
   const studios = read("studios.html");
-  for (const pr of ["€39.89", "€74.89", "€109.89", "€149.89", "€64.89", "€129.89", "€189.89", "€89.89", "€143.89", "€49.89"]) assert.ok(studios.includes(pr), `studios: ${pr}`);
+  for (const pr of ["€39.89", "€74.89", "€109.89", "€149.89", "€64.89", "€119.89", "€169.89", "€89.89", "€143.89", "€49.89"]) assert.ok(studios.includes(pr), `studios: ${pr}`);
   // Product pages: the final price, then its breakdown (VAT included, not added).
   for (const [page, id, total, net, vat] of [
     ["mixing-beat-vocals.html", "mix-bv", "€89.89", "€74.29", "€15.60"], ["mixing-beat-vocals.html", "mixmaster-bv", "€158.89", "€131.31", "€27.58"],
@@ -331,9 +332,13 @@ test("records, contact and clothing: honest content, working request forms", () 
   assert.match(clothing, /not on sale yet/i);
   const manifest = JSON.parse(read("images/manifest.json"));
   for (let n = 23; n <= 31; n++) assert.ok(manifest.images[`IMG-${n}`], `manifest IMG-${n}`);
-  // No product photos exist yet: no placeholders, sample pieces or campaign
-  // frames on the page (the slots stay in the manifest for the real photos).
-  assert.doesNotMatch(clothing, /is-placeholder|data-img="IMG-(19|2[3-9]|30)"|Piece 0\d|Details at launch/, "clothing: no placeholders or sample products");
+  // Only the real first-drop images (main visual, Bandana, Sweatshirt): no
+  // placeholders, sample pieces or campaign frames that were never supplied.
+  assert.doesNotMatch(clothing, /is-placeholder|data-img="IMG-(20|2[3-4]|2[7-9]|30)"|Piece 0\d|Details at launch/, "clothing: no placeholders or sample products");
+  for (const id of ["IMG-19", "IMG-25", "IMG-26"]) {
+    assert.equal(manifest.images[id].status, "final", id);
+    assert.ok(clothing.includes(`data-img="${id}"`), `clothing shows ${id}`);
+  }
   assert.match(clothing, /id="collection"/, "the header CTA target still exists");
   const api = read("api/contact.js");
   assert.match(api, /records: "Records — Artist Submission"/);
@@ -348,7 +353,7 @@ test("phase 4: no public 19:00 limit; Starter, Pro and Legend can always be requ
     assert.doesNotMatch(read(f), /assistedSessionsFrom|applyStaffing|19:00/, `${f}: no staffing filter`);
   }
   const booking = read("booking.html");
-  for (const [pkg, price] of [["starter", "€64\\.89"], ["pro", "€129\\.89"], ["legend", "€189\\.89"]]) {
+  for (const [pkg, price] of [["starter", "€64\\.89"], ["pro", "€119\\.89"], ["legend", "€169\\.89"]]) {
     assert.match(booking, new RegExp(`<option value="${pkg}" data-for="recording">[^<]*${price}`), `request option ${pkg}`);
   }
   assert.match(booking, /<option value="custom" data-for="recording">/);
@@ -422,8 +427,8 @@ test("studios: the room (rock wool, treated not soundproofed, 4 people) and the 
   assert.match(s, /id="room"[\s\S]*rock wool[\s\S]*not a soundproofed one[\s\S]*Up to 4 people/);
   assert.match(s, /data-img="IMG-37"/, "the real lounge photo");
   const names = [...s.matchAll(/<span class="gear-name">([^<]+)<\/span>/g)].map((m) => m[1]);
-  assert.deepEqual(names, ["Audient iD44", "RØDE NT1-A", "Yamaha HS7", "PreSonus Temblor T10", "Sennheiser HD 650", "Beyerdynamic DT 150", "M-Audio Keystation 61"]);
-  assert.match(s, /<dt>Woofer<\/dt><dd>10"<\/dd>[\s\S]*<dt>Frequency range<\/dt><dd>20 – 200 Hz<\/dd>[\s\S]*<dt>Power<\/dt><dd>170 W RMS · 250 W peak<\/dd>/, "Temblor T10 specs as given");
+  assert.deepEqual(names, ["Audient iD44 MKI", "RØDE NT1-A", "Yamaha HS7", "PreSonus Temblor T10", "Sennheiser HD 650", "Beyerdynamic DT 150", "M-Audio Keystation 61"]);
+  assert.match(s, /<dt>Woofer<\/dt><dd>10"[^<]*<\/dd>[\s\S]*<dt>Frequency range<\/dt><dd>20 – 200 Hz<\/dd>[\s\S]*<dt>Power<\/dt><dd>170 W RMS · 250 W peak<\/dd>/, "Temblor T10 specs as given");
   assert.match(s, /Sennheiser HD 650[\s\S]*Open-back[\s\S]*Mixing and monitoring/);
   assert.match(s, /Beyerdynamic DT 150[\s\S]*<dd>Recording<\/dd>/);
   for (const p of PAGES) assert.doesNotMatch(read(p), /Genelec|soundproofed studio|luxury/i, `${p}: no equipment or claims MRKLL does not have`);
@@ -444,7 +449,9 @@ test("live: a short, visual page — image, intro, Human + machine early, concep
   const img = (file) => s.indexOf(`images/opt/${file}`);
   assert.ok(img("music-created-in-the-moment") > 0 && img("music-created-in-the-moment") < at("what"));
   assert.ok(img("human-machine") > at("human") && img("human-machine") < at("moment"));
-  assert.ok(img("img-33-live-cover") > at("moment") && img("img-33-live-cover") < at("why"));
+  assert.ok(img("img-38-live-together") > at("moment") && img("img-38-live-together") < at("why"), "second image: PDF page 9, before the closing sections");
+  assert.equal(img("img-33-live-cover"), -1, "the cover image (not approved) is gone");
+  assert.doesNotMatch(s, /Every element has a purpose/);
   assert.doesNotMatch(s, /is-placeholder/, "no empty image frames on the LIVE page");
   // Dot labels as on the rest of the site: no chapter numbers.
   assert.doesNotMatch(s, /live-kicker"[^>]*><span>/);
@@ -457,7 +464,7 @@ test("live: a short, visual page — image, intro, Human + machine early, concep
   assert.match(s.slice(at("bring")), /href="booking\.html\?service=other#bookingRequestForm"/);
 });
 
-test("audio lab: RAW / MRKLL is the primary control; the material tabs are secondary; the loudness claim is per measured demo", () => {
+test("audio lab: RAW / MRKLL is the primary control; Full Track and Vocals are secondary; descriptions, no loudness claims", () => {
   for (const page of ["studios.html", "mixing.html"]) {
     const s = read(page);
     const versions = s.indexOf('class="ab-versions"');
@@ -466,24 +473,22 @@ test("audio lab: RAW / MRKLL is the primary control; the material tabs are secon
     assert.match(s, /<button type="button" id="rawBtn" class="ab-version ab-version--raw active" aria-pressed="true">/);
     assert.match(s, /<button type="button" id="mixedBtn" class="ab-version ab-version--mrkll" aria-pressed="false">/);
     assert.match(s, /id="abStatus" role="status"/);
+    assert.deepEqual([...s.matchAll(/class="audio-tab[^"]*" data-demo="([a-z]+)"[^>]*>([^<]+)</g)].map((m) => [m[1], m[2]]), [["fulltrack", "Full Track"], ["vocals", "Vocals"]], page);
+    const player = s.slice(s.indexOf('<div class="ab"'), s.indexOf("</section>", s.indexOf('<div class="ab"')));
+    assert.doesNotMatch(player, /Africa Song|\bLU\b|loudness/i, `${page}: no demo name, no loudness claim`);
+    assert.match(player, /<audio id="audioRaw" preload="metadata" loop><source src="audio\/africasongdemonotmix\.mp3"/);
+    assert.match(player, /<audio id="audioMixed" preload="metadata" loop><source src="audio\/africasongdemomix\.mp3"/);
+    assert.match(player, /id="abDesc">The MRKLL version is the full track mixed and mastered\./);
   }
   const js = fs.readFileSync(path.join(ROOT, "js/audio-lab.js"), "utf8");
-  // Each demo that claims matched loudness has the measurement written next to it.
-  const demos = js.slice(js.indexOf("var DEMOS"), js.indexOf("var HONEST_MATCHED"));
-  const claims = (demos.match(/matchedLoudness: true/g) || []).length;
-  const measured = (demos.match(/Measured with ffmpeg ebur128: RAW -[\d.]+ LUFS, MRKLL -[\d.]+ LUFS \(0\.\d LU\)/g) || []).length;
-  assert.equal(claims, measured, "no 'within 1 LU' without a measurement under 1 LU");
+  const demos = js.slice(js.indexOf("var DEMOS"), js.indexOf("var activeTab"));
+  assert.deepEqual([...demos.matchAll(/^ {4}([a-z]+): \{/gm)].map((m) => m[1]), ["fulltrack", "vocals"]);
+  assert.doesNotMatch(js, /\bLU\b|matchedLoudness|loudnessNote/, "no loudness claims left in the player");
+  assert.doesNotMatch(demos, /audio\/fulltrack-/, "the old Full track files are not used");
+  assert.match(demos, /raw: "audio\/africasongdemonotmix\.mp3",\s*mixed: "audio\/africasongdemomix\.mp3",\s*mixedOffset: -0\.01,/);
+  assert.match(demos, /raw: "audio\/vocals-raw-20s\.mp3",\s*mixed: "audio\/vocals-mixed-20s\.mp3",\s*mixedOffset: 0\.06,/);
+  assert.doesNotMatch(demos, /audio\/vocals-(raw|mixed)\.mp3/, "the full-length Vocals files are kept but no longer played");
   for (const [, file] of demos.matchAll(/(?:raw|mixed): "(audio\/[^"]+)"/g)) assert.ok(fs.existsSync(path.join(ROOT, file)), `${file} exists`);
-  // Africa Song replaces Full track: two comparisons only; the loudness gap is stated, not hidden.
-  assert.doesNotMatch(demos, /fulltrack/);
-  assert.match(demos, /raw: "audio\/africasongdemonotmix\.mp3",\s*mixed: "audio\/africasongdemomix\.mp3"/);
-  assert.match(demos, /matchedLoudness: false,\s*loudnessNote: "Loudness is not matched on this demo: the MRKLL version plays 2\.6 LU louder \(measured\)/);
-  for (const page of ["studios.html", "mixing.html"]) {
-    const s = read(page);
-    assert.deepEqual([...s.matchAll(/class="audio-tab[^"]*" data-demo="([a-z]+)"/g)].map((m) => m[1]), ["africasong", "vocals"], page);
-    assert.doesNotMatch(s, /fulltrack|Full track/, `${page}: no Full track left`);
-    assert.doesNotMatch(s, /id="abHonest">[^<]*within 1 LU/, `${page}: Africa Song (the default) is not loudness-matched`);
-  }
   const css = fs.readFileSync(path.join(ROOT, "css/mrkll.css"), "utf8");
   assert.match(css, /\.ab-player\[data-version="mrkll"\] \.ab-versions::before \{[^}]*background: var\(--red\)/);
 });
@@ -502,7 +507,7 @@ test("audio files excluded from the deploy are not used by any public page", () 
     for (const f of ignored) assert.ok(!js.includes(f), `${src} (loaded by a page) references ${f}`);
   }
   assert.ok(!scripts.has("js/recording.js"), "the legacy player script is not loaded by any page");
-  for (const f of ["africasongdemomix.mp3", "africasongdemonotmix.mp3", "vocals-raw.mp3", "vocals-mixed.mp3"]) {
+  for (const f of ["africasongdemomix.mp3", "africasongdemonotmix.mp3", "vocals-raw-20s.mp3", "vocals-mixed-20s.mp3", "vocals-raw.mp3", "vocals-mixed.mp3"]) {
     assert.ok(fs.existsSync(path.join(ROOT, "audio", f)), f);
     assert.ok(!read(".vercelignore").includes(f), `${f} is deployed`);
   }
@@ -524,19 +529,23 @@ test("home: the hero is the wide studio photo; the second photo and the LIVE car
   const hero = s.slice(s.indexOf('class="hero hero--type hero--home'), s.indexOf("</section>", s.indexOf('class="hero hero--type hero--home')));
   assert.match(hero, /images\/opt\/img-32-home-hero\.(?:jpg|webp)/);
   assert.match(s, /images\/opt\/img-01-home-studio-band\./);
-  assert.match(s, /images\/opt\/img-04-home-live\./);
+  // The Home LIVE card uses the LIVE page's main image.
+  const card = s.slice(s.indexOf('data-img="IMG-04"'), s.indexOf("</figure>", s.indexOf('data-img="IMG-04"')));
+  const liveHero = read("live.html").match(/<section class="hero live-hero">[\s\S]*?<img src="([^"]+)"/)[1];
+  assert.ok(card.includes(liveHero), `Home LIVE card shows ${liveHero}`);
+  assert.match(hero.slice(0, hero.indexOf("<h1")), /<p class="eyebrow" data-reveal>Barcelona<\/p>/, "hero eyebrow: Barcelona only");
   const m = JSON.parse(read("images/manifest.json"));
   const slots = m.images;
-  for (const id of ["IMG-01", "IMG-04", "IMG-32", "IMG-31", "IMG-33"]) assert.equal(slots[id].status, "final", id);
+  for (const id of ["IMG-01", "IMG-32", "IMG-31", "IMG-38"]) assert.equal(slots[id].status, "final", id);
 });
 
 test("photos: the received originals are never published; the prepared copies carry no metadata", () => {
   const ignore = read(".vercelignore");
   assert.match(ignore, /^\/public\/images\/incoming\/$/m, "deliveries (with location data and screenshots) are not deployed");
   const manifest = JSON.parse(read("images/manifest.json")).images;
-  for (const id of ["IMG-01", "IMG-02", "IMG-08", "IMG-10", "IMG-12", "IMG-13", "IMG-16", "IMG-32", "IMG-37"]) {
+  for (const id of ["IMG-01", "IMG-02", "IMG-10", "IMG-12", "IMG-13", "IMG-16", "IMG-32", "IMG-37", "IMG-39", "IMG-19", "IMG-25", "IMG-26"]) {
     assert.equal(manifest[id].status, "final", id);
-    assert.match(manifest[id].note, /Original MRKLL photograph/, `${id}: provenance noted`);
+    assert.match(manifest[id].note, /Original MRKLL photograph|Supplied by MRKLL/, `${id}: provenance noted`);
     const file = `images/opt/${manifest[id].file.toLowerCase()}.jpg`;
     const buf = fs.readFileSync(path.join(ROOT, file));
     assert.equal(buf.indexOf(Buffer.from("Exif\0\0")), -1, `${file}: no EXIF (no location)`);
@@ -552,4 +561,188 @@ test("WhatsApp number: one source in js/whatsapp.js, read by the server", () => 
   let body = "";
   refuseWhenPaymentsOff({ setHeader() {}, statusCode: 0, end(b) { body = b; } }, () => false);
   assert.match(body, /\+34 644 136 936/);
+});
+
+// ---- Master refinement: Records, Producer Network, Clothing, Studios, Mixing/Mastering ----
+
+test("Records: the nine topics are an accordion (details/summary), the first one open", () => {
+  const s = read("records.html");
+  const list = (s.match(/<ol class="topics"[^>]*>([\s\S]*?)<\/ol>/) || [])[1];
+  assert.ok(list, "topics list present");
+  const items = [...list.matchAll(/<details class="topic"( open)?>\s*<summary>/g)];
+  assert.equal(items.length, 9, "nine topics");
+  assert.equal(items.filter((m) => m[1]).length, 1, "only one open by default");
+  assert.ok(items[0][1], "the first topic is open");
+  assert.equal([...list.matchAll(/class="topic-index">(\d\d)</g)].map((m) => m[1]).join(","), "01,02,03,04,05,06,07,08,09");
+});
+
+test("Records: Producer Network form posts to the contact service 'producer', with the agreed fields and no uploads", () => {
+  const s = read("records.html");
+  const sec = (s.match(/<section[^>]*id="producers"[\s\S]*?<\/section>/) || [])[0];
+  assert.ok(sec, "producers section");
+  assert.match(sec, /Create with <span class="accent">MRKLL\.<\/span>/);
+  const form = (sec.match(/<form[^>]*id="producerForm"[^>]*>/) || [])[0];
+  assert.match(form, /data-request-form/);
+  assert.match(form, /data-service="producer"/);
+  for (const id of ["pf-name", "pf-email", "pf-location", "pf-role", "pf-portfolio", "pf-link1", "pf-message", "pf-website"]) assert.ok(sec.includes(`id="${id}"`), id);
+  assert.ok(!/type="file"/.test(sec), "no file upload");
+  assert.match(sec, /Submit your work/i);
+  assert.ok(!/\b(we will sign|guaranteed|contract offer|placement guaranteed)\b/i.test(sec), "no promises");
+  assert.ok(s.includes('src="js/request-form.js"'), "request form script loaded");
+});
+
+test("Clothing: first drop, non-binding reservation, no payment, no sizes", () => {
+  const s = read("clothing.html");
+  assert.match(s, /MRKLL Bandana/);
+  assert.match(s, /MRKLL Sweatshirt/);
+  const form = (s.match(/<form[^>]*id="clothingForm"[\s\S]*?<\/form>/) || [])[0];
+  assert.ok(form, "clothing form");
+  assert.match(form, /data-service="clothing"/);
+  assert.match(form, /data-success="[^"]*non-binding/i);
+  for (const id of ["cf-name", "cf-email", "cf-product", "cf-quantity", "cf-message", "cf-website"]) assert.ok(form.includes(`id="${id}"`), id);
+  assert.ok(!/size/i.test(form), "no size field while sizes are not confirmed");
+  assert.match(s, /Reserve your interest/i);
+  assert.ok(!/stripe|checkout\.html|order\.html|add to cart|buy now|in stock|limited stock|only \d+ left/i.test(s), "no payment or scarcity claims");
+  assert.equal([...s.matchAll(/data-prefill="product"/g)].length, 2, "each product prefills the form");
+});
+
+test("Studios equipment: complete manufacturer figures, the iD44 as a first-generation unit, no MKII-only values", () => {
+  const s = read("studios.html");
+  const item = (name) => (s.match(new RegExp(`<span class="gear-name">${name}</span>[\\s\\S]*?</details>`)) || [])[0] || "";
+  const id44 = item("Audient iD44 MKI");
+  for (const w of [/first generation \(MKI\)/, /20 in \/ 24 out/, /4 × Audient Console mic preamps: discrete Class-A/, /up to 60 dB of gain/,
+    /48 V phantom power · −10 dB pad · high-pass filter/, /2 × JFET Class-A DI/, /2 × fully balanced insert points/, /24-bit \/ 96 kHz · A-D converters by AKM, D-A by Cirrus Logic/,
+    /2 independent stereo headphone outputs/, /up to 4 cue mixes/, /2 optical inputs and outputs \(ADAT or S\/PDIF\): up to 16 extra channels · word clock output/,
+    /USB-C \(USB 2\.0\); class compliant on macOS, Audient driver on Windows/, /external 12 V power supply/]) assert.match(id44, w);
+  assert.doesNotMatch(id44, /32-bit|126\.5|122 ?dB|ScrollControl|loopback|loop-back|\b126 ?dB/i, "nothing published only for the MKII");
+  assert.match(item("RØDE NT1-A"), /20 Hz – 20 kHz[\s\S]*5 dBA[\s\S]*137 dB SPL/);
+  assert.match(item("Yamaha HS7"), /<dt>Frequency response<\/dt><dd>43 Hz – 30 kHz \(−10 dB\) · 55 Hz – 24 kHz \(−3 dB\)<\/dd>/);
+  assert.match(item("Yamaha HS7"), /crossover at 2 kHz[\s\S]*60 W LF \+ 35 W HF[\s\S]*ROOM CONTROL 0 \/ −2 \/ −4 dB below 500 Hz · HIGH TRIM ±2 dB/);
+  assert.match(item("PreSonus Temblor T10"), /<dt>Frequency range<\/dt><dd>20 – 200 Hz<\/dd>[\s\S]*113 dB \(at 1 m\)[\s\S]*Variable low-pass 50 – 130 Hz/);
+  assert.match(item("Sennheiser HD 650"), /10 Hz – 41 kHz[\s\S]*103 dB/);
+  assert.match(item("Beyerdynamic DT 150"), /5 Hz – 30 kHz[\s\S]*97 dB/);
+  // Every item explains its use in a sentence; the approved "In the session" values stay.
+  assert.equal((s.match(/<p class="gear-desc">/g) || []).length, 7);
+  for (const v of ["Recording and playback", "Vocals and recording", "Main monitoring", "Mixing and monitoring"]) assert.ok(s.includes(`<dt>In the session</dt><dd>${v}</dd>`), v);
+  assert.match(read("css/mrkll.css"), /\.gear-desc \{/);
+});
+
+test("Studios: equipment specs, USB-C section and content creation request", () => {
+  const s = read("studios.html");
+  for (const spec of ["Audient iD44", "20 in / 24 out", "NT1-A", "137 dB SPL", "HS7", "43 Hz", "T10", "170 W RMS", "HD 650", "300 Ω", "DT 150", "250 Ω", "Keystation 61"]) {
+    assert.ok(s.includes(spec), `equipment: ${spec}`);
+  }
+  const usb = (s.match(/<section[^>]*id="usb-c"[\s\S]*?<\/section>/) || [])[0];
+  assert.ok(usb, "usb-c section");
+  assert.match(usb, /USB-C ready\. One cable\. <span class="accent">Your session\.<\/span>/);
+  assert.ok(!/every (computer|laptop)|any (computer|laptop)|universal/i.test(usb.replace(/not every/gi, "")), "no universal compatibility claim");
+  const content = (s.match(/<section[^>]*id="content"[\s\S]*?<\/section>/) || [])[0];
+  assert.ok(content, "content creation section");
+  assert.match(content, /Create your music\. <span class="accent">Capture the process\.<\/span>/);
+  assert.match(content, /availability/i);
+  assert.match(content, /confirmed separately/i);
+  assert.ok(content.includes('href="booking.html?service=content"'), "free-text request on the booking form");
+  assert.ok(!/€/.test(content), "no fixed price for content creation");
+  assert.ok(read("booking.html").includes('<option value="content">'), "booking form keeps the content service");
+});
+
+test("Recording: the engineer section is present", () => {
+  const s = read("recording.html");
+  const sec = (s.match(/<section[^>]*id="engineer"[\s\S]*?<\/section>/) || [])[0];
+  assert.ok(sec);
+  assert.match(sec, /Your session\. <span class="accent">Professionally guided\.<\/span>/);
+});
+
+test("Mixing and Mastering are distinct pages, each with its combined offer, VAT included", () => {
+  const mix = read("mixing.html");
+  const master = read("mastering.html");
+  assert.match(mix, /<title>Mixing \| MRKLL Studios<\/title>/);
+  for (const topic of ["Balance", "Vocal treatment", "EQ", "Dynamics", "Spatial positioning", "Effects", "Separation", "Cohesion"]) {
+    assert.ok(mix.includes(`<h3>${topic}</h3>`), `mixing explains ${topic}`);
+  }
+  assert.match(mix, /Take it all the way\./);
+  assert.ok(!/VAT not included/i.test(mix), "never 'VAT not included'");
+  for (const topic of ["Tonal balance", "Loudness", "Dynamics", "Translation", "Final refinement", "Delivery"]) {
+    assert.ok(master.includes(`<h3>${topic}</h3>`), `mastering explains ${topic}`);
+  }
+  const limits = (master.match(/<section[^>]*id="limits"[\s\S]*?<\/section>/) || [])[0];
+  assert.ok(limits, "limits of mastering explained");
+  const combo = (master.match(/<section[^>]*id="mix-and-master"[\s\S]*?<\/section>/) || [])[0];
+  assert.match(combo, /From the mix to the <span class="accent">final master\.<\/span>/);
+  for (const p of ["€158.89", "€198.89"]) assert.ok(combo.includes(p), p);
+  for (const href of ["mixing-beat-vocals.html#buy", "mixing-full-stems.html#buy"]) assert.ok(combo.includes(`href="${href}"`), href);
+});
+
+test("supplied images: Home Clothing card = Clothing main visual, studioback in The Room, producer photo in Producer Network", () => {
+  const src = (html, id) => ((html.match(new RegExp(`data-img="${id}"[\\s\\S]*?<img src="([^"]+)"`)) || [])[1]);
+  const home = read("index.html");
+  const clothing = read("clothing.html");
+  assert.equal(src(home, "IMG-05"), src(clothing, "IMG-19"), "Home 04 Clothing uses the Clothing main visual");
+  assert.equal(src(clothing, "IMG-19"), "images/opt/img-19-clothing-hero.jpg");
+  assert.match(clothing, /<div class="hero-media"><figure[^>]*data-img="IMG-19"[\s\S]*?Wear the<br><span class="accent">message\.<\/span>/, "main visual behind the hero title");
+  assert.match(clothing, /class="[^"]*media--contain[^"]*" data-img="IMG-25"[\s\S]*MRKLL Bandana/);
+  assert.match(clothing, /class="[^"]*media--contain[^"]*" data-img="IMG-26"[\s\S]*MRKLL Sweatshirt/);
+  assert.equal(src(read("studios.html"), "IMG-37"), "images/opt/img-37-studios-room-back.jpg", "The Room uses studioback");
+  const producers = (read("records.html").match(/<section[^>]*id="producers"[\s\S]*?<\/section>/) || [])[0];
+  assert.equal(src(producers, "IMG-39"), "images/opt/img-39-records-producer.jpg");
+  assert.equal(src(home, "IMG-32"), "images/opt/img-32-home-hero.jpg", "the homepage hero image is unchanged");
+});
+
+test("Recording hero reuses recording-room (artist on the right); Serious Work and Mixing images unchanged; order summary says VAT is included", () => {
+  const rec = read("recording.html");
+  const hero = (rec.match(/<div class="hero-media">([\s\S]*?)<\/figure><\/div>/) || [])[1] || "";
+  assert.match(hero, /data-img="IMG-11" style="--pos:50% 35%;--pos-m:86% 40%"/, "favours the artist on the right on mobile");
+  assert.match(hero, /<img src="images\/opt\/recording-room\.jpg"/);
+  assert.ok(!/images\/opt\/recording-room-?\d|recording-room-copy/.test(rec), "no duplicate asset");
+  assert.match(read("records.html"), /data-img="IMG-31"[\s\S]*?<img src="images\/opt\/img-31-records-collaboration\.jpg"[\s\S]*?Serious work, no empty promises\./);
+  assert.match(read("mixing.html"), /data-img="IMG-13"[\s\S]*?<img src="images\/opt\/img-13-mixing-hero\.jpg"/);
+  const order = read("order.html");
+  assert.match(order, /<span>Net amount<\/span><strong id="sumNet">/);
+  assert.match(order, /<span>VAT \(21 %, included\)<\/span><strong id="sumVat">/);
+  assert.match(order, /<span>Total, VAT included<\/span><strong id="sumTotal">/);
+  for (const p of PAGES) assert.doesNotMatch(read(p), /Price per track<\/span><strong id="sumNet"|review the order with VAT and/, `${p}: no wording that suggests VAT on top`);
+  const studios = read("studios.html");
+  const content = (studios.match(/<section[^>]*id="content"[\s\S]*?<\/section>/) || [])[0];
+  for (const w of [/professional photographers and videographers/, /documentation of your recording session/, /behind-the-scenes/, /social media/]) assert.match(content, w);
+});
+
+test("Mastering image: the Mastering hero and the Studios Mastering card share one supplied file; not used for Mixing", () => {
+  const src = (html, id) => ((html.match(new RegExp(`data-img="${id}"[\\s\\S]*?<img src="([^"]+)"`)) || [])[1]);
+  assert.equal(src(read("mastering.html"), "IMG-14"), "images/opt/img-14-mastering-hero.jpg");
+  assert.equal(src(read("studios.html"), "IMG-09"), "images/opt/img-14-mastering-hero.jpg", "same file, no duplicate");
+  for (const p of ["mixing.html", "mixing-beat-vocals.html", "mixing-full-stems.html", "recording.html", "index.html"]) {
+    assert.ok(!read(p).includes("img-14-mastering-hero"), `${p}: the mastering image stays on Mastering`);
+  }
+});
+
+test("Studios service cards: the Mixing card shows the Mixing main image; the other three cards are unchanged", () => {
+  const src = (html, id) => ((html.match(new RegExp(`data-img="${id}"[\\s\\S]*?<img src="([^"]+)"`)) || [])[1]);
+  const studios = read("studios.html");
+  const hero = src(read("mixing.html"), "IMG-13");
+  assert.equal(hero, "images/opt/img-13-mixing-hero.jpg", "the Mixing page hero is unchanged");
+  assert.equal(src(studios, "IMG-08"), hero, "Mixing card = the Mixing page image (same file, no copy)");
+  assert.ok(!studios.includes("img-08-studios-mixing"), "the previous card photo is no longer used");
+  assert.match(studios, /data-img="IMG-08"[^>]*style="--pos:50% 45%;--pos-m:50% 45%"/, "framed like the Mixing hero (head and screen in view)");
+  assert.equal(src(studios, "IMG-09"), "images/opt/img-14-mastering-hero.jpg", "Mastering card keeps mastering(1).webp");
+  assert.equal(src(studios, "IMG-07"), "images/opt/recording.jpg", "Recording card unchanged");
+  const manifest = JSON.parse(read("images/manifest.json")).images;
+  assert.equal(manifest["IMG-13"].status, "final");
+  assert.match(manifest["IMG-13"].note, /Original MRKLL photograph/);
+});
+
+test("Recording prices confirmed by MRKLL: €64.89 / €119.89 / €169.89 everywhere, the old Pro and Legend prices nowhere", () => {
+  const catalog = require("../../api/_lib/catalog");
+  assert.deepEqual(Object.fromEntries(Object.entries(catalog.RECORDING).map(([id, p]) => [id, [p.minutes, p.grossCents]])),
+    { starter: [120, 6489], pro: [240, 11989], legend: [360, 16989] });
+  const html = fs.readdirSync(ROOT).filter((f) => f.endsWith(".html"));
+  for (const f of html) assert.doesNotMatch(read(f), /129[.,]89|189[.,]89/, `${f}: no old Recording price`);
+  for (const f of ["js/whatsapp.js", "js/booking-core.js", "js/order-config.js", "supabase/seed.sql"]) {
+    assert.doesNotMatch(read(f), /12989|18989|129\.89|189\.89/, `${f}: no old Recording price`);
+  }
+  const booking = read("booking.html");
+  assert.match(booking, /Pro · 4 hours · €119\.89/);
+  assert.match(booking, /Legend · 6 hours · €169\.89/);
+  const m13 = read("supabase/migrations/20261222000000_recording_progressive_prices.sql");
+  assert.match(m13, /\('pro', 11989\), \('legend', 16989\)/);
+  assert.doesNotMatch(m13.slice(m13.indexOf("begin;")), /mix_services s|update public\.mix_services|rental/i, "only Recording rows change");
 });

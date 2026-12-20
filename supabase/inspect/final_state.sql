@@ -1,5 +1,5 @@
 -- =====================================================================
--- Final staging inspection (READ-ONLY) after migrations 1-12.
+-- Final staging inspection (READ-ONLY) after migrations 1-13.
 --
 -- Run only through the protected workflow: supabase/inspect/ files run in
 -- a read-only session and apply nothing. The repository and its Actions
@@ -224,7 +224,7 @@ select f as missing_function_called_by_the_api
 select 'recording' as line, v.id, p.price_cents as stored_total, v.total as approved_total,
        round(p.price_cents * 10000.0 / 12100)::int as net, p.price_cents - round(p.price_cents * 10000.0 / 12100)::int as vat,
        p.active, case when p.price_cents = v.total then 'OK' else 'MISMATCH' end as result
-  from (values ('starter', 6489), ('pro', 12989), ('legend', 18989)) v(id, total)
+  from (values ('starter', 6489), ('pro', 11989), ('legend', 16989)) v(id, total)
   left join public.packages p on p.id = v.id
 union all
 select 'mix', v.id, s.gross_cents, v.total, s.net_cents, s.gross_cents - s.net_cents, s.active,

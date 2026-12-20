@@ -116,7 +116,7 @@
     return p ? "VAT included: " + euros(p.net) + " net + " + euros(p.vat) + " VAT " + p.rate + " %" : "VAT included";
   }
 
-  // The "Total" of a request summary: "€129.89 (VAT included: €107.35 net + €22.54 VAT 21 %)"
+  // The "Total" of a request summary: "€119.89 (VAT included: €99.08 net + €20.81 VAT 21 %)"
   function priceSummary(grossCents, vatCents, bps) {
     var p = priceSplit(grossCents, vatCents, bps);
     return p ? euros(p.gross) + " (" + vatBreakdown(grossCents, vatCents, bps) + ")" : "";
@@ -162,7 +162,7 @@
        title: "Recording session",          // what is requested
        reference: "MRK-REC-…",
        details: [["Package", "Pro"], …],    // empty values are left out
-       price: priceLines(12989) — Total (VAT included), of which VAT, Net amount,
+       price: priceLines(11989) — Total (VAT included), of which VAT, Net amount,
        contact: [["Name", "…"], ["Email", "…"], …],
        notes: "free text" }                 // optional
      No payment details are ever part of it. */

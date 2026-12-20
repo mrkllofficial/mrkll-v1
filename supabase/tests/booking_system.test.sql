@@ -52,8 +52,8 @@ set client_min_messages = notice;
 -- ---------- 1. seed ---------------------------------------------------
 select pg_temp.ok((select count(*) from packages) = 3, 'three packages seeded');
 select pg_temp.ok((select duration_minutes || '/' || price_cents from packages where id = 'starter') = '120/6489', 'starter 2h / 64.89 EUR (VAT included)');
-select pg_temp.ok((select duration_minutes || '/' || price_cents from packages where id = 'pro')     = '240/12989', 'pro 4h / 129.89 EUR (VAT included)');
-select pg_temp.ok((select duration_minutes || '/' || price_cents from packages where id = 'legend')  = '360/18989', 'legend 6h / 189.89 EUR (VAT included)');
+select pg_temp.ok((select duration_minutes || '/' || price_cents from packages where id = 'pro')     = '240/11989', 'pro 4h / 119.89 EUR (VAT included)');
+select pg_temp.ok((select duration_minutes || '/' || price_cents from packages where id = 'legend')  = '360/16989', 'legend 6h / 169.89 EUR (VAT included)');
 select pg_temp.ok((select count(*) from opening_hours) = 6 and not exists (select 1 from opening_hours where weekday = 7), 'open Mon-Sat, Sunday closed');
 select pg_temp.ok((select hold_minutes > checkout_expiry_minutes from studio_settings), 'hold (35) outlives checkout (30)');
 
@@ -144,12 +144,12 @@ select pg_temp.ok(confirm_booking((select id from t_ids where name = 's1230'), '
 select pg_temp.ok((select (e->>'available')::boolean from get_availability('starter', pg_temp.next_day(3, 7), pg_temp.next_day(3, 7)) g, jsonb_array_elements(g.slots) e where e->>'start' = '12:30') = false, 'needs_review keeps the slot blocked');
 
 -- late payment, slot still free -> confirmed
-select pg_temp.ok(confirm_booking((select id from t_ids where name = 'cron'), 'cs_test_cron', 'pi_cron', 18989, 'eur', 'C', 'c@x.com', null) = 'confirmed', 'late payment on a still-free slot is confirmed');
+select pg_temp.ok(confirm_booking((select id from t_ids where name = 'cron'), 'cs_test_cron', 'pi_cron', 16989, 'eur', 'C', 'c@x.com', null) = 'confirmed', 'late payment on a still-free slot is confirmed');
 
 -- late payment, slot taken by someone else -> conflict
-select pg_temp.ok(confirm_booking((select id from t_ids where name = 'exp'), 'cs_test_exp', 'pi_exp', 12989, 'eur', 'D', 'd@x.com', null) = 'conflict', 'late payment on a taken slot is a conflict');
+select pg_temp.ok(confirm_booking((select id from t_ids where name = 'exp'), 'cs_test_exp', 'pi_exp', 11989, 'eur', 'D', 'd@x.com', null) = 'conflict', 'late payment on a taken slot is a conflict');
 select pg_temp.ok((select status from bookings where id = (select id from t_ids where name = 'exp')) = 'payment_conflict', 'conflict stored as payment_conflict');
-select pg_temp.ok(confirm_booking((select id from t_ids where name = 'exp'), 'cs_test_exp', 'pi_exp', 12989, 'eur', 'D', 'd@x.com', null) = 'conflict', 'conflict replay is idempotent');
+select pg_temp.ok(confirm_booking((select id from t_ids where name = 'exp'), 'cs_test_exp', 'pi_exp', 11989, 'eur', 'D', 'd@x.com', null) = 'conflict', 'conflict replay is idempotent');
 select pg_temp.ok((select status from bookings where id = (select id from t_ids where name = 'take')) = 'pending_payment', 'the other customer keeps the slot');
 
 -- ---------- 9. release ------------------------------------------------
@@ -187,7 +187,7 @@ select pg_temp.fails(format($$select * from create_booking_hold('pro', %L, '10:0
 insert into bookings (package_id, starts_at, status, source, customer_name)
 values ('legend', (pg_temp.next_day(1, 21) + time '10:00') at time zone 'Europe/Madrid', 'confirmed', 'admin', 'Walk-in');
 select pg_temp.ok((select ends_at - starts_at = interval '6 hours' and blocked_until - ends_at = interval '30 minutes'
-                          and price_cents = 18989 and reference like 'MRK-%' and confirmed_at is not null
+                          and price_cents = 16989 and reference like 'MRK-%' and confirmed_at is not null
                    from bookings where customer_name = 'Walk-in'), 'admin booking auto-fills end, buffer, price, reference');
 select pg_temp.fails(format($$select * from create_booking_hold('starter', %L, '12:30', 'ipI', %L)$$, pg_temp.next_day(1, 21), pg_temp.tok(31)), 'SLOT_UNAVAILABLE', 'admin booking blocks website holds');
 update bookings set starts_at = starts_at + interval '5 hours' where customer_name = 'Walk-in';
