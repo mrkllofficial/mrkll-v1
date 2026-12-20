@@ -33,6 +33,11 @@
 // 401 NOT_AUTHENTICATED  403 ORIGIN_NOT_ALLOWED  404 AGENDA_NOT_FOUND
 // 409 AGENDA_CONFLICT | AGENDA_NOT_EDITABLE  503 ADMIN_NOT_CONFIGURED | SERVICE_UNAVAILABLE
 //
+// Project inquiries and clients (migration 14): ?view=inquiries | clients |
+// settings, ?inquiry=<uuid>, ?client=<uuid> and the POST actions
+// inquiry_status, note, inquiry_email_retry, client_update, client_erase —
+// see api/_lib/admin-inquiries.js.
+//
 // This area is for staff only: the public calendar never receives any of
 // this (names, notes, reasons) — only aggregated levels via /api/availability.
 
@@ -42,6 +47,7 @@ const { getSiteConfig } = require("../_lib/config");
 const security = require("../_lib/security");
 const auth = require("../_lib/admin-auth");
 const db = require("../_lib/db");
+const inquiries = require("../_lib/admin-inquiries");
 
 const KINDS = new Set(["rental", "recording", "internal", "maintenance", "closure"]);
 const REQUEST_STATUSES = new Set(["open", "prepared", "contacted", "confirmed", "declined", "cancelled", "expired"]);
@@ -157,6 +163,8 @@ function createAgendaHandler({
   getSite = () => getSiteConfig(env),
   getConfig = () => auth.getAdminConfig(env),
   getRepository = db.getRepository,
+  getEmail = inquiries.defaults.getEmail(env),
+  sendEmail = inquiries.defaults.sendEmail,
   now = () => Date.now(),
 } = {}) {
   return async function adminAgenda(req, res) {
@@ -183,8 +191,10 @@ function createAgendaHandler({
       return sendError(res, 503, "SERVICE_UNAVAILABLE", "The agenda is temporarily unavailable.");
     }
 
+    const ctx = { res, repository, session, env, site, getEmail, sendEmail, now };
     if (req.method === "GET") {
       const q = getQuery(req);
+      if (await inquiries.handleGet(q, ctx)) return;
       if (q.request !== undefined) {
         if (!security.isUuid(q.request)) return sendError(res, 400, "INVALID_INPUT", "Unknown request.");
         try {
@@ -251,6 +261,7 @@ function createAgendaHandler({
       return sendError(res, 400, "INVALID_JSON", "Invalid JSON body.");
     }
 
+    if (await inquiries.handlePost(body, ctx)) return;
     try {
       if (body.action === "cancel") {
         if (!["booking", "blackout"].includes(body.entryType) || !security.isUuid(body.id)) {

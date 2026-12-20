@@ -91,7 +91,14 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     await page.click("#adminLoginForm button[type=submit]");
   }
 
+  // The staff area is tabbed (Overview, Pending requests, Approved bookings, Calendar, Clients, Settings).
+  async function tab(page, name) {
+    await page.click(`.admin-tab[data-tab="${name}"]`);
+    await page.waitForSelector(`.admin-panel[data-panel="${name}"]:not([hidden])`);
+  }
+
   async function fillEntry(page, { kind, start, end, title }) {
+    await tab(page, "calendar");
     await page.click("#agAdd");
     await page.selectOption("#ag-kind", kind);
     await page.fill("#ag-start-date", day);
@@ -117,7 +124,13 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     assert.equal(res.headers()["x-robots-tag"], "noindex, nofollow");
     assert.equal(res.headers()["cache-control"], "no-store");
     const home = await page.request.get(`${server.base}/index.html`);
-    assert.doesNotMatch(await home.text(), /studio-admin/);
+    assert.doesNotMatch(await home.text(), /studio-admin|href="\/?admin"/);
+    // /admin is the same page (vercel.json rewrite), with the same private headers.
+    const short = await page.request.get(`${server.base}/admin`);
+    assert.equal(short.status(), 200);
+    assert.match(await short.text(), /id="adminLoginForm"/);
+    assert.equal(short.headers()["x-robots-tag"], "noindex, nofollow");
+    assert.equal(short.headers()["cache-control"], "no-store");
     await page.context().close();
   });
 
@@ -135,6 +148,17 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     const c = cookies.find((x) => x.name === "__Host-mrkll_admin");
     assert.ok(c && c.httpOnly && c.secure && c.sameSite === "Strict", "HttpOnly, Secure, SameSite=Strict cookie");
     assert.equal(await page.evaluate(() => document.cookie), "", "not readable from JavaScript");
+    // Opens on the Overview tab, with real counts only.
+    assert.equal(await page.getAttribute('.admin-tab[data-tab="overview"]', "aria-current"), "page");
+    await page.waitForFunction(() => document.querySelectorAll("#ovCards .ov-card").length >= 4);
+    assert.match(await page.textContent("#ovCards"), /Pending inquiries[\s\S]*Open WhatsApp requests[\s\S]*Confirmed bookings, next 7 days/);
+    // One panel at a time; the address follows the tab.
+    await tab(page, "settings");
+    assert.equal(await page.isHidden('.admin-panel[data-panel="overview"]'), true);
+    assert.equal(new URL(page.url()).hash, "#settings");
+    await page.waitForFunction(() => /Studio password/.test(document.getElementById("stFacts").textContent));
+    assert.match(await page.textContent("#stFacts"), /Online payments/);
+    assert.doesNotMatch(await page.textContent("#stFacts"), /e2e-e2e-|scrypt|\$/, "no secret values");
   });
 
   await t.test("add a rental: confirmation step first, then saved and listed", async () => {
@@ -180,6 +204,26 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     await pub.context().close();
   });
 
+  await t.test("calendar tab: month, week and day views from the real agenda", async () => {
+    await tab(page, "calendar");
+    await page.waitForSelector("#cvGrid .cv-day");
+    while (!(await page.$eval("#cvLabel", (e, d) => e.textContent.includes(["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][+d.slice(5, 7) - 1]), day))) {
+      await page.click("#cvNext");
+      await page.waitForFunction(() => !document.getElementById("cvGrid").hasAttribute("aria-busy"));
+    }
+    await page.waitForFunction(() => /E2E Band/.test(document.getElementById("cvGrid").textContent));
+    await page.click(`#cvGrid .cv-date[aria-label="Show ${await page.evaluate((d) => {
+      const x = new Date(d + "T12:00:00Z");
+      return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][(x.getUTCDay() + 6) % 7] + " " + x.getUTCDate() + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][x.getUTCMonth()];
+    }, day)}"]`);
+    await page.waitForFunction(() => document.getElementById("cvGrid").dataset.mode === "day");
+    assert.match(await page.textContent("#cvGrid"), /10:00 Studio rental · E2E Band/);
+    await page.click('[data-cv-mode="week"]'); // the week of the selected day
+    await page.waitForFunction(() => document.getElementById("cvGrid").dataset.mode === "week" && /E2E Band/.test(document.getElementById("cvGrid").textContent));
+    await page.click('[data-cv-mode="month"]');
+    assert.deepEqual(page.errors, []);
+  });
+
   await t.test("cancel: confirmation, then the entry is gone and logged", async () => {
     await page.click(`.ag-entry[data-kind="rental"]:has-text("E2E Band") .ag-danger`);
     await page.waitForSelector("#agConfirm:not([hidden])");
@@ -209,6 +253,7 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     const refB = await registerRequest({ kind: "rental", serviceId: "4", date: reqDay, time: "14:00" });
     const answer = (d) => d.accept(d.type() === "prompt" ? "Time taken" : undefined);
     page.on("dialog", answer);
+    await tab(page, "pending");
     await page.click("#rqRefresh");
     await page.waitForFunction((r) => document.getElementById("rqList").textContent.includes(r), refA);
     assert.match(await page.textContent('[data-rq-status="open"]'), /Open\s*[2-9]/);
@@ -270,6 +315,10 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     const m = await open(server.base, { width: 390, height: 844 });
     await signIn(m);
     await m.waitForSelector("#adminApp:not([hidden])");
+    for (const name of ["overview", "pending", "approved", "clients", "settings", "calendar"]) {
+      await tab(m, name);
+      assert.ok(await m.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `no horizontal scroll (${name})`);
+    }
     await m.click("#agAdd");
     assert.ok(await m.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no horizontal scroll");
     const box = await m.$eval("#agReview", (b) => b.getBoundingClientRect().height);

@@ -426,16 +426,15 @@
       "page": "Studio rental",
       "section": "Hero",
       "subject": "The MRKLL room empty and ready for a self-operated session: desk, monitors and recording area, no people.",
-      "direction": "Natural room light, clean and tidy, wide enough to show the whole working space. No staged props.",
+      "direction": "Real room as it is: dark walls, red light line, desk with screen and monitors, microphone and guitar.",
       "ratio": { "desktop": "16:9", "mobile": "4:5" },
-      "size": { "desktop": "2560 × 1440", "mobile": "1080 × 1350" },
-      "crop": { "desktop": "Left 45% kept calm for the headline.", "mobile": "Centre on the desk; headline sits on the lower third." },
+      "size": { "desktop": "1520 × 1035 (as supplied)", "mobile": "1520 × 1035" },
+      "crop": { "desktop": "Whole room; the headline sits on the dark left wall.", "mobile": "Centre on the desk and monitor; headline on the lower third." },
       "file": "IMG-22-rental-hero",
-      "alt": "The MRKLL Studios room, ready for a rental session",
-      "status": "interim",
-      "interim": { "desktop": "images/opt/studios-desktop", "mobile": "images/opt/studios-desktop" },
-      "position": { "desktop": "70% 50%", "mobile": "45% 50%" },
-      "note": "Interim: same room photo as the Studios hero until a dedicated photo of the real room, ready for rental, is supplied."
+      "alt": "The MRKLL Studios room ready for a rental session: desk, screen, studio monitors, microphone and guitar under the red light line",
+      "status": "final",
+      "position": { "desktop": "50% 45%", "mobile": "42% 50%" },
+      "note": "Original MRKLL photograph supplied by MRKLL in the conversation of 2026-12-20 for the Studio rental page (\"The room is yours.\"), kept as received in public/images/incoming/2026-12-20-rental-room.webp. Master: JPEG q95, pixels only, no other change; the supplied WebP is served byte for byte. Smaller than the 2560 px brief: a larger original would look sharper on wide screens. Replaces the interim reuse of the Studios hero photo."
     },
     "IMG-23": {
       "page": "Clothing",

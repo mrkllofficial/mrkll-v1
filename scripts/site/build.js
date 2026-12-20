@@ -304,6 +304,7 @@ function footer(r) {
   </div>
   <div class="container footer-base">
     <span>© MRKLL</span>
+    <a href="${r}privacy.html">Privacy</a>
     <span>Barcelona, Spain</span>
   </div>
 </footer>`;

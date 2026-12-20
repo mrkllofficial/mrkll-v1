@@ -1,5 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/admin", "destination": "/studio-admin.html" }
+  ],
   "headers": [
     {
       "source": "/((?!studio-upload-test\\.html|upload\\.html).*)",
@@ -51,7 +54,7 @@
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=2592000, stale-while-revalidate=86400" }]
     },
     {
-      "source": "/studio-admin.html",
+      "source": "/(admin|studio-admin\\.html)",
       "headers": [
         { "key": "Cache-Control", "value": "no-store" },
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" },

@@ -60,9 +60,10 @@
     <p class="eyebrow">Contact</p>
     <div class="talk-head">
       <h1>Let's <span class="accent">talk.</span></h1>
-      <!-- Decorative only: a red speech bubble with a lightning mark cut out
-           of it (same red as "talk."); hidden from assistive technology. -->
-      <svg class="talk-icon" viewBox="0 0 120 86" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4 40A56 36 0 1 1 116 40A56 36 0 1 1 4 40ZM24 66L44 73L14 84ZM30 52L56 40L68 52L90 30L64 42L52 30Z"/></svg>
+      <!-- Decorative only: a plain red speech bubble (a rounded rectangle,
+           wider than tall, with a small tail), solid and empty inside, the
+           same red as "talk."; hidden from assistive technology. -->
+      <svg class="talk-icon" viewBox="0 0 120 80" aria-hidden="true" focusable="false"><path fill="currentColor" d="M14 0H106A14 14 0 0 1 120 14V50A14 14 0 0 1 106 64H46L22 80L27 64H14A14 14 0 0 1 0 50V14A14 14 0 0 1 14 0Z"/></svg>
     </div>
     <p class="lead">Sessions, projects, collaborations or press — write to us and the right person at MRKLL will reply.</p>
   </div>
@@ -105,39 +106,77 @@
       </dl>
     </div>
 
-    <form class="panel request-form contact-form" id="contactForm" action="/api/contact" method="post" data-request-form novalidate>
-      <h2 class="title-s">Send a message</h2>
+    <form class="panel request-form contact-form" id="contactForm" action="/api/contact?op=inquiry" method="post" data-inquiry-form novalidate aria-labelledby="inquiry-title">
+      <h2 id="inquiry-title" class="title-s">LET'S CREATE SOMETHING MEANINGFUL.</h2>
+      <p class="form-intro">Tell us about your project. Our team will review your inquiry and get back to you.</p>
       <div class="form-grid">
         <div class="field">
-          <label for="cf-name">Name</label>
+          <label for="cf-name">Full name <span class="req" aria-hidden="true">*</span></label>
           <input type="text" id="cf-name" name="name" autocomplete="name" required minlength="2" maxlength="100">
         </div>
         <div class="field">
-          <label for="cf-email">Email</label>
+          <label for="cf-email">Email <span class="req" aria-hidden="true">*</span></label>
           <input type="email" id="cf-email" name="email" autocomplete="email" required maxlength="254">
         </div>
         <div class="field">
-          <label for="cf-phone">Phone <span class="optional">(optional)</span></label>
-          <input type="tel" id="cf-phone" name="phone" autocomplete="tel" pattern="[0-9\+\(\)\. \-]{6,30}" maxlength="30">
+          <label for="cf-artist">Artist / Company <span class="optional">(optional)</span></label>
+          <input type="text" id="cf-artist" name="artist" autocomplete="organization" maxlength="100">
         </div>
         <div class="field">
-          <label for="cf-topic">Topic</label>
-          <select id="cf-topic" name="topic" required>
-            <option value="">Choose a topic</option>
-            <option value="recording" data-service="recording">Recording session</option>
-            <option value="rental" data-service="rental">Studio rental</option>
-            <option value="mixing" data-service="mixing">Mixing</option>
-            <option value="mastering" data-service="mastering">Mastering</option>
-            <option value="records" data-service="records">MRKLL Records</option>
-            <option value="live" data-service="other">Live performance</option>
-            <option value="clothing" data-service="other">Clothing and partnerships</option>
-            <option value="press" data-service="other">Press</option>
-            <option value="other" data-service="other">Something else</option>
+          <label for="cf-instagram">Instagram <span class="optional">(optional)</span></label>
+          <input type="text" id="cf-instagram" name="instagram" placeholder="@yourname" pattern="(https?://(www\.)?instagram\.com/)?@?[A-Za-z0-9._]{1,30}/?" maxlength="60" autocapitalize="off" spellcheck="false">
+        </div>
+        <div class="field span-2">
+          <label for="cf-service">Service <span class="optional">(optional)</span></label>
+          <select id="cf-service" name="service">
+            <option value="">Choose a service</option>
+            <option value="recording">Recording session</option>
+            <option value="rental">Studio rental</option>
+            <option value="mixing">Mixing</option>
+            <option value="mastering">Mastering</option>
+            <option value="mixmaster">Mixing + Mastering</option>
+            <option value="content">Content creation</option>
+            <option value="records">MRKLL Records</option>
+            <option value="live">Live performance</option>
+            <option value="clothing">Clothing and partnerships</option>
+            <option value="press">Press</option>
+            <option value="other">Something else</option>
           </select>
         </div>
         <div class="field span-2">
-          <label for="cf-message">Message</label>
-          <textarea id="cf-message" name="message" required minlength="10" maxlength="2500" placeholder="How can we help?"></textarea>
+          <label for="cf-description">Project description <span class="req" aria-hidden="true">*</span></label>
+          <textarea id="cf-description" name="description" required minlength="10" maxlength="4000" placeholder="What are you working on, and how can MRKLL help?"></textarea>
+        </div>
+        <div class="field">
+          <label for="cf-tracks">Number of tracks <span class="optional">(optional)</span></label>
+          <input type="number" id="cf-tracks" name="tracks" min="1" max="100" step="1" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="cf-deadline">Expected deadline <span class="optional">(optional)</span></label>
+          <input type="date" id="cf-deadline" name="deadline">
+        </div>
+        <div class="field span-2">
+          <label for="cf-links">Reference links <span class="optional">(optional — one per line, up to 5)</span></label>
+          <textarea id="cf-links" name="links" class="textarea-s" maxlength="2600" placeholder="https://" spellcheck="false"></textarea>
+        </div>
+        <div class="field span-2">
+          <label for="cf-budget">Budget range <span class="optional">(optional)</span></label>
+          <select id="cf-budget" name="budget">
+            <option value="">Choose a range</option>
+            <option value="under_250">Under €250</option>
+            <option value="250_500">€250 – €500</option>
+            <option value="500_1000">€500 – €1,000</option>
+            <option value="1000_2500">€1,000 – €2,500</option>
+            <option value="over_2500">Over €2,500</option>
+            <option value="not_sure">Not sure yet</option>
+          </select>
+        </div>
+        <div class="field span-2">
+          <label for="cf-notes">Additional notes <span class="optional">(optional)</span></label>
+          <textarea id="cf-notes" name="notes" class="textarea-s" maxlength="2000"></textarea>
+        </div>
+        <div class="field span-2">
+          <label class="check" for="cf-consent"><input type="checkbox" id="cf-consent" name="consent" required> <span>I have read the <a class="text-link" href="privacy.html">privacy notice</a> and agree that MRKLL stores and uses these details to review and answer my inquiry. <span class="req" aria-hidden="true">*</span></span></label>
         </div>
         <div class="form-trap" aria-hidden="true">
           <label for="cf-website">Website</label>
@@ -145,10 +184,10 @@
         </div>
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn btn--primary">Send message</button>
+        <button type="submit" class="btn btn--primary">Send inquiry</button>
         <p class="form-status" role="status" aria-live="polite" data-form-status></p>
       </div>
-      <p class="summary-trust">We use your details only to reply to your message.</p>
+      <p class="summary-trust"><span aria-hidden="true">*</span> Required. Sending an inquiry books nothing: any booking, session or project is confirmed separately by our team.</p>
     </form>
   </div>
 </section>
@@ -187,6 +226,7 @@
   </div>
   <div class="container footer-base">
     <span>© MRKLL</span>
+    <a href="privacy.html">Privacy</a>
     <span>Barcelona, Spain</span>
   </div>
 </footer>
@@ -222,6 +262,6 @@
 
 <script src="js/site-config.js"></script>
 <script src="js/main.js"></script>
-<script src="js/request-form.js"></script>
+<script src="js/inquiry-form.js"></script>
 </body>
 </html>

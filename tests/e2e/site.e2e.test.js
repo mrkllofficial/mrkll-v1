@@ -258,29 +258,58 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await context.close();
   });
 
-  await t.test("contact form: the topic chooses the service, validation, success", async () => {
+  // Project inquiries (Contact, Records): the browser side, with the API answer stubbed (no database here).
+  // The real save → e-mails → staff area path is covered by tests/e2e/inquiries.e2e.test.js.
+  async function stubInquiry(page, seen, answer = () => ({ status: 200, body: { saved: true, reference: "INQ-7K3M9Q01", duplicate: false, confirmation: "accepted" } })) {
+    await page.route("**/api/contact?op=inquiry", (r) => {
+      const body = JSON.parse(r.request().postData());
+      seen.push(body);
+      const a = answer(body);
+      r.fulfill({ status: a.status, contentType: "application/json", body: JSON.stringify(a.body) });
+    });
+  }
+
+  await t.test("contact: inquiry form — headline, validation, consent, success only when saved", async () => {
     for (const width of [390, 1440]) {
-      // Own client IP: the contact API allows 5 messages per client (anti-abuse).
-      const context = await browser.newContext({ viewport: { width, height: 900 }, extraHTTPHeaders: { "x-real-ip": `198.19.0.${width === 390 ? 1 : 2}` } });
+      const context = await browser.newContext({ viewport: { width, height: 900 } });
       const page = await context.newPage();
+      const seen = [];
+      await stubInquiry(page, seen);
       await page.goto(`${server.base}/contact.html`);
-      const before = server.log.contact.length;
+      assert.equal((await page.textContent("#contactForm h2")).trim(), "LET'S CREATE SOMETHING MEANINGFUL.");
+      assert.match(await page.textContent("#contactForm .form-intro"), /Tell us about your project\. Our team will review your inquiry and get back to you\./);
       await page.click("#contactForm button[type=submit]");
-      assert.match(await page.textContent("#contactForm [data-form-status]"), /^Please add /);
-      assert.equal(await page.getAttribute("#cf-name", "aria-invalid"), "true");
-      assert.equal(server.log.contact.length, before, "nothing sent");
+      assert.match(await page.textContent("#contactForm [data-form-status]"), /^Please add your full name, a valid e-mail, a project description \(10\+ characters\), your confirmation that you have read the privacy notice\.$/);
+      assert.equal(await page.getAttribute("#cf-service", "aria-invalid"), null, "the service is optional (sent as Other)");
+      for (const id of ["#cf-name", "#cf-email", "#cf-description", "#cf-consent"]) assert.equal(await page.getAttribute(id, "aria-invalid"), "true", id);
+      assert.equal(seen.length, 0, "nothing sent");
       await page.fill("#cf-name", "Ana García");
       await page.fill("#cf-email", "ana@example.com");
-      await page.selectOption("#cf-topic", "press");
-      await page.fill("#cf-message", "Interview request for a music magazine.");
+      await page.fill("#cf-artist", "Ana G");
+      await page.fill("#cf-instagram", "@ana.g");
+      await page.selectOption("#cf-service", "mixmaster");
+      await page.fill("#cf-description", "A five-track EP, recorded at home, needs mixing and mastering.");
+      await page.fill("#cf-tracks", "5");
+      await page.fill("#cf-links", "https://soundcloud.com/example/demo\nhttps://example.org/refs");
+      await page.selectOption("#cf-budget", "500_1000");
+      await page.fill("#cf-notes", "Evenings are best.");
+      await page.click("#contactForm button[type=submit]");
+      assert.equal(await page.getAttribute("#cf-consent", "aria-invalid"), "true", "consent is required");
+      assert.equal(seen.length, 0);
+      await page.check("#cf-consent");
       await page.waitForTimeout(2600);
       await page.click("#contactForm button[type=submit]");
       await page.waitForFunction(() => document.querySelector("#contactForm [data-form-status]").getAttribute("data-tone") === "ok");
-      assert.equal(server.log.contact.length, before + 1);
-      const mail = server.log.contact[server.log.contact.length - 1];
-      assert.equal(mail.subject, "Website request — Other — Ana García");
-      assert.match(mail.text, /Topic: Press/);
-      assert.match(mail.text, /\/contact\.html/);
+      assert.equal(seen.length, 1);
+      const b = seen[0];
+      assert.deepEqual(
+        [b.name, b.email, b.artist, b.instagram, b.service, b.tracks, b.budget, b.links, b.notes, b.consent, b.page, b.website],
+        ["Ana García", "ana@example.com", "Ana G", "@ana.g", "mixmaster", "5", "500_1000", ["https://soundcloud.com/example/demo", "https://example.org/refs"], "Evenings are best.", true, "/contact.html", ""]);
+      assert.match(b.submissionId, /^[0-9a-f-]{36}$/);
+      const msg = await page.textContent("#contactForm [data-form-status]");
+      assert.match(msg, /your inquiry has been received[\s\S]*Reference: INQ-7K3M9Q01\.[\s\S]*confirmation e-mail is on its way/);
+      assert.equal(await page.inputValue("#cf-name"), "", "form cleared after a save");
+      assert.ok(await page.$eval("#cf-consent", (c) => c.closest("label, .check").querySelector('a[href$="privacy.html"]')), "consent links the privacy notice");
       const trap = await page.locator("#cf-website").boundingBox();
       assert.ok(!trap || trap.x + trap.width < 0, "honeypot is off-screen");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${width}: no horizontal scroll`);
@@ -288,40 +317,48 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     }
   });
 
-  await t.test("records: the one introduction form sends an artist's demo links and details as a Records submission, no file upload", async () => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "x-real-ip": "198.19.0.3" } });
+  await t.test("records: the one introduction form sends an artist's demo links and details as a Records inquiry, no file upload", async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
+    const seen = [];
+    await stubInquiry(page, seen);
     await page.goto(`${server.base}/records.html`);
     await page.click(".hero a.btn[href='#submit']");
     await page.waitForFunction(() => location.hash === "#submit");
-    const before = server.log.contact.length;
     await page.fill("#rf-name", "Ana García");
     await page.fill("#rf-email", "ana@example.com");
     await page.fill("#rf-genre", "Alt R&B");
     await page.fill("#rf-link1", "not a link");
     await page.fill("#rf-message", "Five songs written, two demos recorded at home.");
+    await page.check("#rf-consent");
     await page.waitForTimeout(2600);
     await page.click("#recordsForm button[type=submit]");
     assert.equal(await page.getAttribute("#rf-link1", "aria-invalid"), "true", "a real link is required");
-    assert.equal(server.log.contact.length, before);
+    assert.equal(seen.length, 0);
     await page.fill("#rf-link1", "https://soundcloud.com/example/demo");
     await page.click("#recordsForm button[type=submit]");
     assert.equal(await page.getAttribute("#rf-role", "aria-invalid"), "true", "who you are is required");
-    assert.equal(server.log.contact.length, before);
+    assert.equal(seen.length, 0);
     await page.selectOption("#rf-role", "Singer");
     await page.selectOption("#rf-stage", "Recorded, not released");
     await page.click("#recordsForm button[type=submit]");
     await page.waitForFunction(() => document.querySelector("#recordsForm [data-form-status]").getAttribute("data-tone") === "ok");
-    const mail = server.log.contact[server.log.contact.length - 1];
-    assert.equal(mail.subject, "Website request — Records — Artist Submission — Ana García");
-    for (const line of [/Role: Singer/, /Genre: Alt R&B/, /Stage: Recorded, not released/, /Link: https:\/\/soundcloud\.com\/example\/demo/]) assert.match(mail.text, line);
+    const b = seen[0];
+    assert.equal(b.service, "records");
+    assert.equal(b.description, "Five songs written, two demos recorded at home.");
+    assert.deepEqual(b.links, ["https://soundcloud.com/example/demo"]);
+    assert.equal(b.notes, "Role: Singer\nGenre: Alt R&B\nStage: Recorded, not released");
+    assert.equal(b.page, "/records.html");
+    assert.match(await page.textContent("#recordsForm [data-form-status]"), /Thank you — your introduction has been sent/);
     assert.equal(await page.locator("#recordsForm input[type=file]").count(), 0);
     await context.close();
   });
 
   await t.test("records: the nine topics open and close; a beatmaker uses the same form and reaches the Producer Network", async () => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "x-real-ip": "198.19.0.4" } });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
+    const seen = [];
+    await stubInquiry(page, seen);
     await page.goto(`${server.base}/records.html`);
     assert.equal(await page.locator(".topics details.topic").count(), 9);
     assert.deepEqual(await page.$$eval(".topics details.topic", (d) => d.map((x) => x.open)), [true, false, false, false, false, false, false, false, false]);
@@ -331,7 +368,6 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     assert.equal(await page.locator("form").count(), 1, "one form on the page");
     await page.click("#producers a[href='#submit']");
     await page.waitForFunction(() => location.hash === "#submit");
-    const before = server.log.contact.length;
     await page.fill("#rf-name", "Leo Beats");
     await page.fill("#rf-email", "leo@example.com");
     await page.selectOption("#rf-role", "Beatmaker");
@@ -340,14 +376,14 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.fill("#rf-link1", "https://soundcloud.com/example/beat");
     await page.fill("#rf-link2", "https://instagram.com/example");
     await page.fill("#rf-message", "Trap and afro beats, open to collaborations.");
+    await page.check("#rf-consent");
     await page.waitForTimeout(2600);
     await page.click("#recordsForm button[type=submit]");
     await page.waitForFunction(() => document.querySelector("#recordsForm [data-form-status]").getAttribute("data-tone") === "ok");
-    assert.equal(server.log.contact.length, before + 1);
-    const mail = server.log.contact[server.log.contact.length - 1];
-    assert.equal(mail.subject, "Website request — Records — Producer Network — Leo Beats");
-    for (const line of [/City: Barcelona/, /Role: Beatmaker/, /https:\/\/instagram\.com\/example/, /https:\/\/soundcloud\.com\/example\/beat/]) assert.match(mail.text, line);
-    assert.match(await page.textContent("#recordsForm [data-form-status]"), /Thank you — your introduction has been sent/);
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].service, "producer");
+    assert.deepEqual(seen[0].links, ["https://soundcloud.com/example/beat", "https://instagram.com/example"]);
+    assert.equal(seen[0].notes, "Role: Beatmaker\nGenre: Trap, afro\nCity: Barcelona");
     assert.equal(await page.locator("input[type=file]").count(), 0);
     await context.close();
   });
@@ -597,36 +633,44 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await context.close();
   });
 
-  await t.test("contact forms: a failed acknowledgement is admitted, a failure is never shown as sent", async () => {
+  await t.test("inquiry form: a failed confirmation e-mail is admitted, a failure is never shown as sent, a retry is the same inquiry", async () => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
-    let answer = { status: 200, body: { sent: true, confirmation: false } };
-    await page.route("**/api/contact", (r) => r.fulfill({ status: answer.status, contentType: "application/json", body: JSON.stringify(answer.body) }));
+    const seen = [];
+    let answer = { status: 200, body: { saved: true, reference: "INQ-7K3M9Q02", duplicate: false, confirmation: "not_sent" } };
+    await stubInquiry(page, seen, () => answer);
     await page.goto(`${server.base}/contact.html`);
     const status = "#contactForm [data-form-status]";
-    await page.fill("#cf-name", "Ana García");
-    await page.fill("#cf-email", "ana@example.com");
-    await page.selectOption("#cf-topic", "press");
-    await page.fill("#cf-message", "Interview request for a music magazine.");
+    const fill = async (text) => {
+      await page.fill("#cf-name", "Ana García");
+      await page.fill("#cf-email", "ana@example.com");
+      await page.selectOption("#cf-service", "press");
+      await page.fill("#cf-description", text);
+      await page.check("#cf-consent");
+    };
+    await fill("Interview request for a music magazine.");
     await page.waitForTimeout(2600);
     await page.click("#contactForm button[type=submit]");
     await page.waitForFunction((sel) => document.querySelector(sel).getAttribute("data-tone") === "ok", status);
-    assert.match(await page.textContent(status), /could not send you a confirmation e-mail/);
+    assert.match(await page.textContent(status), /could not send you a confirmation e-mail, but your inquiry is saved/);
 
-    answer = { status: 500, body: { error: { code: "CONFIG_ERROR", message: "x", diagnostic: { reason: "configuration", detail: "Missing environment variable BREVO_API_KEY" } } } };
-    await page.fill("#cf-name", "Ana García");
-    await page.fill("#cf-email", "ana@example.com");
-    await page.selectOption("#cf-topic", "press");
-    await page.fill("#cf-message", "Another interview request, please.");
+    for (const [code, http] of [["INQUIRIES_NOT_INSTALLED", 503], ["SERVICE_UNAVAILABLE", 503], ["RATE_LIMITED", 429]]) {
+      answer = { status: http, body: { error: { code, message: "x" } } };
+      await fill("Another interview request, please.");
+      await page.click("#contactForm button[type=submit]");
+      await page.waitForFunction((sel) => document.querySelector(sel).getAttribute("data-tone") === "error", status);
+      const text = await page.textContent(status);
+      assert.match(text, http === 429 ? /Too many inquiries/ : /could not be sent and was not saved/, code);
+      assert.doesNotMatch(text, /Thank you|received/);
+    }
+    // A retry after failures is the same submission: the server can recognise it.
+    assert.equal(new Set(seen.slice(1).map((b) => b.submissionId)).size, 1);
+    assert.notEqual(seen[0].submissionId, seen[1].submissionId, "a new id after a success");
+    await page.route("**/api/contact?op=inquiry", (r) => r.abort());
+    await page.unroute("**/api/contact?op=inquiry");
+    await page.route("**/api/contact?op=inquiry", (r) => r.abort());
     await page.click("#contactForm button[type=submit]");
-    await page.waitForFunction((sel) => document.querySelector(sel).getAttribute("data-tone") === "error", status);
-    const text = await page.textContent(status);
-    assert.match(text, /could not be sent/);
-    assert.doesNotMatch(text, /Thank you|has been sent/);
-
-    answer = { status: 409, body: { error: { code: "REQUEST_IN_PROGRESS", message: "x" } } };
-    await page.click("#contactForm button[type=submit]");
-    await page.waitForFunction((sel) => /still being sent/.test(document.querySelector(sel).textContent), status);
+    await page.waitForFunction((sel) => /no connection/.test(document.querySelector(sel).textContent), status);
     await context.close();
   });
 

@@ -1,18 +1,30 @@
 "use strict";
 
-// Staff (technician) authentication for /api/admin/*.
+// Staff authentication for /api/admin/* and the staff area (/admin).
 //
-// * One studio password, stored ONLY as a scrypt hash in the server
-//   environment variable ADMIN_PASSWORD_HASH (generate it locally with
-//   `node scripts/admin-password.js`; the password itself is never stored
-//   or sent anywhere else).
-// * After login the browser gets a signed, short-lived session cookie:
-//   __Host-mrkll_admin — HttpOnly (no JavaScript access), Secure, SameSite=
-//   Strict (never sent by other sites), Path=/, 12 hours. It is signed with
-//   ADMIN_SESSION_SECRET (HMAC-SHA256, ≥ 32 characters) and carries the
-//   staff name used in the audit log. Changing the password or the secret
-//   invalidates every session.
-// * Without both variables the staff area is off (503 ADMIN_NOT_CONFIGURED).
+// Two sign-in modes, chosen by the server environment (never by the browser):
+//
+// * Supabase Auth (used when ADMIN_ALLOWED_EMAILS is set): e-mail and
+//   password are checked by Supabase Auth on the server (password grant,
+//   SUPABASE_URL + an API key), then the e-mail must be on the explicit
+//   allowlist ADMIN_ALLOWED_EMAILS (comma-separated). A valid Supabase user
+//   who is not on the list gets no access. There is no registration: staff
+//   accounts are created by hand in the Supabase dashboard (public sign-ups
+//   must be disabled there, docs/admin-and-inquiries.md). The Supabase
+//   session is closed straight away; the browser never receives a Supabase
+//   token. The shared password below is then not accepted.
+// * Studio password (older deployments, when ADMIN_ALLOWED_EMAILS is not
+//   set): one password stored ONLY as a scrypt hash in ADMIN_PASSWORD_HASH
+//   (`node scripts/admin-password.js`) plus a staff name for the audit log.
+//
+// After sign-in the browser gets a signed, short-lived session cookie:
+// __Host-mrkll_admin — HttpOnly (no JavaScript access), Secure, SameSite=
+// Strict (never sent by other sites), Path=/, 12 hours. It is signed with
+// ADMIN_SESSION_SECRET (HMAC-SHA256, ≥ 32 characters) and carries the
+// staff e-mail (or name) used in the audit log. Changing the allowlist, the
+// password or the secret invalidates every session; a session whose e-mail
+// is no longer on the allowlist is refused at once.
+// Without a complete configuration the staff area is off (503 ADMIN_NOT_CONFIGURED).
 
 const crypto = require("crypto");
 
@@ -23,9 +35,37 @@ const NAME_RE = /^[\p{L}\p{N} .'_-]{1,40}$/u;
 
 class AdminConfigError extends Error {}
 
+const ADMIN_EMAIL_RE = /^[^\s@<>"(),;:]+@[^\s@<>"(),;:]+\.[^\s@<>"(),;:]+$/;
+
+function parseAllowlist(value) {
+  const list = String(value || "").split(/[,\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
+  for (const e of list) {
+    if (!ADMIN_EMAIL_RE.test(e) || e.length > 80) throw new AdminConfigError("ADMIN_ALLOWED_EMAILS contains an invalid e-mail address");
+  }
+  return [...new Set(list)].sort();
+}
+
 function getAdminConfig(env = process.env) {
-  const passwordHash = String(env.ADMIN_PASSWORD_HASH || "").trim();
   const secret = String(env.ADMIN_SESSION_SECRET || "");
+  const allowlistRaw = String(env.ADMIN_ALLOWED_EMAILS || "").trim();
+  if (allowlistRaw) {
+    const allowed = parseAllowlist(allowlistRaw);
+    if (!allowed.length) throw new AdminConfigError("ADMIN_ALLOWED_EMAILS is empty");
+    if (!secret) throw new AdminConfigError("ADMIN_SESSION_SECRET is required");
+    if (secret.length < 32) throw new AdminConfigError("ADMIN_SESSION_SECRET must be at least 32 characters");
+    const supabaseUrl = String(env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+    const apiKey = String(env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || env.SUPABASE_SECRET_KEY || "").trim();
+    let parsed;
+    try { parsed = new URL(supabaseUrl); } catch { parsed = null; }
+    if (!parsed || (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsed.hostname)))) {
+      throw new AdminConfigError("SUPABASE_URL is required for staff sign-in");
+    }
+    if (!apiKey) throw new AdminConfigError("A Supabase API key is required for staff sign-in");
+    // Bound to the allowlist: removing someone ends every session.
+    const generation = crypto.createHash("sha256").update(`supabase:${allowed.join(",")}`).digest("base64url").slice(0, 16);
+    return { mode: "supabase", allowed: new Set(allowed), supabaseUrl, apiKey, secret, generation };
+  }
+  const passwordHash = String(env.ADMIN_PASSWORD_HASH || "").trim();
   if (!passwordHash || !secret) throw new AdminConfigError("ADMIN_PASSWORD_HASH and ADMIN_SESSION_SECRET are required");
   if (!HASH_RE.test(passwordHash)) throw new AdminConfigError("ADMIN_PASSWORD_HASH has an unknown format");
   if (secret.length < 32) throw new AdminConfigError("ADMIN_SESSION_SECRET must be at least 32 characters");
@@ -35,7 +75,43 @@ function getAdminConfig(env = process.env) {
   }
   // Bound to the password hash: a new password ends every session.
   const generation = crypto.createHash("sha256").update(passwordHash).digest("base64url").slice(0, 16);
-  return { passwordHash, secret, generation };
+  return { mode: "password", passwordHash, secret, generation };
+}
+
+// Supabase Auth password grant, server side only. Returns
+// { ok: true, email } | { ok: false, reason: "invalid" | "rate_limited" | "unavailable" }.
+// The password is sent only to Supabase and never logged. The Supabase
+// session is signed out at once (best effort): only the MRKLL cookie is used.
+async function verifySupabasePassword(email, password, config, { fetchImpl = fetch, timeoutMs = 8000 } = {}) {
+  if (typeof email !== "string" || typeof password !== "string" || !password || password.length > 200) return { ok: false, reason: "invalid" };
+  let response, body = null;
+  try {
+    response = await fetchImpl(`${config.supabaseUrl}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: { apikey: config.apiKey, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ email, password }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    try { body = await response.json(); } catch { body = null; }
+  } catch {
+    return { ok: false, reason: "unavailable" };
+  }
+  if (response.status === 429) return { ok: false, reason: "rate_limited" };
+  if (response.status >= 500) return { ok: false, reason: "unavailable" };
+  const user = body && body.user;
+  if (response.status !== 200 || !user || typeof user.email !== "string" || !body.access_token) return { ok: false, reason: "invalid" };
+  try {
+    await fetchImpl(`${config.supabaseUrl}/auth/v1/logout?scope=local`, {
+      method: "POST",
+      headers: { apikey: config.apiKey, authorization: `Bearer ${body.access_token}` },
+      signal: AbortSignal.timeout(2000),
+    });
+  } catch { /* the Supabase token expires by itself */ }
+  return { ok: true, email: user.email.trim().toLowerCase() };
+}
+
+function isAllowedAdmin(email, config) {
+  return config.mode === "supabase" && typeof email === "string" && config.allowed.has(email.trim().toLowerCase());
 }
 
 function scrypt(password, salt, keylen, { N, r, p }) {
@@ -86,9 +162,10 @@ function verifySessionToken(token, config, nowMs = Date.now()) {
     return null;
   }
   const now = Math.floor(nowMs / 1000);
-  if (!data || data.v !== 1 || data.g !== config.generation || typeof data.n !== "string" || !NAME_RE.test(data.n)) return null;
+  if (!data || data.v !== 1 || data.g !== config.generation || typeof data.n !== "string") return null;
+  if (config.mode === "supabase" ? !isAllowedAdmin(data.n, config) : !NAME_RE.test(data.n)) return null;
   if (!Number.isInteger(data.exp) || data.exp <= now || !Number.isInteger(data.iat) || data.iat > now + 60) return null;
-  return { name: data.n, expiresAt: new Date(data.exp * 1000).toISOString() };
+  return { name: data.n, mode: config.mode || "password", expiresAt: new Date(data.exp * 1000).toISOString() };
 }
 
 function readCookie(req, name) {
@@ -131,6 +208,9 @@ module.exports = {
   SESSION_SECONDS,
   AdminConfigError,
   getAdminConfig,
+  parseAllowlist,
+  verifySupabasePassword,
+  isAllowedAdmin,
   hashPassword,
   verifyPassword,
   createSessionToken,

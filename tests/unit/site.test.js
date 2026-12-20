@@ -260,7 +260,10 @@ test("prices: every public price is final, VAT included, ends in ,89 — the sam
     BREAKDOWN.add((split.taxCents / 100).toFixed(2));
   }
   for (const p of PAGES) {
-    const s = read(p).replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "");
+    // The inquiry form's budget ranges (contact.html) are the client's own
+    // estimate, not MRKLL prices: checked separately below.
+    const s = read(p).replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "")
+      .replace(/<select id="cf-budget" name="budget">[\s\S]*?<\/select>/, "");
     assert.doesNotMatch(s, /\bQuote\b|Price on request|On confirmation/, `${p}: no price placeholder`);
     assert.doesNotMatch(s, /\+ VAT|plus VAT|excl(\.|uding) VAT|VAT[- ]exclusive/i, `${p}: VAT is never added on top`);
     for (const m of s.matchAll(/€\s?(\d+(?:\.\d{2})?)/g)) {
@@ -316,9 +319,10 @@ test("first paint never depends on the external stylesheet: critical CSS is inli
 
 test("records, contact and clothing: honest content, working request forms", () => {
   const records = read("records.html");
-  assert.match(records, /<form[^>]*id="recordsForm"[^>]*data-request-form[^>]*data-service-field="role"/);
+  assert.match(records, /<form[^>]*id="recordsForm"[^>]*action="\/api\/contact\?op=inquiry"[^>]*data-inquiry-form[^>]*data-service-field="role"/);
   assert.match(records, /<option value="Rapper" data-service="records">/);
-  assert.match(records, /<script src="js\/request-form\.js"/);
+  assert.match(records, /<script src="js\/inquiry-form\.js"/);
+  assert.match(records, /<input type="checkbox" id="rf-consent" name="consent" required>[\s\S]{0,80}href="privacy\.html"/, "consent with the privacy notice");
   assert.match(records, /type="url"[^>]*required|required[^>]*type="url"/, "a demo link is required");
   assert.doesNotMatch(records, /type="file"/);
   for (const topic of ["Songwriting", "Ghostwriting", "Recording", "Mixing", "Mastering", "Artwork", "Distribution", "Release"]) {
@@ -326,8 +330,15 @@ test("records, contact and clothing: honest content, working request forms", () 
   }
   assert.doesNotMatch(records, /guarantee(d)? (success|a deal|distribution|streams)|record deal for every/i);
   const contact = read("contact.html");
-  assert.match(contact, /<form[^>]*id="contactForm"[^>]*data-request-form/);
-  for (const svc of ["recording", "rental", "mixing", "mastering", "records", "other"]) assert.ok(contact.includes(`data-service="${svc}"`), `contact topic → ${svc}`);
+  assert.match(contact, /<form[^>]*id="contactForm"[^>]*action="\/api\/contact\?op=inquiry"[^>]*data-inquiry-form/);
+  const { INQUIRY_SERVICES, BUDGETS } = require("../../api/_lib/inquiry");
+  const svcSelect = (contact.match(/<select id="cf-service"[\s\S]*?<\/select>/) || [""])[0];
+  const svcValues = [...svcSelect.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...svcValues].sort(), Object.keys(INQUIRY_SERVICES).filter((k) => k !== "producer").sort(),
+    "services the server accepts, nothing else (the Producer Network is on records.html)");
+  const budget = (contact.match(/<select id="cf-budget" name="budget">[\s\S]*?<\/select>/) || [""])[0];
+  assert.deepEqual([...budget.matchAll(/<option value="([^"]+)">([^<]+)</g)].map((m) => [m[1], m[2]]), Object.entries(BUDGETS),
+    "budget ranges = the server list (the client's estimate, not prices)");
   const clothing = read("clothing.html");
   assert.doesNotMatch(clothing, /€|add to cart|buy now|in stock|shipping/i, "clothing: nothing for sale yet");
   assert.match(clothing, /not on sale yet/i);
@@ -610,7 +621,8 @@ test("Records: artists, Serious Work (text only), Are you a beatmaker?, one intr
   const sub = section(/<section[^>]*id="submit"[\s\S]*?<\/section>/);
   assert.match(sub, /Introduce yourself\./);
   const form = (sub.match(/<form[^>]*>/) || [])[0];
-  assert.match(form, /action="\/api\/contact"/);
+  assert.match(form, /action="\/api\/contact\?op=inquiry"/);
+  assert.match(form, /data-inquiry-form/);
   assert.match(form, /data-service-field="role"/);
   assert.ok(!/ data-service="/.test(form), "the service follows the chosen role");
   const role = (sub.match(/<select id="rf-role"[\s\S]*?<\/select>/) || [])[0];
@@ -623,7 +635,7 @@ test("Records: artists, Serious Work (text only), Are you a beatmaker?, one intr
   const cta = section(/<section class="cta-band">[\s\S]*?<\/section>/);
   assert.match(cta, /Records sits alongside MRKLL Studios/);
   assert.match(cta, /<a href="#submit" class="btn btn--primary">Submit your project<\/a>/);
-  assert.ok(s.includes('src="js/request-form.js"'), "request form script loaded");
+  assert.ok(s.includes('src="js/inquiry-form.js"'), "inquiry form script loaded");
   const { SERVICES } = require("../../api/contact");
   assert.equal(SERVICES.records, "Records — Artist Submission");
   assert.equal(SERVICES.producer, "Records — Producer Network");
@@ -811,5 +823,34 @@ test("Contact: one decorative red speech bubble beside \"Let's talk.\", hidden f
   assert.match(icons[0][0], /class="talk-icon"[^>]*aria-hidden="true"[^>]*focusable="false"/);
   assert.match(head, /fill="currentColor"/);
   assert.ok(!/<a\b|<button|<text|role=|tabindex/.test(head), "no link, interaction or text");
+  // A horizontal rounded rectangle with a small tail: wider than tall, one
+  // solid shape, nothing inside it (no cut-out, outline or gradient).
+  const [, , , w, h] = (icons[0][0].match(/viewBox="(\d+) (\d+) (\d+) (\d+)"/) || []).map(Number);
+  assert.ok(w > h, "wider than tall");
+  const paths = [...head.matchAll(/<path\b[^>]*\bd="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(paths.length, 1, "one shape");
+  assert.equal((paths[0].match(/M/g) || []).length, 1, "a single outline: no symbol cut out of it");
+  assert.match(paths[0], /A14 14 0 0 1/, "rounded corners");
+  assert.ok(!/stroke|gradient|<circle|<ellipse|<text|<g\b/i.test(head), "no outline, gradient, circle or text");
   assert.match(read("css/mrkll.css"), /\.talk-icon \{[^}]*color: var\(--red\);/, "the same red as the accent word");
+});
+
+test("privacy notice: its own page, linked in every footer and from both inquiry forms; version stored with each consent", () => {
+  const privacy = read("privacy.html");
+  const { PRIVACY_VERSION } = require("../../api/_lib/inquiry");
+  assert.match(privacy, /<h1>Privacy <span class="accent">notice\.<\/span><\/h1>/);
+  const [y, m, d] = PRIVACY_VERSION.split("-").map(Number);
+  const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  assert.ok(privacy.includes(`Last updated: ${d} ${months[m - 1]} ${y}`), "the date shown = the version stored with each consent");
+  for (const topic of ["Who is responsible", "What we collect", "Why we use it", "Who can see it", "How long we keep it", "Your rights", "Cookies"]) {
+    assert.ok(privacy.includes(topic), topic);
+  }
+  assert.match(privacy, /Art\. 6\(1\)\(a\) GDPR/);
+  assert.match(privacy, /www\.aepd\.es/);
+  assert.doesNotMatch(privacy.replace(/<!--[\s\S]*?-->/g, ""), /certified|certification|fully compliant|ISO 27001/i, "no compliance claims");
+  for (const p of PAGES.filter((f) => read(f).includes('class="container footer-base"'))) {
+    assert.match(read(p), /<div class="container footer-base">[\s\S]*?<a href="\/?privacy\.html">Privacy<\/a>/, `${p}: footer link`);
+  }
+  for (const p of ["contact.html", "records.html"]) assert.match(read(p), /name="consent" required>[\s\S]{0,60}<a class="text-link" href="privacy\.html">privacy notice<\/a>/, p);
+  assert.ok(read("sitemap.xml").includes("<loc>https://mrkll.com/privacy.html</loc>"));
 });

@@ -1,6 +1,8 @@
 "use strict";
 
 // POST /api/contact — the contact form (contact.html, records.html).
+// POST /api/contact?op=inquiry — project inquiry: saved first (migration 14),
+// then confirmation + internal e-mails (api/_lib/inquiry.js).
 // POST /api/contact?op=request — registers a WhatsApp booking request
 //   (Recording, Studio Rental, Mix & Master, project requests) and returns
 //   its server reference: api/_lib/request-create.js. Both share this one
@@ -41,6 +43,7 @@ const { sendBrevoEmail } = require("./_lib/brevo");
 const { previewDetail } = require("./_lib/diagnostics");
 const db = require("./_lib/db");
 const { createRequestHandler } = require("./_lib/request-create");
+const { createInquiryHandler } = require("./_lib/inquiry");
 
 const MAX_BODY_BYTES = 16 * 1024; // 3000 characters of non-Latin text fit
 const MIN_FILL_MS = 2500; // faster than this is a script
@@ -273,16 +276,21 @@ function createContactHandler({
 }
 
 // ?op=request -> WhatsApp booking request; no op -> contact form.
-function createContactRouter({ contact, request }) {
+function createContactRouter({ contact, request, inquiry }) {
   return async function contactRouter(req, res) {
     const op = String(getQuery(req).op || "");
     if (op === "request") return request(req, res);
+    if (op === "inquiry" && inquiry) return inquiry(req, res);
     if (op) return sendError(res, 404, "NOT_FOUND", "Not found.");
     return contact(req, res);
   };
 }
 
-module.exports = createContactRouter({ contact: createContactHandler(), request: createRequestHandler({ projectServices: PROJECT_SERVICES }) });
+module.exports = createContactRouter({
+  contact: createContactHandler(),
+  request: createRequestHandler({ projectServices: PROJECT_SERVICES }),
+  inquiry: createInquiryHandler(),
+});
 module.exports.createContactHandler = createContactHandler;
 module.exports.createContactRouter = createContactRouter;
 module.exports.validateContact = validateContact;

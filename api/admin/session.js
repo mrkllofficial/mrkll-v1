@@ -1,17 +1,22 @@
 "use strict";
 
-// /api/admin/session — staff login for the technician agenda.
+// /api/admin/session — staff sign-in for the staff area (/admin).
 //
-//   GET     → 200 { authenticated: false } | { authenticated: true, name, expiresAt }
-//   POST    { name, password } → 200 { authenticated: true, name, expiresAt } + session cookie
-//   DELETE  → 200 { authenticated: false } + cookie cleared
+//   GET     → 200 { authenticated: false, mode } | { authenticated: true, name, mode, expiresAt }
+//   POST    Supabase Auth mode: { email, password }; studio password mode: { name, password }
+//           → 200 { authenticated: true, name, mode, expiresAt } + session cookie
+//   DELETE  → 200 { authenticated: false } + cookie cleared (sign out)
+//   mode: "supabase" | "password" (api/_lib/admin-auth.js)
 //
 // 400 INVALID_INPUT  401 INVALID_CREDENTIALS  403 ORIGIN_NOT_ALLOWED
-// 405  413  415  429 RATE_LIMITED (Retry-After)  503 ADMIN_NOT_CONFIGURED
+// 405  413  415  429 RATE_LIMITED (Retry-After)  503 ADMIN_NOT_CONFIGURED | AUTH_UNAVAILABLE
 //
-// The password is checked against ADMIN_PASSWORD_HASH (scrypt) and never
-// logged. Failed attempts are limited per client (best effort per warm
-// instance, see _lib/rate-limit.js) and always take the same time.
+// The password is checked by Supabase Auth (then the e-mail must be on
+// ADMIN_ALLOWED_EMAILS) or against ADMIN_PASSWORD_HASH (scrypt); it is never
+// logged. The same answer is given for a wrong password and for a valid
+// account without staff access (no account discovery). Failed attempts are
+// limited per client (best effort per warm instance, see _lib/rate-limit.js)
+// and always take at least the same time.
 
 const crypto = require("crypto");
 const { sendJson, sendError, allowMethods, log } = require("../_lib/http");
@@ -28,6 +33,7 @@ function createSessionHandler({
   now = () => Date.now(),
   loginLimiter = createRateLimiter({ limit: 5, windowMs: 15 * 60 * 1000 }),
   salt = crypto.randomBytes(32).toString("hex"),
+  fetchImpl = (...args) => fetch(...args),
 } = {}) {
   return async function adminSession(req, res) {
     if (!allowMethods(req, res, ["GET", "POST", "DELETE"])) return;
@@ -44,7 +50,7 @@ function createSessionHandler({
 
     if (req.method === "GET") {
       const session = auth.readSession(req, config, now());
-      return sendJson(res, 200, session ? { authenticated: true, ...session } : { authenticated: false });
+      return sendJson(res, 200, session ? { authenticated: true, ...session } : { authenticated: false, mode: config.mode });
     }
 
     if (!auth.isSameSiteWrite(req, site.allowedOrigins)) {
@@ -71,24 +77,45 @@ function createSessionHandler({
       return sendError(res, 400, "INVALID_JSON", "Invalid JSON body.");
     }
 
-    const name = auth.parseStaffName(body.name);
-    if (!name || typeof body.password !== "string" || !body.password) {
-      return sendError(res, 400, "INVALID_INPUT", "Enter your name and the studio password.");
-    }
-
     const started = now();
-    let valid = false;
-    try {
-      valid = await auth.verifyPassword(body.password, config.passwordHash);
-    } catch {
-      valid = false;
-    }
-    if (!valid) {
+    const slow = async () => {
       // same response time whatever failed
       const wait = Math.max(0, 400 - (now() - started));
       await new Promise((r) => setTimeout(r, wait));
-      log("warn", "admin_login_failed", {});
-      return sendError(res, 401, "INVALID_CREDENTIALS", "Wrong password.");
+    };
+    let name;
+    if (config.mode === "supabase") {
+      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      if (!email || email.length > 254 || /[\s<>]/.test(email) || !email.includes("@") || typeof body.password !== "string" || !body.password) {
+        return sendError(res, 400, "INVALID_INPUT", "Enter your e-mail and password.");
+      }
+      const result = await auth.verifySupabasePassword(email, body.password, config, { fetchImpl });
+      if (!result.ok && result.reason !== "invalid") {
+        log("warn", "admin_login_auth_unavailable", { reason: result.reason });
+        return sendError(res, 503, "AUTH_UNAVAILABLE", "Sign-in is temporarily unavailable. Please try again in a few minutes.");
+      }
+      if (!result.ok || !auth.isAllowedAdmin(result.email, config)) {
+        await slow();
+        log("warn", result.ok ? "admin_login_not_authorised" : "admin_login_failed", {});
+        return sendError(res, 401, "INVALID_CREDENTIALS", "Wrong e-mail or password, or this account has no staff access.");
+      }
+      name = result.email;
+    } else {
+      name = auth.parseStaffName(body.name);
+      if (!name || typeof body.password !== "string" || !body.password) {
+        return sendError(res, 400, "INVALID_INPUT", "Enter your name and the studio password.");
+      }
+      let valid = false;
+      try {
+        valid = await auth.verifyPassword(body.password, config.passwordHash);
+      } catch {
+        valid = false;
+      }
+      if (!valid) {
+        await slow();
+        log("warn", "admin_login_failed", {});
+        return sendError(res, 401, "INVALID_CREDENTIALS", "Wrong password.");
+      }
     }
 
     const token = auth.createSessionToken(name, config, now());

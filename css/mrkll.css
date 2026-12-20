@@ -1432,6 +1432,8 @@ a.route:hover, a.route:focus-visible { border-color: var(--line-strong); backgro
   font-size: 13px;
   color: var(--text-3);
 }
+.footer-base a { color: inherit; transition: color var(--fast) var(--ease); }
+.footer-base a:hover { color: var(--text); }
 
 /* 11b — Studio services: sessions vs rental, Mix & Master, rental form --- */
 
@@ -1608,6 +1610,11 @@ h2.title-s, .title-s { font-size: clamp(30px, 2.8vw, 40px); line-height: 1; -web
 .request-form { display: grid; gap: 24px; }
 .request-form .form-grid { gap: 18px; }
 .request-form textarea { min-height: 160px; }
+.request-form textarea.textarea-s { min-height: 96px; }
+.request-form .form-intro { margin-top: -12px; color: var(--text-2); line-height: 1.6; max-width: 56ch; }
+.request-form .req { color: var(--red); }
+.request-form .check { font-size: 14px; }
+.request-form[aria-busy="true"] .btn { opacity: .6; cursor: progress; }
 .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .form-actions .form-status { flex: 1 1 220px; }
 .request-form .summary-trust { margin-top: -8px; }
@@ -1830,6 +1837,58 @@ h2.title-s, .title-s { font-size: clamp(30px, 2.8vw, 40px); line-height: 1; -web
 .or-table tr[data-attention="true"] td:first-child { box-shadow: inset 3px 0 0 var(--red); }
 .or-file { display: grid; gap: 6px; }
 .or-file .form-actions { gap: 8px; }
+
+/* ---------- Staff area tabs, overview, calendar, clients (/admin) ------ */
+.admin-tabs { display: flex; flex-wrap: wrap; gap: 0 4px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+.admin-tab { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px 14px; color: var(--text-2); font-size: 14px; text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.admin-tab:hover { color: var(--text); }
+.admin-tab[aria-current="page"] { color: var(--text); border-bottom-color: var(--red); }
+.admin-count { min-width: 1.6em; padding: 0 6px; border-radius: var(--r-pill); background: var(--red); color: #fff; font-size: 12px; line-height: 1.6; text-align: center; font-variant-numeric: tabular-nums; }
+.admin-count:empty { display: none; }
+.admin-panel { display: grid; gap: 24px; min-width: 0; }
+.admin-panel[hidden] { display: none; }
+.ov-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.ov-card-btn { width: 100%; height: 100%; display: grid; gap: 4px; align-content: start; text-align: left; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-s, 8px); background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; }
+.ov-card-btn:hover, .ov-card-btn:focus-visible { border-color: var(--line-strong); }
+.ov-value { font-family: var(--font-display); font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
+.ov-label { color: var(--text-2); font-size: 13px; }
+.ov-note { color: var(--text-3); font-size: 12px; }
+.iq-links { margin: 0; padding-left: 18px; display: grid; gap: 4px; word-break: break-all; }
+.iq-description { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.ag-danger-btn { border-color: var(--red-line); color: var(--red); }
+.cl-erase { border: 1px solid var(--red-line); border-radius: var(--r-s, 8px); padding: 12px 14px; display: grid; gap: 12px; }
+.cl-erase summary { cursor: pointer; color: var(--text-2); }
+.cv-pending-dot { background: transparent; border: 1.5px dashed var(--red); }
+.cv-grid { display: grid; gap: 6px; min-width: 0; }
+.cv-heads, .cv-body { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cv-heads span { color: var(--text-3); font-size: 12px; text-align: center; letter-spacing: .08em; text-transform: uppercase; }
+.cv-day { min-height: 96px; min-width: 0; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); display: grid; align-content: start; gap: 4px; }
+.cv-day.is-outside { background: transparent; border-color: transparent; }
+.cv-day.is-today { border-color: var(--red-line); }
+.cv-date { justify-self: start; background: none; border: 0; padding: 2px 4px; color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.cv-day.is-today .cv-date { color: var(--red); font-weight: 600; }
+.cv-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.cv-item { font-size: 12px; line-height: 1.35; padding: 3px 6px; border-radius: 4px; border-left: 3px solid var(--line-strong); background: rgba(255, 255, 255, .05); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-item[data-kind="rental"], .cv-item[data-kind="session"], .cv-item[data-kind="internal"] { border-left-color: var(--red); }
+.cv-item[data-kind="recording"] { border-left-color: var(--text); }
+.cv-item[data-kind="maintenance"], .cv-item[data-kind="closure"], .cv-item[data-kind="holiday"] { border-left-color: #5c5c5c; color: var(--text-3); background: transparent; }
+.cv-pending { padding-top: 4px; border-top: 1px dashed var(--line); }
+.cv-item--pending { border: 1px dashed var(--red-line); border-left-width: 1px; background: transparent; color: var(--text-2); }
+.cv-grid[data-mode="week"] .cv-day { min-height: 220px; }
+.cv-grid[data-mode="week"] .cv-item, .cv-grid[data-mode="day"] .cv-item { white-space: normal; }
+.cv-grid[data-mode="day"] .cv-day { min-height: 160px; padding: 12px; }
+.cv-grid[data-mode="day"] .cv-item { font-size: 14px; padding: 8px 10px; }
+@media (max-width: 720px) {
+  .admin-tab { padding: 8px 10px; font-size: 13px; }
+  .cv-grid[data-mode="month"] .cv-day { min-height: 64px; padding: 3px; }
+  .cv-grid[data-mode="month"] .cv-item { font-size: 0; height: 6px; padding: 0; border-left-width: 0; background: var(--text-2); }
+  .cv-grid[data-mode="month"] .cv-item[data-kind="rental"], .cv-grid[data-mode="month"] .cv-item[data-kind="session"], .cv-grid[data-mode="month"] .cv-item[data-kind="internal"] { background: var(--red); }
+  .cv-grid[data-mode="month"] .cv-item--pending { background: transparent; border: 1px dashed var(--red); }
+  .cv-grid[data-mode="week"] .cv-heads { display: none; }
+  .cv-grid[data-mode="week"] .cv-body { grid-template-columns: 1fr; }
+  .cv-grid[data-mode="week"] .cv-day { min-height: 0; }
+  .cv-grid[data-mode="week"] .cv-day.is-outside { display: none; }
+}
 
 /* ---------- MRKLL LIVE (live.html) ---------------------------------------
    Black, red and white, after the presentation: a numbered chapter kicker,

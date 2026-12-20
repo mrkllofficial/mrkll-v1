@@ -2,7 +2,7 @@
   "title": "MRKLL Records — Artist Development &amp; Releases",
   "ogTitle": "MRKLL Records — Artist Development & Releases",
   "description": "MRKLL Records, Barcelona: artist development from identity and songwriting to recording, mixing, artwork, distribution and release planning. Submit your project.",
-  "scripts": ["js/request-form.js"]
+  "scripts": ["js/inquiry-form.js"]
 }-->
 <section class="hero">
   <div class="hero-media">{{img IMG-15 eager}}</div>
@@ -173,11 +173,11 @@
         <ul class="checklist">
           <li>No files to upload: share links only</li>
           <li>We reply by e-mail when there is a fit</li>
-          <li>Your details are used only to reply to you</li>
+          <li>Your details are used only to review and answer your submission</li>
         </ul>
       </div>
 
-      <form class="panel request-form" id="recordsForm" action="/api/contact" method="post" data-request-form data-service-field="role" data-success="Thank you — your introduction has been sent. MRKLL listens to every submission and replies by e-mail when there is a fit." novalidate>
+      <form class="panel request-form" id="recordsForm" action="/api/contact?op=inquiry" method="post" data-inquiry-form data-service-field="role" data-success="Thank you — your introduction has been sent. MRKLL listens to every submission and replies by e-mail when there is a fit." novalidate>
         <div class="form-grid">
           <div class="field">
             <label for="rf-name">Name, artist or producer name</label>
@@ -206,7 +206,7 @@
           </div>
           <div class="field">
             <label for="rf-phone">Phone <span class="optional">(optional)</span></label>
-            <input type="tel" id="rf-phone" name="phone" autocomplete="tel" pattern="[0-9\+\(\)\. \-]{6,30}" maxlength="30">
+            <input type="tel" id="rf-phone" name="phone" data-line="Phone" autocomplete="tel" pattern="[0-9\+\(\)\. \-]{6,30}" maxlength="30">
           </div>
           <div class="field">
             <label for="rf-city">City and country <span class="optional">(optional)</span></label>
@@ -224,15 +224,18 @@
           </div>
           <div class="field span-2">
             <label for="rf-link1">Music link — demo, beats or productions</label>
-            <input type="url" id="rf-link1" name="link1" data-line="Link" inputmode="url" placeholder="https://" required maxlength="300">
+            <input type="url" id="rf-link1" name="link1" inputmode="url" placeholder="https://" required maxlength="300">
           </div>
           <div class="field span-2">
             <label for="rf-link2">Another link <span class="optional">(optional — Instagram, portfolio, streaming profile, samples or drum kits)</span></label>
-            <input type="url" id="rf-link2" name="link2" data-line="Link" inputmode="url" placeholder="https://" maxlength="300">
+            <input type="url" id="rf-link2" name="link2" inputmode="url" placeholder="https://" maxlength="300">
           </div>
           <div class="field span-2">
             <label for="rf-message">About you and your music</label>
             <textarea id="rf-message" name="message" required minlength="10" maxlength="2000" placeholder="Who you are, what you make and what you would like to do with MRKLL."></textarea>
+          </div>
+          <div class="field span-2">
+            <label class="check" for="rf-consent"><input type="checkbox" id="rf-consent" name="consent" required> <span>I have read the <a class="text-link" href="privacy.html">privacy notice</a> and agree that MRKLL stores and uses these details to review and answer my submission.</span></label>
           </div>
           <div class="form-trap" aria-hidden="true">
             <label for="rf-website">Website</label>

@@ -1,0 +1,199 @@
+"use strict";
+
+// Browser test (Chromium) of the project inquiry path with the real API
+// handlers and the real SQL schema (migration 14): the Contact form saves an
+// inquiry, the client confirmation and the studio notification are sent
+// (fake Brevo), staff sign in with Supabase Auth (fake Auth endpoint) and an
+// allowlist, then inspect, note, mark contacted and approve the inquiry, and
+// find the client with the same history. Nothing is booked by an approval.
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { createPool, createPgRepository } = require("../helpers/pg-repository");
+const { startTestServer } = require("../helpers/test-server");
+
+const DB_URL = process.env.TEST_DATABASE_URL;
+let chromium = null;
+try {
+  ({ chromium } = require("playwright"));
+} catch {
+  chromium = null;
+}
+
+const STAFF = "staff.e2e@example.org";
+const OUTSIDER = "someone.e2e@example.org";
+const PASSWORD = "e2e supabase password";
+
+test("project inquiries: public form to staff area", { skip: (!DB_URL && "TEST_DATABASE_URL not set") || (!chromium && "playwright not installed") }, async (t) => {
+  const pool = createPool(DB_URL);
+  const repo = createPgRepository(pool);
+  const installed = (await pool.query("select to_regclass('public.inquiries') is not null ok")).rows[0].ok;
+  if (!installed) { t.skip("migration 14 not applied to the test database"); await pool.end(); return; }
+  const admin = { users: { [STAFF]: PASSWORD, [OUTSIDER]: PASSWORD }, allowed: [STAFF], secret: "e2e-inquiries-".repeat(3) };
+  const server = await startTestServer({ repository: repo, admin });
+  const browser = await chromium.launch();
+  const email = `ana.e2e.${Date.now()}@example.com`;
+  t.after(async () => {
+    await browser.close();
+    await server.close();
+    const owner = new (require("pg").Pool)({ connectionString: DB_URL, max: 1 });
+    await owner.query("delete from admin_audit_log where actor = $1", [STAFF]);
+    await owner.query("delete from client_notes where client_id in (select id from clients where email = $1)", [email]);
+    await owner.query("delete from inquiry_emails where inquiry_id in (select id from inquiries where email = $1)", [email]);
+    await owner.query("delete from inquiries where email = $1", [email]);
+    await owner.query("delete from clients where email = $1", [email]);
+    await owner.end();
+    await pool.end();
+  });
+
+  const base = server.base.replace("127.0.0.1", "localhost"); // Secure cookies, like on HTTPS
+  async function open(path, viewport = { width: 1280, height: 900 }) {
+    const context = await browser.newContext({ viewport, extraHTTPHeaders: { "x-real-ip": "198.19.7.1" } });
+    const page = await context.newPage();
+    page.errors = [];
+    page.on("pageerror", (e) => page.errors.push(e.message));
+    page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) page.errors.push(m.text()); });
+    await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+    await page.goto(`${base}${path}`);
+    return page;
+  }
+
+  let reference;
+  await t.test("contact form: saved, then both e-mails accepted", async () => {
+    const page = await open("/contact.html", { width: 390, height: 844 });
+    await page.fill("#cf-name", "Ana E2E");
+    await page.fill("#cf-email", email);
+    await page.fill("#cf-artist", "Ana Band");
+    await page.selectOption("#cf-service", "recording");
+    await page.fill("#cf-description", "Four songs to record live with the band, then mix.");
+    await page.fill("#cf-tracks", "4");
+    await page.fill("#cf-links", "https://example.org/demo");
+    await page.selectOption("#cf-budget", "1000_2500");
+    await page.fill("#cf-notes", "Weekends preferred.");
+    await page.check("#cf-consent");
+    await page.waitForTimeout(2600);
+    const sentBefore = server.log.inquiryMail.length;
+    await page.click("#contactForm button[type=submit]");
+    await page.waitForFunction(() => document.querySelector("#contactForm [data-form-status]").getAttribute("data-tone") === "ok");
+    const msg = await page.textContent("#contactForm [data-form-status]");
+    reference = /Reference: (INQ-[0-9A-F]{8})/.exec(msg)[1];
+    assert.match(msg, /confirmation e-mail is on its way/);
+
+    const row = (await pool.query("select status, service, consent_at is not null consent, privacy_version from inquiries where reference = $1", [reference])).rows[0];
+    assert.deepEqual([row.status, row.service, row.consent], ["pending", "recording", true]);
+    assert.match(row.privacy_version, /^\d{4}-\d{2}-\d{2}$/);
+    const mails = server.log.inquiryMail.slice(sentBefore);
+    assert.equal(mails.length, 2);
+    const client = mails.find((m) => m.to.email === email);
+    const internal = mails.find((m) => m !== client);
+    assert.equal(client.subject, "We've received your request — MRKLL");
+    assert.match(client.text, /YOUR REQUEST HAS BEEN RECEIVED\./);
+    assert.doesNotMatch(client.html + client.text, /Weekends preferred|1000|budget/i, "no internal details in the client e-mail");
+    assert.match(internal.subject, new RegExp(`^New inquiry ${reference} — Recording — Ana E2E$`));
+    assert.match(internal.text, /Weekends preferred/);
+    const emails = (await pool.query("select e.kind, e.status, e.attempts from inquiry_emails e join inquiries i on i.id = e.inquiry_id where i.reference = $1 order by kind", [reference])).rows;
+    assert.deepEqual(emails, [{ kind: "client_confirmation", status: "accepted", attempts: 1 }, { kind: "internal_notification", status: "accepted", attempts: 1 }]);
+
+    // The same fill sent again (lost answer, double click) is not saved or e-mailed twice.
+    const n = server.log.inquiryMail.length;
+    await page.fill("#cf-name", "Ana E2E");
+    await page.fill("#cf-email", email);
+    await page.selectOption("#cf-service", "recording");
+    await page.fill("#cf-description", "Four songs to record live with the band, then mix.");
+    await page.check("#cf-consent");
+    await page.waitForTimeout(2600);
+    await page.click("#contactForm button[type=submit]");
+    await page.waitForFunction(() => document.querySelector("#contactForm [data-form-status]").getAttribute("data-tone") === "ok");
+    assert.equal((await pool.query("select count(*)::int n from inquiries where email = $1", [email])).rows[0].n, 1, "same content within 24 h: one inquiry");
+    assert.equal(server.log.inquiryMail.length, n, "no second e-mail");
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+  });
+
+  let staff;
+  await t.test("staff sign-in: Supabase Auth + allowlist; /admin", async () => {
+    staff = await open("/admin");
+    await staff.waitForSelector("#adminLogin:not([hidden]) #alEmailField:not([hidden])");
+    assert.equal(await staff.isHidden("#alNameField"), true, "no free-text name in Supabase mode");
+    // A real Supabase user who is not on the allowlist: same answer as a wrong password.
+    for (const [user, pw] of [[OUTSIDER, PASSWORD], [STAFF, "wrong password"]]) {
+      await staff.fill("#al-email", user);
+      await staff.fill("#al-password", pw);
+      await staff.click("#adminLoginForm button[type=submit]");
+      await staff.waitForFunction(() => /Wrong e-mail or password, or this account has no staff access\./.test(document.getElementById("adminStatus").textContent));
+      assert.equal(await staff.isVisible("#adminApp"), false);
+    }
+    await staff.fill("#al-email", STAFF.toUpperCase());
+    await staff.fill("#al-password", PASSWORD);
+    await staff.click("#adminLoginForm button[type=submit]");
+    await staff.waitForSelector("#adminApp:not([hidden])");
+    assert.equal(await staff.textContent("#adminUserName"), STAFF);
+    assert.ok(server.log.supabaseAuth.includes("/auth/v1/logout"), "the Supabase session is closed at once");
+    const c = (await staff.context().cookies()).find((x) => x.name === "__Host-mrkll_admin");
+    assert.ok(c && c.httpOnly && c.secure && c.sameSite === "Strict");
+    await staff.waitForFunction(() => Number(document.getElementById("tabPendingCount").textContent) >= 1);
+  });
+
+  await t.test("pending: inspect, internal note, contacted, approved — nothing booked", async () => {
+    await staff.click('.admin-tab[data-tab="pending"]');
+    await staff.fill("#iq-search", reference);
+    await staff.click("#iqFilters button[type=submit]");
+    await staff.waitForFunction((r) => { const rows = document.querySelectorAll("#iqList tr"); return rows.length === 1 && rows[0].textContent.includes("Ana E2E"); }, reference);
+    assert.match(await staff.textContent("#iqList"), /Recording[\s\S]*Client ✓ · Studio ✓[\s\S]*Pending/);
+    await staff.click("#iqList tr button");
+    await staff.waitForSelector("#iqDetail:not([hidden])");
+    assert.match(await staff.textContent("#iq-detail-title"), new RegExp(reference));
+    const facts = await staff.textContent("#iqFacts");
+    for (const re of [/Ana Band/, /Number of tracks\s*4/, /€1,000 – €2,500/, /privacy notice/]) assert.match(facts, re);
+    assert.equal(await staff.textContent("#iqClientNotes"), "Weekends preferred.", "the client's own notes, apart from staff notes");
+    assert.match(await staff.textContent("#iqEmails"), /Confirmation to the client: Accepted by the provider[\s\S]*not confirmed by the provider[\s\S]*Notification to the studio: Accepted/);
+    assert.equal(await staff.getAttribute('#iqFacts a[href^="https://example.org"]', "rel"), "noopener noreferrer");
+
+    staff.on("dialog", (d) => d.accept());
+    await staff.fill("#iq-note", "Called back, wants March.");
+    await staff.click('[data-iq-action="note"]');
+    await staff.waitForFunction(() => /Called back, wants March\./.test(document.getElementById("iqNotes").textContent));
+    await staff.click('[data-iq-action="contacted"]');
+    await staff.waitForFunction(() => /^Status\s*Contacted/.test(document.getElementById("iqFacts").textContent));
+    await staff.click('[data-iq-action="approved"]');
+    await staff.waitForFunction(() => /^Status\s*Approved by staff\.e2e@example\.org/.test(document.getElementById("iqFacts").textContent));
+    assert.equal(await staff.isDisabled('[data-iq-action="rejected"]'), true, "a decision is final");
+    const row = (await pool.query("select status, decided_by from inquiries where reference = $1", [reference])).rows[0];
+    assert.deepEqual(row, { status: "approved", decided_by: STAFF });
+    assert.equal((await pool.query("select count(*)::int n from bookings where customer_email = $1", [email])).rows[0].n, 0, "approving books nothing");
+    const audit = (await pool.query("select action from admin_audit_log where actor = $1 and entity in ('inquiry','client') order by at", [STAFF])).rows.map((r) => r.action);
+    assert.ok(["note", "approve"].every((a) => audit.includes(a)), audit.join(","));
+  });
+
+  await t.test("clients: one profile per e-mail, with history and notes", async () => {
+    await staff.click("#iqOpenClient");
+    await staff.waitForSelector('.admin-panel[data-panel="clients"]:not([hidden]) #clDetail:not([hidden])');
+    assert.equal(await staff.inputValue("#cl-email"), email);
+    assert.match(await staff.textContent("#clInquiries"), new RegExp(`${reference} · Recording · Approved`));
+    assert.match(await staff.textContent("#clNotes"), /Called back, wants March\./);
+    await staff.fill("#cl-instagram", "@anaband");
+    await staff.click("#clForm button[type=submit]");
+    await staff.waitForFunction(() => /Profile saved\./.test(document.getElementById("clDetailStatus").textContent));
+    assert.equal((await pool.query("select instagram from clients where email = $1", [email])).rows[0].instagram, "@anaband");
+    await staff.click("#clClose");
+    await staff.fill("#cl-search", "ana.e2e");
+    await staff.click("#clFilters button[type=submit]");
+    await staff.waitForFunction((e) => document.getElementById("clList").textContent.includes(e), email);
+    assert.deepEqual(staff.errors, []);
+  });
+
+  await t.test("removing someone from the allowlist ends the session", async () => {
+    // A session token is bound to the allowlist: a server with another list refuses it.
+    const other = await startTestServer({ repository: repo, admin: { ...admin, allowed: [OUTSIDER] } });
+    try {
+      const cookie = (await staff.context().cookies()).find((x) => x.name === "__Host-mrkll_admin");
+      const r = await fetch(`${other.base}/api/admin/agenda?view=settings`, { headers: { cookie: `${cookie.name}=${cookie.value}` } });
+      assert.equal(r.status, 401);
+    } finally {
+      await other.close();
+    }
+    await staff.click("#adminLogout");
+    await staff.waitForSelector("#adminLogin:not([hidden])");
+    await staff.context().close();
+  });
+});

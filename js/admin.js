@@ -15,7 +15,10 @@
     recording: "Recording (online)", hold: "Payment in progress", rental: "Studio rental", session: "Recording session (staff)", internal: "Internal use",
     staff: "Staff booking", maintenance: "Maintenance", closure: "Closure", holiday: "Public holiday",
   };
-  var ACTION_LABEL = { create: "added", update: "changed", cancel: "cancelled", contacted: "marked as contacted", confirm: "confirmed", decline: "declined" };
+  var ACTION_LABEL = {
+    create: "added", update: "changed", cancel: "cancelled", contacted: "marked as contacted", confirm: "confirmed", decline: "declined",
+    approve: "approved", reject: "rejected", note: "added a note to", erase: "erased the personal data of",
+  };
   // The editor and the change log use the stored kind: a staff recording
   // session is 'recording' there, listed in the agenda as 'session'.
   var FORM_KIND = { session: "recording" };
@@ -24,7 +27,7 @@
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-  var state = { month: null, entries: [], editing: null, pending: null, busy: false };
+  var state = { month: null, entries: [], editing: null, pending: null, busy: false, mode: "password" };
 
   // ---------- helpers ----------
   function todayLocal() {
@@ -105,11 +108,24 @@
     api("GET", "/api/admin/session").then(function (r) {
       if (r.status === 503) { show("off"); return; }
       if (r.status !== 200 || !r.json) { show("login"); status(errorText(r), "error"); return; }
-      if (r.json.authenticated) signedIn(r.json.name); else show("login");
+      if (r.json.authenticated) signedIn(r.json.name); else { setMode(r.json.mode); show("login"); }
     });
   }
 
+  // Supabase Auth (e-mail + password, staff allowlist) or the older studio
+  // password (name + password): the server decides, never the page.
+  function setMode(mode) {
+    state.mode = mode === "supabase" ? "supabase" : "password";
+    var supa = state.mode === "supabase";
+    $("alEmailField").hidden = !supa;
+    $("alNameField").hidden = supa;
+    $("al-email").required = supa;
+    $("al-name").required = !supa;
+    $("alPasswordLabel").textContent = supa ? "Password" : "Studio password";
+  }
+
   function signedIn(name) {
+    if (name.indexOf("@") > 0) setMode("supabase");
     $("adminUserName").textContent = name;
     show("app");
     state.month = state.month || todayLocal().slice(0, 7);
@@ -120,14 +136,16 @@
 
   $("adminLoginForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    var name = $("al-name").value.trim();
+    var supa = state.mode === "supabase";
+    var who = supa ? $("al-email").value.trim() : $("al-name").value.trim();
     var password = $("al-password").value;
-    if (!name || !password) { status("Enter your name and the studio password.", "error"); return; }
+    if (!who || !password) { status(supa ? "Enter your e-mail and password." : "Enter your name and the studio password.", "error"); return; }
     status("Signing in…");
-    api("POST", "/api/admin/session", { name: name, password: password }).then(function (r) {
+    var body = supa ? { email: who, password: password } : { name: who, password: password };
+    api("POST", "/api/admin/session", body).then(function (r) {
       $("al-password").value = "";
       if (r.status === 200 && r.json && r.json.authenticated) { status(""); signedIn(r.json.name); return; }
-      status(r.status === 401 ? "Wrong password." : errorText(r), "error");
+      status(r.status === 401 && !supa ? "Wrong password." : errorText(r), "error");
     });
   });
 
@@ -220,7 +238,9 @@
     if (!rows.length) { list.appendChild(el("li", "admin-hint", "No changes yet.")); return; }
     rows.forEach(function (a) {
       var s = a.summary || {};
-      var what = a.entity === "request"
+      var what = a.entity === "inquiry" ? "inquiry " + (s.reference || "")
+        : a.entity === "client" ? (s.inquiry ? "inquiry " + s.inquiry : "a client") + (a.action === "erase" ? " (" + (s.inquiries || 0) + " inquiries)" : "")
+        : a.entity === "request"
         ? (AUDIT_KIND[s.kind] || KIND_LABEL[s.kind] || s.kind || "") + " request " + (s.reference || "") + (s.booking ? " → booking " + s.booking : "") + (s.order ? " → order " + s.order : "") + (s.short_notice ? " (short-notice exception)" : "")
         : (AUDIT_KIND[s.kind] || KIND_LABEL[s.kind] || a.entity) + (s.reference ? " " + s.reference : "") + (s.reason ? " “" + s.reason + "”" : "");
       var when = s.start && s.end ? " (" + rangeLabel(s.start, s.end) + ")" : "";

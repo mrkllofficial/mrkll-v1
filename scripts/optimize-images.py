@@ -34,6 +34,7 @@ ICONS = (("favicon-32.png", 32), ("apple-touch-icon.png", 180), ("icon-192.png",
 PRESERVE = {
     "img-19-clothing-hero": {"jpeg": 92, "webp_source": "public/images/incoming/2026-12-20-clothing-page.webp"},
     "img-40-records-artist": {"jpeg": None, "webp": 80},
+    "img-22-rental-hero": {"jpeg": 90, "webp_source": "public/images/incoming/2026-12-20-rental-room.webp"},
 }
 
 

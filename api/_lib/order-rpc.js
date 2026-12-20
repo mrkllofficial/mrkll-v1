@@ -1,7 +1,8 @@
 "use strict";
 
-// Repository methods for Mixing & Mastering orders (migrations 6, 7, 10) and
-// WhatsApp booking requests (migration 9). One spec,
+// Repository methods for Mixing & Mastering orders (migrations 6, 7, 10),
+// WhatsApp booking requests (migration 9) and project inquiries / clients
+// (migration 14). One spec,
 // two implementations: Supabase RPC (api/_lib/db.js) and direct PostgreSQL
 // in tests (tests/helpers/pg-repository.js). Every SQL function returns one
 // value (jsonb, uuid, boolean or text).
@@ -65,6 +66,22 @@ const ORDER_METHODS = {
   mixConfirmRequest: ["mix_confirm_request", [["p_request", "uuid"], ["p_service_id", "text"], ["p_total_cents", "int"], ["p_name", "text"],
     ["p_email", "text"], ["p_phone", "text"], ["p_track", "text"], ["p_artist", "text"], ["p_link_days", "int"], ["p_actor", "text"]]],
   mixAdminCancelManual: ["mix_admin_cancel_manual", [["p_order", "uuid"], ["p_actor", "text"]]],
+  // migration 14 (project inquiries, clients, notes)
+  inquiryCreate: ["inquiry_create", [["p_submission", "uuid"], ["p_name", "text"], ["p_email", "text"], ["p_artist", "text"],
+    ["p_instagram", "text"], ["p_service", "text"], ["p_description", "text"], ["p_tracks", "int"], ["p_deadline", "date"],
+    ["p_links", "text[]"], ["p_budget", "text"], ["p_notes", "text"], ["p_consent", "boolean"], ["p_privacy_version", "text"],
+    ["p_content_hash", "text"], ["p_ip_hash", "text"], ["p_page", "text"]]],
+  inquiryEmailClaim: ["inquiry_email_claim", [["p_inquiry", "uuid"], ["p_kind", "text"], ["p_force", "boolean"]]],
+  inquiryEmailComplete: ["inquiry_email_complete", [["p_inquiry", "uuid"], ["p_kind", "text"], ["p_outcome", "text"],
+    ["p_provider_message_id", "text"], ["p_error", "text"]]],
+  inquiryAdminList: ["inquiry_admin_list", [["p_status", "text"], ["p_search", "text"], ["p_limit", "int"]]],
+  inquiryGet: ["inquiry_get", [["p_id", "uuid"]]],
+  inquirySetStatus: ["inquiry_set_status", [["p_id", "uuid"], ["p_status", "text"], ["p_note", "text"], ["p_actor", "text"]]],
+  clientAddNote: ["client_add_note", [["p_client", "uuid"], ["p_inquiry", "uuid"], ["p_body", "text"], ["p_actor", "text"]]],
+  clientAdminList: ["client_admin_list", [["p_search", "text"], ["p_limit", "int"]]],
+  clientGet: ["client_get", [["p_id", "uuid"]]],
+  clientUpdate: ["client_update", [["p_id", "uuid"], ["p_name", "text"], ["p_artist", "text"], ["p_instagram", "text"], ["p_actor", "text"]]],
+  clientErase: ["client_erase", [["p_id", "uuid"], ["p_actor", "text"]]],
 };
 
 // Positional arguments of a method, in spec order.

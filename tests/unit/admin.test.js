@@ -61,7 +61,7 @@ test("session token: signed, expires after 12 hours, bound to the password", asy
   const cfg = auth.getAdminConfig(env());
   const t0 = Date.parse("2026-12-12T10:00:00Z");
   const token = auth.createSessionToken("Carlo", cfg, t0);
-  assert.deepEqual(auth.verifySessionToken(token, cfg, t0 + 1000), { name: "Carlo", expiresAt: "2026-12-12T22:00:00.000Z" });
+  assert.deepEqual(auth.verifySessionToken(token, cfg, t0 + 1000), { name: "Carlo", mode: "password", expiresAt: "2026-12-12T22:00:00.000Z" });
   assert.equal(auth.verifySessionToken(token, cfg, t0 + 12 * 3600 * 1000), null, "expired");
   const [payload, sig] = token.split(".");
   const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(payload, "base64url")), n: "Mallory" })).toString("base64url");

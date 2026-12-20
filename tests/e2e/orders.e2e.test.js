@@ -188,12 +188,12 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
   await t.test("staff: the WhatsApp request is confirmed as an order without payment; the private link is shared; the customer can upload", async () => {
     const staff = await open();
     staff.on("dialog", (d) => d.accept());
-    await staff.goto(`${staff.base}/studio-admin.html`);
+    await staff.goto(`${staff.base}/studio-admin.html#pending`);
     await staff.waitForSelector("#adminLogin:not([hidden])");
     await staff.fill("#al-name", "Tech");
     await staff.fill("#al-password", PASSWORD);
     await staff.click("#adminLoginForm button[type=submit]");
-    await staff.waitForSelector("#rqList tr");
+    await staff.waitForSelector('.admin-panel[data-panel="pending"]:not([hidden]) #rqList tr'); // opened on the Pending requests tab
     await staff.fill("#rq-search", mixRequestRef);
     await staff.click("#rqFilters button[type=submit]");
     await staff.waitForFunction((r) => { const rows = document.querySelectorAll("#rqList tr"); return rows.length === 1 && rows[0].textContent.includes(r); }, mixRequestRef);
@@ -221,6 +221,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     created.push(order.id);
     assert.deepEqual([order.status, order.payment_method, order.paid_at, order.amount_paid_cents, order.confirmed_by], ["confirmed", "manual", null, null, "Tech"]);
     // The order list shows it as confirmed by staff, never as paid.
+    await staff.click('.admin-tab[data-tab="approved"]'); // orders sit with the approved bookings
     await staff.click("#orRefresh");
     await staff.waitForFunction((r) => document.getElementById("orList").textContent.includes(r), order.reference);
     const listed = await staff.textContent(`#orList tr:has-text("${order.reference}")`);
@@ -346,7 +347,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
   await t.test("staff: the order appears, files are checked, production starts by hand (customer e-mailed)", async () => {
     const page = await open();
     page.on("dialog", (d) => d.accept());
-    await page.goto(`${page.base}/studio-admin.html`);
+    await page.goto(`${page.base}/studio-admin.html#approved`);
     await page.waitForSelector("#adminLogin:not([hidden])");
     await page.fill("#al-name", "Tech");
     await page.fill("#al-password", PASSWORD);
@@ -426,7 +427,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
 
     const staff = await open();
     staff.on("dialog", (d) => d.accept());
-    await staff.goto(`${staff.base}/studio-admin.html`);
+    await staff.goto(`${staff.base}/studio-admin.html#approved`);
     await staff.waitForSelector("#adminLogin:not([hidden])");
     await staff.fill("#al-name", "Tech");
     await staff.fill("#al-password", PASSWORD);
