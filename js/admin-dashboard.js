@@ -1,8 +1,11 @@
 /* MRKLL — staff area navigation and panels (studio-admin.html, /admin).
  *
- * Tabs: Overview, Pending requests (project inquiries + WhatsApp requests),
+ * Tabs: Overview, Pending requests (WhatsApp requests [+ project inquiries]),
  * Approved bookings (+ Mixing & Mastering orders), Calendar (month / week /
- * day + the agenda list), Clients, Settings. Every figure comes from the
+ * day + the agenda list), [Clients], Settings.
+ * [ ]: CRM only (migration 14), shown when the server says features.crm;
+ * off in the first public version (inquiries arrive by e-mail), so those
+ * parts stay hidden and are never requested — no error cards. Every figure comes from the
  * server (/api/admin/agenda) after the staff session is checked there:
  * nothing is invented or cached here. The agenda, WhatsApp requests and
  * orders keep their own scripts (admin.js, admin-requests.js, admin-orders.js).
@@ -123,8 +126,21 @@
   }
 
   // ---------- tabs ----------
+  var CRM_TABS = ["clients"];
+  function applyFeatures(features) {
+    state.crm = Boolean(features && features.crm === true);
+    Array.prototype.forEach.call(document.querySelectorAll("[data-crm]"), function (n) {
+      if (n.classList.contains("admin-panel")) return; // panels are shown by activate()
+      n.hidden = !state.crm;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-crm-off]"), function (n) { n.hidden = state.crm; });
+    // The website upload portal for Mix & Master files (off: MRKLL sends the link on WhatsApp).
+    var portal = Boolean(features && features.uploadPortal === true);
+    Array.prototype.forEach.call(document.querySelectorAll("[data-portal]"), function (n) { n.hidden = !portal; });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-portal-off]"), function (n) { n.hidden = portal; });
+  }
   function activate(tab, opts) {
-    if (TABS.indexOf(tab) < 0) tab = "overview";
+    if (TABS.indexOf(tab) < 0 || (!state.crm && CRM_TABS.indexOf(tab) >= 0)) tab = "overview";
     state.tab = tab;
     Array.prototype.forEach.call(document.querySelectorAll(".admin-panel"), function (p) { p.hidden = p.getAttribute("data-panel") !== tab; });
     Array.prototype.forEach.call(document.querySelectorAll(".admin-tab"), function (t) {
@@ -132,7 +148,7 @@
     });
     if (!(opts && opts.keepHash) && window.history && window.history.replaceState) window.history.replaceState(null, "", "#" + tab);
     if (tab === "overview") loadOverview();
-    if (tab === "pending") loadInquiries();
+    if (tab === "pending" && state.crm) loadInquiries();
     if (tab === "approved") loadApproved();
     if (tab === "calendar") loadCalendar();
     if (tab === "clients") loadClients();
@@ -140,7 +156,8 @@
   }
   function route() {
     var h = (window.location.hash || "").slice(1);
-    var m = /^(inquiry|client)=([0-9a-f-]{36})$/i.exec(h);
+    var m = state.crm ? /^(inquiry|client)=([0-9a-f-]{36})$/i.exec(h) : null;
+    if (!state.crm && /^(inquiry|client)=/i.test(h)) h = "";
     if (m && m[1] === "inquiry") { activate("pending", { keepHash: true }); openInquiry(m[2]); return; }
     if (m && m[1] === "client") { activate("clients", { keepHash: true }); openClient(m[2]); return; }
     activate(h || "overview", { keepHash: !h });
@@ -149,13 +166,23 @@
     t.addEventListener("click", function (ev) { ev.preventDefault(); activate(t.getAttribute("data-tab")); });
   });
   window.addEventListener("hashchange", function () { if (state.started) route(); });
-  document.addEventListener("mrkll:admin-signed-in", function () {
+  document.addEventListener("mrkll:admin-signed-in", function (ev) {
+    applyFeatures(ev.detail && ev.detail.features);
     state.started = true;
     route();
     refreshPendingCount();
   });
 
+  // The tab badge: pending inquiries with the CRM, else open WhatsApp requests.
   function refreshPendingCount() {
+    if (!state.crm) {
+      api("GET", "/api/admin/agenda?view=requests&status=open").then(function (r) {
+        var rc = r.status === 200 && r.json ? r.json.counts || {} : {};
+        var n = (rc.prepared || 0) + (rc.contacted || 0);
+        $("tabPendingCount").textContent = n ? String(n) : "";
+      });
+      return;
+    }
     api("GET", "/api/admin/agenda?view=inquiries&status=pending").then(function (r) {
       var c = r.status === 200 && r.json ? (r.json.counts || {}).pending || 0 : 0;
       $("tabPendingCount").textContent = c ? String(c) : "";
@@ -178,15 +205,18 @@
     var t = today();
     var list = $("ovCards");
     list.setAttribute("aria-busy", "true");
+    var none = Promise.resolve(null);
     Promise.all([
-      api("GET", "/api/admin/agenda?view=inquiries"),
+      state.crm ? api("GET", "/api/admin/agenda?view=inquiries") : none,
       api("GET", "/api/admin/agenda?view=requests&status=open"),
       api("GET", "/api/admin/agenda?from=" + t + "&to=" + addDays(t, 7)),
     ]).then(function (rs) {
       list.removeAttribute("aria-busy");
       list.textContent = "";
       var iq = rs[0], rq = rs[1], ag = rs[2];
-      if (iq.status === 200 && iq.json) {
+      if (!iq) {
+        // CRM off: inquiries arrive by e-mail, nothing to count here.
+      } else if (iq.status === 200 && iq.json) {
         var c = iq.json.counts || {};
         card(list, "Pending inquiries", String(c.pending || 0), null, "pending");
         card(list, "Contacted, awaiting decision", String(c.contacted || 0), null, "pending");
@@ -652,6 +682,7 @@
       fact(dl, "Sign-in", s.signIn);
       fact(dl, "E-mail provider", s.emailProvider);
       fact(dl, "Sender address", s.senderAddress);
+      if (s.inquiries) fact(dl, "Project inquiries", s.inquiries);
       fact(dl, "Inquiry notifications", s.inquiryNotifications);
       fact(dl, "Online payments", s.onlinePayments);
       fact(dl, "Time zone", s.timezone);

@@ -12,8 +12,10 @@
        is audited and never skips those checks);
      - Mix & Master: confirm the order without online payment
        (/api/admin/orders "confirm_request"): status "confirmed", nothing
-       recorded as paid, and a private upload link to share by WhatsApp or
-       e-mail. */
+       recorded as paid. With the upload portal off (the first public
+       version) no link is made: staff send the customer the link for the
+       files on WhatsApp; with it on, a private upload link to share by
+       WhatsApp or e-mail. */
 (function () {
   "use strict";
 
@@ -23,7 +25,7 @@
   var STATUS = { prepared: "Pending", contacted: "Contacted", confirmed: "Confirmed", declined: "Declined", cancelled: "Withdrawn", expired: "Expired" };
   var KIND = { recording: "Recording", rental: "Studio rental", mix: "Mix & Master", project: "Project" };
   var ORDERS = window.MrkllOrders || { SERVICES: {} };
-  var state = { status: "open", current: null, busy: false };
+  var state = { status: "open", current: null, busy: false, portal: false };
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -284,10 +286,11 @@
     var totalCents = Math.round(Number($("rq-total").value) * 100);
     if (!(totalCents > 0)) { say("rqDetailStatus", "Confirm the total.", "error"); return; }
     var serviceId = $("rq-service").value;
-    var send = $("rq-send").checked;
+    var send = state.portal && $("rq-send").checked;
     if (!window.confirm("Confirm order " + q.reference + " — " + (ORDERS.SERVICES[serviceId] ? ORDERS.SERVICES[serviceId].name : serviceId) + ", " + euros(totalCents) + " VAT included?\n\n" +
       "The order becomes “Confirmed — awaiting files”. Nothing is recorded as paid: payment is arranged directly with the customer." +
-      (send ? "\nThe upload link is e-mailed to " + email + "." : "\nThe upload link is shown here for you to share."))) return;
+      (!state.portal ? "\nNo upload link is made on the website: send the customer the link for the files on WhatsApp yourself."
+        : send ? "\nThe upload link is e-mailed to " + email + "." : "\nThe upload link is shown here for you to share."))) return;
     state.busy = true;
     say("rqDetailStatus", "Confirming the order…");
     api("POST", "/api/admin/orders", {
@@ -300,6 +303,13 @@
       var res = r.json;
       state.current = res.request || state.current;
       render(state.current);
+      if (res.filesBy === "whatsapp") {
+        $("rqLinkBox").hidden = true;
+        say("rqDetailStatus", "Order " + (res.order ? res.order.reference : "") + " confirmed — awaiting files. Now contact the customer on WhatsApp and send them the link for their files.", "ok");
+        list(true);
+        document.dispatchEvent(new CustomEvent("mrkll:orders-changed"));
+        return;
+      }
       showLink(res, name, $("rq-ophone").value.trim() || (res.order && res.order.customerPhone) || "");
       var mailed = res.emailed === "sent" || res.emailed === "skipped"; // skipped: already sent before
       say("rqDetailStatus", "Order " + (res.order ? res.order.reference : "") + " confirmed — awaiting files." +
@@ -351,5 +361,8 @@
   $("rqFilters").addEventListener("submit", function (ev) { ev.preventDefault(); list(); });
   $("rqRefresh").addEventListener("click", function () { list(); });
   $("rqClose").addEventListener("click", function () { $("rqDetail").hidden = true; state.current = null; });
-  document.addEventListener("mrkll:admin-signed-in", function () { list(); });
+  document.addEventListener("mrkll:admin-signed-in", function (ev) {
+    state.portal = Boolean(ev.detail && ev.detail.features && ev.detail.features.uploadPortal === true);
+    list();
+  });
 })();

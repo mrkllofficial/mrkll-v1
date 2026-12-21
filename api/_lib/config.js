@@ -114,8 +114,28 @@ function getEmailConfig(env = process.env) {
   };
 }
 
+// Project inquiries (Contact and Records forms). "email" (default): sent by
+// e-mail only, nothing stored. "crm": saved in the CRM tables first, which
+// need migration 14 — not part of the first public version, kept for later.
+function inquiryStorage(env = process.env) {
+  return String(env.INQUIRY_STORAGE || "").trim().toLowerCase() === "crm" ? "crm" : "email";
+}
+const crmEnabled = (env = process.env) => inquiryStorage(env) === "crm";
+
+// The website's own upload portal for Mixing & Mastering files (upload.html,
+// Google Drive). Off unless MIX_UPLOAD_PORTAL=enabled: in the first public
+// version MRKLL contacts the customer on WhatsApp and personally sends a
+// link for the files, so the website creates, e-mails and accepts no upload
+// link. The code is kept for later.
+function uploadPortalEnabled(env = process.env) {
+  return String(env.MIX_UPLOAD_PORTAL || "").trim().toLowerCase() === "enabled";
+}
+
 module.exports = {
   ConfigError,
+  inquiryStorage,
+  crmEnabled,
+  uploadPortalEnabled,
   requireEnv,
   getSupabaseConfig,
   getSiteConfig,

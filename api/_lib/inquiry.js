@@ -1,7 +1,27 @@
 "use strict";
 
 // POST /api/contact?op=inquiry — public project inquiry (Contact and Records
-// forms). Migration 14.
+// forms).
+//
+// Two modes (INQUIRY_STORAGE, api/_lib/config.js):
+//
+// E-MAIL MODE (default, the first public version — needs no migration 14):
+//   1. the same checks as below (origin, honeypot, fill time, limits,
+//      validation, consent);
+//   2. the inquiry is e-mailed to the studio inbox (Brevo), reply-to set to
+//      the sender. Nothing is stored except the duplicate record (table
+//      email_notifications, migration 3: a hash and a delivery status, no
+//      personal data). If this e-mail is not accepted by Brevo the visitor
+//      is told it was NOT sent (503): success is never shown without it;
+//   3. the approved receipt e-mail goes to the visitor (best effort, its
+//      outcome is reported as confirmation: "accepted" | "not_sent").
+//   Duplicates: the same e-mail address, service and description on the same
+//   day (Barcelona time) is sent once; a repeat is answered from the record
+//   (duplicate: true), or 409 REQUEST_IN_PROGRESS while the first is being
+//   sent. A failed send can be retried by the visitor.
+//   200 { sent: true, saved: false, reference: null, duplicate, confirmation }
+//
+// CRM MODE (INQUIRY_STORAGE=crm, needs migration 14 — not active):
 //
 // Order, never changed:
 //   1. checks: allowed origin, honeypot, minimum fill time, in-memory limit,
@@ -22,12 +42,14 @@
 // 200 { saved: true, reference, duplicate, confirmation: "accepted" | "not_sent" }
 // 400 INVALID_INPUT {fields} | CONSENT_REQUIRED | REQUEST_NOT_ACCEPTED
 // 403 ORIGIN_NOT_ALLOWED  405  413  415  429 RATE_LIMITED
-// 503 INQUIRIES_NOT_INSTALLED (migration 14 not applied) | SERVICE_UNAVAILABLE
+// 503 INQUIRIES_NOT_INSTALLED (CRM mode without migration 14) | SERVICE_UNAVAILABLE
+// 409 REQUEST_IN_PROGRESS (e-mail mode: the same inquiry is being sent)
 
 const crypto = require("crypto");
 const { sendJson, sendError, allowMethods, log } = require("./http");
 const { readJsonBody, BodyError } = require("./body");
-const { getSiteConfig, getIpSalt, getEmailConfig, EMAIL_RE } = require("./config");
+const { getSiteConfig, getIpSalt, getEmailConfig, EMAIL_RE, crmEnabled } = require("./config");
+const { createDedup, DEDUP_TIMEOUT_MS } = require("./email-dedup");
 const { sendBrevoEmail } = require("./brevo");
 const { createRateLimiter } = require("./rate-limit");
 const security = require("./security");
@@ -244,6 +266,87 @@ async function deliverInquiryEmails({ repository, inquiry, env, getEmail, sendEm
   return outcome;
 }
 
+// E-mail mode: the studio e-mail first (it decides success), then the
+// receipt to the visitor. See the header for the answers.
+async function sendInquiryByEmail({ res, d, env, getEmail, sendEmail, getRepository, siteUrl, nowMs, dedupTimeoutMs }) {
+  let config;
+  try {
+    config = getEmail();
+  } catch (error) {
+    log("error", "inquiry_email_config_error", { message: error && error.message });
+    return sendError(res, 503, "SERVICE_UNAVAILABLE", "Your inquiry could not be sent right now. Nothing was sent.");
+  }
+
+  const dedup = createDedup(getRepository, contentHash(d), `${d.service}:${madridToday(nowMs)}`, dedupTimeoutMs, "inquiry");
+  const claimed = dedup ? await dedup.claim("studio") : null;
+  if (claimed === false) {
+    const studioStatus = await dedup.status("studio");
+    if (studioStatus === "sent") {
+      const ackStatus = await dedup.status("ack");
+      log("info", "inquiry_duplicate", { service: d.service, mode: "email" });
+      return sendJson(res, 200, { sent: true, saved: false, reference: null, duplicate: true, confirmation: ackStatus === "sent" ? "accepted" : "not_sent" });
+    }
+    log("info", "inquiry_in_progress", { service: d.service, status: studioStatus });
+    return sendError(res, 409, "REQUEST_IN_PROGRESS",
+      "Your inquiry is still being sent. Please wait a few seconds before trying again.", {}, { "Retry-After": "5" });
+  }
+
+  const inquiry = { ...d, id: null, reference: null };
+  const internal = mails.internalNotification({
+    inquiry,
+    serviceLabel: INQUIRY_SERVICES[d.service] || d.service,
+    budgetLabel: d.budget ? BUDGETS[d.budget] : null,
+    submittedAt: submittedLabel(nowMs),
+    adminUrl: null,
+    siteUrl,
+  });
+  try {
+    const sent = await sendEmail({
+      apiKey: config.apiKey,
+      sender: config.sender,
+      to: notificationRecipient(env, config),
+      replyTo: { email: d.email, name: d.name },
+      subject: internal.subject,
+      html: internal.html,
+      text: internal.text,
+      tags: ["inquiry", "internal_notification"],
+    });
+    if (claimed) await dedup.complete("studio", true, sent && sent.messageId);
+  } catch (error) {
+    log("error", "inquiry_send_failed", { service: d.service, status: error && error.status, hint: error && (error.hint || error.code) });
+    if (claimed) await dedup.complete("studio", false, null, (error && (error.hint || error.code)) || "send_failed");
+    return sendError(res, 503, "SERVICE_UNAVAILABLE", "Your inquiry could not be sent right now. Nothing was sent.");
+  }
+
+  // The studio has it: from here on the answer is a success.
+  let confirmation = "not_sent";
+  const ackClaimed = dedup ? await dedup.claim("ack") : null;
+  if (ackClaimed !== false) {
+    const receipt = mails.clientConfirmation({ siteUrl });
+    try {
+      const sent = await sendEmail({
+        apiKey: config.apiKey,
+        sender: config.sender,
+        to: { email: d.email, name: d.name },
+        replyTo: config.studio,
+        subject: receipt.subject,
+        html: receipt.html,
+        text: receipt.text,
+        tags: ["inquiry", "client_confirmation"],
+      });
+      confirmation = "accepted";
+      if (ackClaimed) await dedup.complete("ack", true, sent && sent.messageId);
+    } catch (error) {
+      log("warn", "inquiry_receipt_failed", { service: d.service, status: error && error.status, hint: error && (error.hint || error.code) });
+      if (ackClaimed) await dedup.complete("ack", false, null, (error && (error.hint || error.code)) || "send_failed");
+    }
+  } else if ((await dedup.status("ack")) === "sent") {
+    confirmation = "accepted";
+  }
+  log("info", "inquiry_sent", { service: d.service, mode: "email", confirmation });
+  return sendJson(res, 200, { sent: true, saved: false, reference: null, duplicate: false, confirmation });
+}
+
 const KNOWN_ERRORS = {
   INQUIRY_INVALID: [400, "INVALID_INPUT", "Please check the form."],
   INQUIRY_CONSENT_REQUIRED: [400, "CONSENT_REQUIRED", "Please confirm that you have read the privacy notice."],
@@ -264,6 +367,7 @@ function createInquiryHandler({
   instanceSalt = crypto.randomBytes(32).toString("hex"),
   minFillMs = MIN_FILL_MS,
   now = () => Date.now(),
+  dedupTimeoutMs = DEDUP_TIMEOUT_MS,
 } = {}) {
   return async function inquiry(req, res) {
     if (!allowMethods(req, res, ["POST"])) return;
@@ -305,6 +409,12 @@ function createInquiryHandler({
     if (!instance.allowed) {
       return sendError(res, 429, "RATE_LIMITED", "Too many inquiries right now. Please try again later.", {},
         { "Retry-After": String(instance.retryAfterSeconds) });
+    }
+
+    if (!crmEnabled(env)) {
+      return sendInquiryByEmail({
+        res, d: result.data, env, getEmail, sendEmail, getRepository, siteUrl: site.siteUrl, nowMs: t, dedupTimeoutMs,
+      });
     }
 
     let ipHash = null;
@@ -355,6 +465,6 @@ function createInquiryHandler({
 }
 
 module.exports = {
-  createInquiryHandler, validateInquiry, deliverInquiryEmails, contentHash, notificationRecipient,
+  createInquiryHandler, validateInquiry, deliverInquiryEmails, sendInquiryByEmail, contentHash, notificationRecipient,
   INQUIRY_SERVICES, BUDGETS, PRIVACY_VERSION, KINDS,
 };

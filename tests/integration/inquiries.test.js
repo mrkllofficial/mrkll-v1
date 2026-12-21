@@ -21,8 +21,10 @@ const { createAvailabilityHandler } = require("../../api/availability");
 const DB_URL = process.env.TEST_DATABASE_URL;
 const EMAIL = { apiKey: "xkeysib-test", sender: { email: "studios@mrkll.com", name: "MRKLL Studios" }, studio: { email: "inbox@example.org", name: "MRKLL Studios" } };
 
-test("project inquiries against the real database", { skip: !DB_URL && "TEST_DATABASE_URL not set" }, async (t) => {
+test("project inquiries against the real database (CRM mode, migration 14)", { skip: !DB_URL && "TEST_DATABASE_URL not set" }, async (t) => {
   const pool = createPool(DB_URL);
+  const installed = (await pool.query("select to_regclass('public.inquiries') is not null ok")).rows[0].ok;
+  if (!installed) { t.skip("CRM mode: migration 14 not applied to the test database"); await pool.end(); return; }
   const repo = createPgRepository(pool);
   const owner = new (require("pg").Pool)({ connectionString: DB_URL, max: 1 });
   const startedAt = new Date();
@@ -51,10 +53,10 @@ test("project inquiries against the real database", { skip: !DB_URL && "TEST_DAT
     contact: async (req, res) => { res.statusCode = 500; res.end(); },
     request: async (req, res) => { res.statusCode = 500; res.end(); },
     inquiry: createInquiryHandler({
-      env: {}, getSite: site, getSalt: () => "i".repeat(40), getEmail: () => EMAIL, sendEmail, getRepository: () => repo,
+      env: { INQUIRY_STORAGE: "crm" }, getSite: site, getSalt: () => "i".repeat(40), getEmail: () => EMAIL, sendEmail, getRepository: () => repo,
     }),
   });
-  const env = { ...(await staffEnv("staff password", { secret: "q".repeat(40) })), SUPABASE_URL: "https://ref.supabase.co", SUPABASE_SECRET_KEY: "sb_secret_x" };
+  const env = { ...(await staffEnv("staff password", { secret: "q".repeat(40) })), INQUIRY_STORAGE: "crm", SUPABASE_URL: "https://ref.supabase.co", SUPABASE_SECRET_KEY: "sb_secret_x" };
   const agenda = createAgendaHandler({ env, getSite: site, getRepository: () => repo, getEmail: () => EMAIL, sendEmail });
   const cookie = signedInCookie(env);
   const staffGet = (query) => invoke(agenda, { method: "GET", query, headers: { cookie } });

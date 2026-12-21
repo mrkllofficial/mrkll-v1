@@ -24,6 +24,9 @@ const DB_URL = process.env.TEST_DATABASE_URL;
 const LINK_SECRET = "order-link-secret-for-tests-only-0123456789";
 const md5 = (b) => crypto.createHash("md5").update(b).digest("hex");
 
+// The website upload portal is off by default (MIX_UPLOAD_PORTAL); these tests cover it switched on.
+const PORTAL_ON = { MIX_UPLOAD_PORTAL: "enabled" };
+
 test("upload completion: ownership is decided by the server only", { skip: !DB_URL && "TEST_DATABASE_URL not set" }, async (t) => {
   const pool = createPool(DB_URL);
   const repo = createPgRepository(pool);
@@ -43,7 +46,7 @@ test("upload completion: ownership is decided by the server only", { skip: !DB_U
   const status = createMixOrderStatusHandler({ getRepository: () => repo, getStripe: () => stripe, getSite: site, getSecret: () => LINK_SECRET });
   const upload = createOrderUploadHandler({
     getRepository: () => repo, getDrive: () => drive, getSite: site, getSecret: () => LINK_SECRET,
-    getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: {},
+    getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: PORTAL_ON,
   });
   const { stripe: sdk } = ev.stripeForWebhook();
   const webhook = createWebhookHandler({
@@ -199,7 +202,7 @@ test("upload completion: ownership is decided by the server only", { skip: !DB_U
     };
     const racingUpload = createOrderUploadHandler({
       getRepository: () => racingRepo, getDrive: () => drive, getSite: site, getSecret: () => LINK_SECRET,
-      getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: {},
+      getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: PORTAL_ON,
     });
     const second = await postJson(racingUpload, { token: A.token, action: "complete", fileId: a.fileId, uploadUrl: a.uploadUrl, md5: md5(a.bytes) });
     assert.ok(raced, "the race was exercised");

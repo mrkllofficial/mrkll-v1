@@ -854,3 +854,14 @@ test("privacy notice: its own page, linked in every footer and from both inquiry
   for (const p of ["contact.html", "records.html"]) assert.match(read(p), /name="consent" required>[\s\S]{0,60}<a class="text-link" href="privacy\.html">privacy notice<\/a>/, p);
   assert.ok(read("sitemap.xml").includes("<loc>https://mrkll.com/privacy.html</loc>"));
 });
+
+test("Mix & Master: the manual file process is stated, no automatic upload is promised", () => {
+  for (const page of ["mixing.html", "mixing-beat-vocals.html", "mixing-full-stems.html", "mastering.html", "order.html"]) {
+    const text = read(page).replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    assert.match(text, /contacts you on WhatsApp and personally sends you a private link for your files|on WhatsApp and personally sends you a private link for your files/, page);
+    assert.doesNotMatch(text, /upload page|upload your files|automatic(ally)? upload|Google Drive/i, page);
+  }
+  for (const page of ["mixing-beat-vocals.html", "mixing-full-stems.html", "mastering.html"]) {
+    assert.match(read(page), /nothing is uploaded through this website/, page);
+  }
+});

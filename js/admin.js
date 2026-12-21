@@ -116,17 +116,18 @@
     api("GET", "/api/admin/session").then(function (r) {
       if (r.status === 503) { show("off"); return; }
       if (r.status !== 200 || !r.json) { show("login"); status(errorText(r), "error"); return; }
-      if (r.json.authenticated) signedIn(r.json.name); else show("login");
+      if (r.json.authenticated) signedIn(r.json.name, r.json.features); else show("login");
     });
   }
 
-  function signedIn(name) {
+  // features: { crm } from the server (the CRM sections are off unless it says so).
+  function signedIn(name, features) {
     $("adminUserName").textContent = name;
     show("app");
     state.month = state.month || todayLocal().slice(0, 7);
     load();
     // Other staff panels (js/admin-orders.js) start when a session exists.
-    document.dispatchEvent(new CustomEvent("mrkll:admin-signed-in", { detail: { name: name } }));
+    document.dispatchEvent(new CustomEvent("mrkll:admin-signed-in", { detail: { name: name, features: features || {} } }));
   }
 
   $("adminLoginForm").addEventListener("submit", function (ev) {
@@ -137,7 +138,7 @@
     status("Signing in…");
     api("POST", "/api/admin/session", { username: username, password: password }).then(function (r) {
       $("al-password").value = "";
-      if (r.status === 200 && r.json && r.json.authenticated) { status(""); signedIn(r.json.name); return; }
+      if (r.status === 200 && r.json && r.json.authenticated) { status(""); signedIn(r.json.name, r.json.features); return; }
       status(errorText(r), "error");
     });
   });

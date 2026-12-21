@@ -27,6 +27,9 @@ const DB_URL = process.env.TEST_DATABASE_URL;
 const LINK_SECRET = "order-link-secret-for-tests-only-0123456789";
 const md5 = (b) => crypto.createHash("md5").update(b).digest("hex");
 
+// The website upload portal is off by default (MIX_UPLOAD_PORTAL); these tests cover it switched on.
+const PORTAL_ON = { MIX_UPLOAD_PORTAL: "enabled" };
+
 test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DATABASE_URL not set" }, async (t) => {
   const pool = createPool(DB_URL);
   const repo = createPgRepository(pool);
@@ -53,12 +56,12 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
   const env = await staffEnv("staff password", { secret: "b".repeat(40) });
   const agenda = createAgendaHandler({ env, getSite: site, getRepository: () => repo });
   const admin = createAdminOrdersHandler({
-    env, getSite: site, getRepository: () => repo, getSecret: () => LINK_SECRET,
+    env: { ...env, ...PORTAL_ON }, getSite: site, getRepository: () => repo, getSecret: () => LINK_SECRET,
     getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, getDrive: () => drive,
   });
   const upload = createOrderUploadHandler({
     getRepository: () => repo, getDrive: () => drive, getSite: site, getSecret: () => LINK_SECRET,
-    getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: {},
+    getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: PORTAL_ON,
   });
   const availability = createAvailabilityHandler({ getRepository: () => repo });
   const cookie = signedInCookie(env);
@@ -307,5 +310,29 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
     }
     assert.equal((await owner.query("select count(*)::int as c from bookings")).rows[0].c, bookingsBefore, "no booking created by a request");
     assert.equal((await owner.query("select count(*)::int as c from mix_orders")).rows[0].c, ordersBefore, "no order (and no charge) created by a request");
+  });
+
+  await t.test("Mix & Master with the website upload portal off (the default): confirmed, no link made or e-mailed, uploads refused", async () => {
+    const adminOff = createAdminOrdersHandler({
+      env, getSite: site, getRepository: () => repo, getSecret: () => LINK_SECRET,
+      getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, getDrive: () => drive,
+    });
+    const uploadOff = createOrderUploadHandler({
+      getRepository: () => repo, getDrive: () => drive, getSite: site, getSecret: () => LINK_SECRET,
+      getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: {},
+    });
+    const m = await register200({ kind: "mix", serviceId: "mix-stems" });
+    const mailsBefore = mailer.sent.length;
+    const ok = await postJson(adminOff, { action: "confirm_request", requestId: m.row.id, serviceId: "mix-stems", totalCents: m.row.gross_cents,
+      name: "Off Portal", email: "off@example.com", sendEmail: true }, { headers: { cookie } });
+    assert.equal(ok.status, 200, JSON.stringify(ok.json));
+    assert.equal(ok.json.order.status, "confirmed");
+    assert.equal(ok.json.order.paidAt, null, "never recorded as paid");
+    assert.deepEqual([ok.json.uploadUrl, ok.json.emailed, ok.json.filesBy], [null, null, "whatsapp"]);
+    assert.equal(mailer.sent.length, mailsBefore, "no upload e-mail even when asked");
+    const renew = await postJson(adminOff, { action: "link", id: ok.json.order.id, mode: "renew" }, { headers: { cookie } });
+    assert.deepEqual([renew.status, renew.json.error.code], [409, "UPLOADS_OFF"]);
+    const up = await postJson(uploadOff, { op: "status", token: "x".repeat(43) });
+    assert.deepEqual([up.status, up.json.error.code], [404, "UPLOADS_OFF"]);
   });
 });

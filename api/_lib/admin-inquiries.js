@@ -2,6 +2,9 @@
 
 // Staff API for project inquiries and clients (migration 14), served by
 // /api/admin/agenda (the Hobby plan allows at most 12 Vercel Functions).
+// Only with the CRM on (INQUIRY_STORAGE=crm, api/_lib/config.js); otherwise
+// every CRM view and action answers 404 CRM_DISABLED (first public version:
+// inquiries are e-mailed only). ?view=settings is always served.
 // The staff session is checked by the caller before anything here runs;
 // every write also needs the site origin (checked by the caller).
 //
@@ -22,7 +25,7 @@
 
 const { sendJson, sendError, log } = require("./http");
 const security = require("./security");
-const { getEmailConfig, EMAIL_RE } = require("./config");
+const { getEmailConfig, EMAIL_RE, crmEnabled } = require("./config");
 const { onlinePaymentsEnabled } = require("./payments-gate");
 const { sendBrevoEmail } = require("./brevo");
 const { deliverInquiryEmails, KINDS } = require("./inquiry");
@@ -70,6 +73,7 @@ function settingsView(env, session) {
     signIn: "Username and password checked on the server (ADMIN_USERNAME, ADMIN_PASSWORD_HASH)",
     emailProvider: email ? "Brevo API key set" : "Not configured (BREVO_API_KEY missing)",
     senderAddress: env.BREVO_SENDER_EMAIL ? "Set (BREVO_SENDER_EMAIL)" : "Default sender (studios@mrkll.com)",
+    inquiries: crmEnabled(env) ? "Saved in the CRM (migration 14), then e-mailed" : "E-mailed to the studio inbox only (CRM off, nothing stored)",
     inquiryNotifications: notify && EMAIL_RE.test(notify) ? "Set (INQUIRY_NOTIFICATION_EMAIL)"
       : env.STUDIO_NOTIFICATION_EMAIL ? "Studio inbox (STUDIO_NOTIFICATION_EMAIL)" : "Default studio inbox",
     onlinePayments: onlinePaymentsEnabled(env) ? "Enabled" : "Off (WhatsApp and manual confirmation only)",
@@ -79,11 +83,16 @@ function settingsView(env, session) {
 }
 
 // Returns true when the GET was handled.
+const CRM_ACTIONS = new Set(["inquiry_status", "note", "inquiry_email_retry", "client_update", "client_erase"]);
+const crmDisabled = (res) => sendError(res, 404, "CRM_DISABLED", "Inquiries and clients are not part of this version: inquiries arrive by e-mail.");
+
 async function handleGet(q, { res, repository, session, env }) {
   try {
     if (q.view === "settings") {
       return sendJson(res, 200, { staff: session.name, settings: settingsView(env, session) }), true;
     }
+    const crmRequest = q.view === "inquiries" || q.view === "clients" || q.inquiry !== undefined || q.client !== undefined;
+    if (crmRequest && !crmEnabled(env)) return crmDisabled(res), true;
     if (q.view === "inquiries") {
       const status = q.status || null;
       if (status && !STATUSES.has(status)) return sendError(res, 400, "INVALID_INPUT", "Unknown filter."), true;
@@ -115,6 +124,7 @@ async function handleGet(q, { res, repository, session, env }) {
 // Returns true when the POST was handled.
 async function handlePost(body, { res, repository, session, env, site, getEmail, sendEmail, now }) {
   const actor = session.name;
+  if (CRM_ACTIONS.has(body.action) && !crmEnabled(env)) return crmDisabled(res), true;
   try {
     if (body.action === "inquiry_status") {
       if (!security.isUuid(body.id) || !["contacted", "approved", "rejected"].includes(body.status)) {

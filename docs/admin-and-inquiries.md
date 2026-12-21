@@ -5,6 +5,20 @@ public inquiry form (Contact and Records), the two inquiry e-mails, and what
 has to be configured before any of it works on Staging or Production.
 Nothing here enables payments: online payments stay off.
 
+> **First public version (decided 2026-12-21): e-mail mode, CRM off.**
+> Inquiries from Contact and Records are e-mailed to the studio inbox
+> (`STUDIO_NOTIFICATION_EMAIL`, or `INQUIRY_NOTIFICATION_EMAIL` if set) and a
+> receipt goes to the sender; nothing is stored except the duplicate record
+> in `email_notifications` (migration 3, a hash + status). Answer:
+> `{ sent: true, saved: false, reference: null, duplicate, confirmation }`.
+> Migration 14 is **not** applied and is not needed. The Inquiries and Clients
+> sections of `/admin` are hidden, and their API answers 404 `CRM_DISABLED`.
+> The CRM described below is kept in the code for later and is turned on
+> only with `INQUIRY_STORAGE=crm`, after migration 14. Do not set it now.
+> Mix & Master files: the website upload portal is off too (no
+> `MIX_UPLOAD_PORTAL`). Staff send the customer a link for the files on
+> WhatsApp (see `docs/mix-master-portal.md`).
+
 ## 1. What exists
 
 | Part | Where | Notes |

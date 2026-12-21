@@ -1,5 +1,19 @@
 # Mix & Master order portal + audio analysis
 
+> **First public version (decided 2026-12-21): the portal is OFF.** Without
+> `MIX_UPLOAD_PORTAL=enabled`, the website makes, e-mails and accepts no
+> upload link: `/api/mix-orders?op=upload` answers 404 `UPLOADS_OFF`,
+> "confirm_request" returns `uploadUrl: null, filesBy: "whatsapp"`, and a link
+> "renew" answers 409 `UPLOADS_OFF`. The process is manual: the customer sends
+> the request from the site, MRKLL confirms the order, the team contacts the
+> customer on WhatsApp and personally sends the link for the files. No
+> Google Drive integration is configured. The code below is kept for later.
+> Known limit while the portal is off: in `/admin` a manual order stays
+> "Confirmed — awaiting files", because the later production steps need
+> files checked through the portal. Follow the production with the customer
+> directly. Changing this would need a database migration, which is not part
+> of this version.
+
 Status: implemented on branch `claude/elegant-hawking-oukftc`, tested locally only
 (unit, integration with a disposable PostgreSQL and a simulated Drive, browser e2e).
 **Not on staging:** it needs migration 6 *and* migration 7 (see §8), neither has

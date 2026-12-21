@@ -48,12 +48,15 @@ function applyVercelHeaders(res, pathname) {
 // admin: { passwordHash, secret, username? } enables the staff area with ADMIN_USERNAME (default "admin")
 //   (otherwise it answers 503 like an unconfigured deployment).
 // inquiries: { mailer: async (message) => ({ messageId }) } overrides the fake Brevo of project inquiries;
-//   log.inquiryMail holds every message sent.
+//   log.inquiryMail holds every message sent. { storage: "crm" } turns on the CRM mode (migration 14,
+//   not active in the first version) for the inquiry form and the staff area; default: e-mail mode.
 // drive: a fake Google Drive client enables the upload proof of concept (DRIVE_POC_ENABLED=1).
 // orders: { drive, linkSecret, mailer } enables Mixing & Mastering orders (fake Drive client
 //   on the server side; tests route the browser's Google requests). payMixOrder(sessionId)
 //   then delivers a signed checkout.session.completed event to the real webhook handler.
 // requests: { minFillMs } options for the WhatsApp request registration (op=request).
+// orders.uploadPortal: false keeps the website upload portal off, as in the first public version
+//   (MIX_UPLOAD_PORTAL unset); otherwise orders tests run with it on.
 function startTestServer({ repository, contactMailer = null, admin = null, drive = null, orders = null, requests = {}, inquiries = {} }) {
   const sessions = new Map();
   const log = { create: [], release: [], availability: 0 };
@@ -105,7 +108,10 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
   log.contact = contactSent;
   log.contactAck = contactAcks;
   // WhatsApp booking requests: registered on the real schema (migration 9).
-  // Project inquiries (op=inquiry, migration 14): real SQL, fake Brevo.
+  // Project inquiries (op=inquiry): e-mail mode by default (duplicate record of migration 3),
+  // CRM mode (migration 14) with inquiries.storage = "crm". Real SQL, fake Brevo.
+  const inquiryEnv = inquiries.storage === "crm" ? { INQUIRY_STORAGE: "crm" } : {};
+  const portalEnv = orders && orders.uploadPortal !== false ? { MIX_UPLOAD_PORTAL: "enabled" } : {};
   const inquiryMail = [];
   log.inquiryMail = inquiryMail;
   const inquiryEmail = () => ({
@@ -115,7 +121,7 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
   const contact = createContactRouter({
     contact: contactForm,
     inquiry: createInquiryHandler({
-      getSite: site, getRepository: () => repository, getSalt: () => "e2e-inquiry-salt-".repeat(3), env: {},
+      getSite: site, getRepository: () => repository, getSalt: () => "e2e-inquiry-salt-".repeat(3), env: inquiryEnv,
       getEmail: inquiryEmail, sendEmail: (m) => inquirySend(m), minFillMs: requests.minFillMs === undefined ? 2500 : requests.minFillMs,
     }),
     request: createRequestHandler({
@@ -125,7 +131,7 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
     }),
   });
   const adminEnv = admin
-    ? { ADMIN_USERNAME: admin.username || "admin", ADMIN_PASSWORD_HASH: admin.passwordHash, ADMIN_SESSION_SECRET: admin.secret }
+    ? { ADMIN_USERNAME: admin.username || "admin", ADMIN_PASSWORD_HASH: admin.passwordHash, ADMIN_SESSION_SECRET: admin.secret, ...inquiryEnv, ...portalEnv }
     : {};
   const orderRoutes = {};
   let webhook = null;
@@ -144,7 +150,7 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
           getSalt: () => "e2e-salt-".repeat(5), env: {} }),
         status: createMixOrderStatusHandler({ getRepository: () => repository, getStripe: () => fakeStripe, getSite: site, getSecret: linkSecret }),
         upload: createOrderUploadHandler({ getRepository: () => repository, getDrive: () => orders.drive, getSite: site,
-          getSecret: linkSecret, getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: {} }),
+          getSecret: linkSecret, getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: portalEnv }),
       }),
       "/api/admin/orders": createAdminOrdersHandler({ env: adminEnv, getSite: site, getRepository: () => repository, getSecret: linkSecret,
         getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, getDrive: () => orders.drive }),

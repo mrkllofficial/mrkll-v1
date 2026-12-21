@@ -2,11 +2,17 @@
 
 // /api/admin/session — staff sign-in for the staff area (/admin).
 //
-//   GET     → 200 { authenticated: false } | { authenticated: true, name, expiresAt, csrfToken }
-//   POST    { username, password } → 200 { authenticated: true, name, expiresAt, csrfToken }
+//   GET     → 200 { authenticated: false } | { authenticated: true, name, expiresAt, csrfToken, features }
+//   POST    { username, password } → 200 { authenticated: true, name, expiresAt, csrfToken, features }
 //           + session cookie (HttpOnly) + CSRF cookie
 //   DELETE  (header X-CSRF-Token when signed in) → 200 { authenticated: false }:
 //           the session is revoked and both cookies are cleared (sign out)
+//   features: { crm } — whether the inquiries and clients sections (CRM,
+//           migration 14) are part of this deployment (INQUIRY_STORAGE=crm);
+//           off in the first public version.
+//           { uploadPortal } — whether the website's upload portal for Mix &
+//           Master files is on (MIX_UPLOAD_PORTAL=enabled); off: staff send
+//           the customer a link for the files on WhatsApp.
 //
 // 400 INVALID_INPUT  401 INVALID_CREDENTIALS  403 ORIGIN_NOT_ALLOWED | CSRF_FAILED
 // 405  413  415  429 RATE_LIMITED (Retry-After)  503 ADMIN_NOT_CONFIGURED
@@ -20,12 +26,13 @@
 const crypto = require("crypto");
 const { sendJson, sendError, allowMethods, log } = require("../_lib/http");
 const { readJsonBody, BodyError } = require("../_lib/body");
-const { getSiteConfig } = require("../_lib/config");
+const { getSiteConfig, crmEnabled, uploadPortalEnabled } = require("../_lib/config");
 const { createRateLimiter } = require("../_lib/rate-limit");
 const security = require("../_lib/security");
 const auth = require("../_lib/admin-auth");
 
 const MIN_ANSWER_MS = 600;
+const features = (env) => ({ crm: crmEnabled(env), uploadPortal: uploadPortalEnabled(env) });
 
 function createSessionHandler({
   env = process.env,
@@ -60,7 +67,8 @@ function createSessionHandler({
 
     if (req.method === "GET") {
       if (!session) return sendJson(res, 200, { authenticated: false });
-      return sendJson(res, 200, auth.publicSession(session, config), { "Set-Cookie": auth.csrfCookie(session, config) });
+      return sendJson(res, 200, { ...auth.publicSession(session, config), features: features(env) },
+        { "Set-Cookie": auth.csrfCookie(session, config) });
     }
 
     if (!auth.isSameSiteWrite(req, site.allowedOrigins)) {
@@ -119,7 +127,7 @@ function createSessionHandler({
     const token = auth.createSessionToken(config.username, config, now());
     const created = auth.verifySessionToken(token, config, now());
     log("info", "admin_login", { staff: created.name });
-    return sendJson(res, 200, auth.publicSession(created, config), {
+    return sendJson(res, 200, { ...auth.publicSession(created, config), features: features(env) }, {
       "Set-Cookie": [auth.sessionCookie(token), auth.csrfCookie(created, config)],
     });
   };

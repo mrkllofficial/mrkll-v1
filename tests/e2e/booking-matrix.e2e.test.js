@@ -65,7 +65,8 @@ test("booking matrix: every service and package, browser → database → staff"
   const owner = new (require("pg").Pool)({ connectionString: DB_URL, max: 1 }); // the API role cannot delete requests
   const PASSWORD = "e2e booking matrix staff password";
   const admin = { passwordHash: await auth.hashPassword(PASSWORD, { N: 16384 }), secret: "matrix-e2e-".repeat(4) };
-  const orders = { drive: createFakeDrive(), linkSecret: "matrix-order-link-secret-0123456789abcdef" };
+  // Upload portal off, as in the first public version: MRKLL sends the link for the files on WhatsApp.
+  const orders = { drive: createFakeDrive(), linkSecret: "matrix-order-link-secret-0123456789abcdef", uploadPortal: false };
   const server = await startTestServer({ repository: repo, admin, orders, requests: { minFillMs: 0 } });
   const browser = await chromium.launch();
   const startedAt = new Date();
@@ -353,6 +354,7 @@ test("booking matrix: every service and package, browser → database → staff"
       assert.equal(ok.json.order.paymentMethod, "manual");
       assert.equal(ok.json.order.paidAt, null, "never marked as paid");
       assert.equal(ok.json.request.status, "confirmed");
+      assert.deepEqual([ok.json.uploadUrl, ok.json.filesBy], [null, "whatsapp"], "no website upload link: the files link is sent on WhatsApp");
       results.push({ service: `Mix ${p.id}`, reference, price: euro(p.gross), confirmed: true });
     });
   }

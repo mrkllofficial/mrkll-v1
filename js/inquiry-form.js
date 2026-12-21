@@ -1,9 +1,10 @@
 /* MRKLL — project inquiry forms (contact.html, records.html).
 
    Every form with data-inquiry-form is sent to POST /api/contact?op=inquiry.
-   The server SAVES the inquiry first (it then appears in the staff area as a
-   pending request) and only then sends the confirmation e-mail. Success is
-   shown only when the server says the inquiry was saved.
+   The server e-mails the inquiry to the studio first (api/_lib/inquiry.js;
+   in the later CRM mode it saves it first) and only then sends the receipt
+   e-mail. Success is shown only when the server says the studio has it
+   (sent: true, or saved: true in CRM mode).
 
    - Fields are read by name: name, email, artist, instagram, service,
      description (or message), tracks, deadline, links (one per line) or
@@ -15,7 +16,7 @@
      "Label: value" lines.
    - One submission id per form fill: a repeated send of the same inquiry
      (double click, retry after a lost answer) is recognised by the server
-     and neither saved nor e-mailed twice. A new id is made after a success.
+     and not e-mailed twice. A new id is made after a success.
    - data-success on the form replaces the first sentence of the thank-you
      message. */
 (function () {
@@ -184,16 +185,17 @@
           button.disabled = false;
           form.removeAttribute("aria-busy");
           var json = res.json || {};
-          if (res.status === 200 && json.saved === true) {
+          if (res.status === 200 && (json.sent === true || json.saved === true)) {
             form.reset();
             if (form.elements.deadline) form.elements.deadline.setAttribute("min", today());
             startedAt = Date.now();
             submissionId = uuid();
             say((form.getAttribute("data-success") || "Thank you — your inquiry has been received. Our team will review it and get back to you.") +
               (json.reference ? " Reference: " + json.reference + "." : "") +
+              (json.duplicate === true ? " This inquiry had already reached us: it was not sent twice." : "") +
               (json.confirmation === "accepted"
                 ? " A confirmation e-mail is on its way to your inbox."
-                : " We could not send you a confirmation e-mail, but your inquiry is saved and our team has it."), "ok");
+                : " We could not send you a confirmation e-mail, but our team has received your inquiry."), "ok");
             return;
           }
           var err = json.error;
@@ -203,12 +205,14 @@
             if (names.indexOf("links") >= 0 && !form.elements.links) names = names.concat(["link1"]);
             mark(names);
             say("Please check " + names.map(function (f) { return LABELS[f] || f; }).join(", ") + ".", "error");
+          } else if (res.status === 409) {
+            say("Your inquiry is still being sent. Please wait a few seconds before trying again — it will not be sent twice.", "error");
           } else if (res.status === 429) {
             say("Too many inquiries right now. Please try again later or e-mail us at contact@mrkll.com.", "error");
           } else if (res.status === 0) {
             say("Your inquiry could not be sent: there seems to be no connection. Please try again — it will not be sent twice.", "error");
           } else {
-            say("Your inquiry could not be sent and was not saved. Please try again in a few minutes or e-mail us at contact@mrkll.com.", "error");
+            say("Your inquiry could not be sent. Please try again in a few minutes or e-mail us at contact@mrkll.com.", "error");
           }
         });
     });

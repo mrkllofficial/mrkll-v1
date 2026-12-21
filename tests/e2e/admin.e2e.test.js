@@ -91,7 +91,8 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     await page.click("#adminLoginForm button[type=submit]");
   }
 
-  // The staff area is tabbed (Overview, Pending requests, Approved bookings, Calendar, Clients, Settings).
+  // The staff area is tabbed (Overview, Pending requests, Approved bookings, Calendar, Settings; Clients only
+  // with the CRM, which is off in the first version: tests/e2e/inquiries.e2e.test.js covers it).
   async function tab(page, name) {
     await page.click(`.admin-tab[data-tab="${name}"]`);
     await page.waitForSelector(`.admin-panel[data-panel="${name}"]:not([hidden])`);
@@ -187,8 +188,25 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     assert.deepEqual(noCsrf, [403, "CSRF_FAILED"]);
     // Opens on the Overview tab, with real counts only.
     assert.equal(await page.getAttribute('.admin-tab[data-tab="overview"]', "aria-current"), "page");
-    await page.waitForFunction(() => document.querySelectorAll("#ovCards .ov-card").length >= 4);
-    assert.match(await page.textContent("#ovCards"), /Pending inquiries[\s\S]*Open WhatsApp requests[\s\S]*Confirmed bookings, next 7 days/);
+    await page.waitForFunction(() => document.querySelectorAll("#ovCards .ov-card").length >= 2);
+    const cards = await page.textContent("#ovCards");
+    assert.match(cards, /Open WhatsApp requests[\s\S]*Confirmed bookings, next 7 days/);
+    assert.doesNotMatch(cards, /inquir|migration|—/i, "CRM off: no inquiry card, no error card");
+    // CRM sections (migration 14) are hidden and never requested; the API refuses them.
+    assert.equal(await page.isHidden('.admin-tab[data-tab="clients"]'), true, "no Clients tab");
+    const crm = await page.evaluate(() => Promise.all([
+      fetch("/api/admin/session").then((r) => r.json()).then((j) => j.features),
+      fetch("/api/admin/agenda?view=inquiries").then((r) => r.json().then((j) => [r.status, j.error && j.error.code])),
+      fetch("/api/admin/agenda?view=clients").then((r) => r.status),
+    ]));
+    assert.deepEqual(crm, [{ crm: false, uploadPortal: false }, [404, "CRM_DISABLED"], 404]);
+    await tab(page, "pending");
+    assert.equal(await page.isHidden("#inquiries"), true, "no project inquiries section");
+    assert.equal(await page.isVisible("#requests"), true);
+    assert.match(await page.textContent("#requests"), /arrive by e-mail in the studio inbox/);
+    await page.evaluate(() => { location.hash = "#clients"; });
+    await page.waitForFunction(() => location.hash === "#overview");
+    assert.equal(await page.isHidden('.admin-panel[data-panel="clients"]'), true, "#clients leads to the overview");
     // One panel at a time; the address follows the tab.
     await tab(page, "settings");
     assert.equal(await page.isHidden('.admin-panel[data-panel="overview"]'), true);
@@ -359,7 +377,7 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     const m = await open(server.base, { width: 390, height: 844 });
     await signIn(m);
     await m.waitForSelector("#adminApp:not([hidden])");
-    for (const name of ["overview", "pending", "approved", "clients", "settings", "calendar"]) {
+    for (const name of ["overview", "pending", "approved", "settings", "calendar"]) {
       await tab(m, name);
       assert.ok(await m.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `no horizontal scroll (${name})`);
     }

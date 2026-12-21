@@ -4,7 +4,7 @@
    service only — no name, contact details or notes) and gets a reference;
    then the customer opens WhatsApp Business from the link shown and
    presses Send there. Nothing is paid on this website: MRKLL confirms the
-   order and sends a private link for the files. Prices are display copy (js/order-config.js), kept
+   order and personally sends a private link for the files on WhatsApp (no upload on the website). Prices are display copy (js/order-config.js), kept
    in step with the server catalogue by the tests. */
 (function () {
   "use strict";

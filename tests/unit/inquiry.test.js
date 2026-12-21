@@ -1,7 +1,9 @@
 "use strict";
 
 // Project inquiry API (/api/contact?op=inquiry) with a fake repository and a
-// fake e-mail provider: validation, save-before-e-mail order, honest
+// fake e-mail provider, in CRM mode (INQUIRY_STORAGE=crm, migration 14 — not
+// active in the first version; e-mail mode: inquiry-email-mode.test.js):
+// validation, save-before-e-mail order, honest
 // answers, e-mail outcomes recorded, failures kept. The real SQL is covered
 // by supabase/tests/inquiries.test.sql and tests/integration/inquiries.test.js.
 
@@ -66,7 +68,7 @@ function fakeMail({ fail = {} } = {}) {
 
 function handler(repo, mail, extra = {}) {
   return createInquiryHandler({
-    env: { INQUIRY_NOTIFICATION_EMAIL: "notify@example.org" }, getSite: site, getSalt: () => "s".repeat(40),
+    env: { INQUIRY_STORAGE: "crm", INQUIRY_NOTIFICATION_EMAIL: "notify@example.org" }, getSite: site, getSalt: () => "s".repeat(40),
     getEmail: () => EMAIL, sendEmail: mail.send, getRepository: () => repo, now: () => NOW, ...extra,
   });
 }

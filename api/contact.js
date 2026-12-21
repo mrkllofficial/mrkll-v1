@@ -1,8 +1,9 @@
 "use strict";
 
 // POST /api/contact — the contact form (contact.html, records.html).
-// POST /api/contact?op=inquiry — project inquiry: saved first (migration 14),
-// then confirmation + internal e-mails (api/_lib/inquiry.js).
+// POST /api/contact?op=inquiry — project inquiry (Contact and Records
+//   forms): e-mailed to the studio, then a receipt to the sender; nothing
+//   stored (api/_lib/inquiry.js; the CRM mode with migration 14 is off).
 // POST /api/contact?op=request — registers a WhatsApp booking request
 //   (Recording, Studio Rental, Mix & Master, project requests) and returns
 //   its server reference: api/_lib/request-create.js. Both share this one
@@ -44,52 +45,10 @@ const { previewDetail } = require("./_lib/diagnostics");
 const db = require("./_lib/db");
 const { createRequestHandler } = require("./_lib/request-create");
 const { createInquiryHandler } = require("./_lib/inquiry");
+const { createDedup, DEDUP_TIMEOUT_MS } = require("./_lib/email-dedup");
 
 const MAX_BODY_BYTES = 16 * 1024; // 3000 characters of non-Latin text fit
 const MIN_FILL_MS = 2500; // faster than this is a script
-const DEDUP_TIMEOUT_MS = 3000; // the duplicate check never delays a request for long
-const SUBMISSION_ID_RE = /^[A-Za-z0-9-]{16,64}$/;
-
-// Duplicate protection, best effort: every failure of the record turns it off
-// for this request (null) instead of blocking the request.
-function withTimeout(promise, ms) {
-  let timer;
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), ms); }),
-  ]).finally(() => clearTimeout(timer));
-}
-
-function createDedup(getRepository, submissionId, service, timeoutMs = DEDUP_TIMEOUT_MS) {
-  if (!SUBMISSION_ID_RE.test(submissionId)) return null;
-  let repository;
-  try {
-    repository = getRepository();
-  } catch (error) {
-    log("warn", "contact_dedup_unavailable", { reason: (error && error.name) || "Error" });
-    return null;
-  }
-  if (!repository || typeof repository.claimNotification !== "function") return null;
-  const base = `contact:${crypto.createHash("sha256").update(`${service}:${submissionId}`).digest("hex").slice(0, 40)}`;
-  const safe = async (what, fn, fallback) => {
-    try {
-      return await withTimeout(fn(), timeoutMs);
-    } catch (error) {
-      log("warn", "contact_dedup_failed", { what, message: error && error.message, code: error && error.code });
-      return fallback;
-    }
-  };
-  return {
-    key: (part) => `${base}:${part}`,
-    // true: go ahead and send; false: already sent / being sent; null: no record available.
-    claim: (part) => safe("claim", () => repository.claimNotification(`${base}:${part}`, null, `contact_${part}`), null),
-    status: (part) => safe("status", () => repository.notificationStatus(`${base}:${part}`), null),
-    // A failed e-mail is recorded as "failed" (never "abandoned"), so the
-    // customer's retry with the same submission can send it once fixed.
-    complete: (part, ok, messageId, errorCode) => safe("complete",
-      () => repository.completeNotification(`${base}:${part}`, ok ? "sent" : "failed", messageId || null, ok ? null : String(errorCode || "send_failed").slice(0, 80)), null),
-  };
-}
 
 const SERVICES = {
   recording: "Recording",

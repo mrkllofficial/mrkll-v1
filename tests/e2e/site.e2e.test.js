@@ -259,8 +259,8 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
   });
 
   // Project inquiries (Contact, Records): the browser side, with the API answer stubbed (no database here).
-  // The real save → e-mails → staff area path is covered by tests/e2e/inquiries.e2e.test.js.
-  async function stubInquiry(page, seen, answer = () => ({ status: 200, body: { saved: true, reference: "INQ-7K3M9Q01", duplicate: false, confirmation: "accepted" } })) {
+  // The real path (e-mail mode: studio e-mail, receipt, duplicate record) is covered by tests/e2e/inquiries.e2e.test.js.
+  async function stubInquiry(page, seen, answer = () => ({ status: 200, body: { sent: true, saved: false, reference: null, duplicate: false, confirmation: "accepted" } })) {
     await page.route("**/api/contact?op=inquiry", (r) => {
       const body = JSON.parse(r.request().postData());
       seen.push(body);
@@ -269,7 +269,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     });
   }
 
-  await t.test("contact: inquiry form — headline, validation, consent, success only when saved", async () => {
+  await t.test("contact: inquiry form — headline, validation, consent, success only when sent", async () => {
     for (const width of [390, 1440]) {
       const context = await browser.newContext({ viewport: { width, height: 900 } });
       const page = await context.newPage();
@@ -307,8 +307,9 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
         ["Ana García", "ana@example.com", "Ana G", "@ana.g", "mixmaster", "5", "500_1000", ["https://soundcloud.com/example/demo", "https://example.org/refs"], "Evenings are best.", true, "/contact.html", ""]);
       assert.match(b.submissionId, /^[0-9a-f-]{36}$/);
       const msg = await page.textContent("#contactForm [data-form-status]");
-      assert.match(msg, /your inquiry has been received[\s\S]*Reference: INQ-7K3M9Q01\.[\s\S]*confirmation e-mail is on its way/);
-      assert.equal(await page.inputValue("#cf-name"), "", "form cleared after a save");
+      assert.match(msg, /your inquiry has been received[\s\S]*confirmation e-mail is on its way/);
+      assert.doesNotMatch(msg, /Reference|saved/, "e-mail mode: no reference, nothing claimed as stored");
+      assert.equal(await page.inputValue("#cf-name"), "", "form cleared after a send");
       assert.ok(await page.$eval("#cf-consent", (c) => c.closest("label, .check").querySelector('a[href$="privacy.html"]')), "consent links the privacy notice");
       const trap = await page.locator("#cf-website").boundingBox();
       assert.ok(!trap || trap.x + trap.width < 0, "honeypot is off-screen");
@@ -637,7 +638,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
     const seen = [];
-    let answer = { status: 200, body: { saved: true, reference: "INQ-7K3M9Q02", duplicate: false, confirmation: "not_sent" } };
+    let answer = { status: 200, body: { sent: true, saved: false, reference: null, duplicate: false, confirmation: "not_sent" } };
     await stubInquiry(page, seen, () => answer);
     await page.goto(`${server.base}/contact.html`);
     const status = "#contactForm [data-form-status]";
@@ -652,15 +653,16 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.waitForTimeout(2600);
     await page.click("#contactForm button[type=submit]");
     await page.waitForFunction((sel) => document.querySelector(sel).getAttribute("data-tone") === "ok", status);
-    assert.match(await page.textContent(status), /could not send you a confirmation e-mail, but your inquiry is saved/);
+    assert.match(await page.textContent(status), /could not send you a confirmation e-mail, but our team has received your inquiry/);
 
-    for (const [code, http] of [["INQUIRIES_NOT_INSTALLED", 503], ["SERVICE_UNAVAILABLE", 503], ["RATE_LIMITED", 429]]) {
+    const expected = { 503: /could not be sent\. Please try again in a few minutes or e-mail us/, 429: /Too many inquiries/, 409: /still being sent[\s\S]*will not be sent twice/ };
+    for (const [code, http] of [["SERVICE_UNAVAILABLE", 503], ["INQUIRIES_NOT_INSTALLED", 503], ["REQUEST_IN_PROGRESS", 409], ["RATE_LIMITED", 429]]) {
       answer = { status: http, body: { error: { code, message: "x" } } };
       await fill("Another interview request, please.");
       await page.click("#contactForm button[type=submit]");
       await page.waitForFunction((sel) => document.querySelector(sel).getAttribute("data-tone") === "error", status);
       const text = await page.textContent(status);
-      assert.match(text, http === 429 ? /Too many inquiries/ : /could not be sent and was not saved/, code);
+      assert.match(text, expected[http], code);
       assert.doesNotMatch(text, /Thank you|received/);
     }
     // A retry after failures is the same submission: the server can recognise it.

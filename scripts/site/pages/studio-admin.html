@@ -47,7 +47,7 @@
       <a href="#pending" class="admin-tab" data-tab="pending">Pending requests <span class="admin-count" id="tabPendingCount"></span></a>
       <a href="#approved" class="admin-tab" data-tab="approved">Approved bookings</a>
       <a href="#calendar" class="admin-tab" data-tab="calendar">Calendar</a>
-      <a href="#clients" class="admin-tab" data-tab="clients">Clients</a>
+      <a href="#clients" class="admin-tab" data-tab="clients" data-crm hidden>Clients</a>
       <a href="#settings" class="admin-tab" data-tab="settings">Settings</a>
     </nav>
     <!-- Overview -->
@@ -67,9 +67,9 @@
       <ol id="agAudit" class="ag-audit"></ol>
     </section>
     </div>
-    <!-- Pending requests: project inquiries (migration 14) + WhatsApp requests (migration 9) -->
+    <!-- Pending requests: WhatsApp requests (migration 9) [+ project inquiries, CRM only: migration 14, data-crm] -->
     <div class="admin-panel" id="pending" data-panel="pending" hidden>
-    <section class="admin-card" id="inquiries" aria-labelledby="inquiries-title">
+    <section class="admin-card" id="inquiries" aria-labelledby="inquiries-title" data-crm hidden>
       <div class="admin-head">
         <h1 id="inquiries-title" class="h3">Project inquiries</h1>
         <button type="button" class="btn btn--secondary btn--small" id="iqRefresh">Refresh</button>
@@ -131,6 +131,7 @@
         <button type="button" class="btn btn--secondary btn--small" id="rqRefresh">Refresh</button>
       </div>
       <p class="admin-hint">Registered on the website before the customer opened WhatsApp. Find a request by the reference (MRK-R-…) in the customer's message. A request reserves nothing and never blocks the calendar: several customers may ask for the same time, and only a confirmation here books it. Names, e-mails and phone numbers are only in WhatsApp — copy them in when you confirm. Unconfirmed requests expire when their time has passed and are deleted after 90 days.</p>
+      <p class="admin-hint" data-crm-off>Project inquiries from the Contact and Records forms are not listed here: they arrive by e-mail in the studio inbox. Answer them by replying to that e-mail.</p>
       <div class="rq-tabs" role="group" aria-label="Request status">
         <button type="button" class="rq-tab" data-rq-status="open" aria-pressed="true">Open <span>0</span></button>
         <button type="button" class="rq-tab" data-rq-status="prepared" aria-pressed="false">Pending <span>0</span></button>
@@ -213,17 +214,17 @@
 
       <form class="form" id="rqOrderForm" novalidate hidden>
         <h3 class="h4">Confirm the Mixing &amp; Mastering order</h3>
-        <p class="admin-hint">The order becomes “Confirmed — awaiting files”. No online payment: nothing is recorded as paid, and payment is arranged directly with the customer. A private upload link is created for the customer.</p>
+        <p class="admin-hint">The order becomes “Confirmed — awaiting files”. No online payment: nothing is recorded as paid, and payment is arranged directly with the customer. <span data-portal hidden>A private upload link is created for the customer.</span><span data-portal-off>No upload link is made on the website: after confirming, contact the customer on WhatsApp and send them the link for their files yourself.</span></p>
         <div class="form-grid">
           <div class="field span-2"><label for="rq-service">Service</label><select id="rq-service"></select></div>
           <div class="field"><label for="rq-total">Total, € VAT included</label><input type="number" id="rq-total" min="0" step="0.01" inputmode="decimal" required></div>
-          <div class="field"><label for="rq-days">Upload link valid for (days)</label><input type="number" id="rq-days" min="1" max="365" step="1" value="60"></div>
+          <div class="field" data-portal hidden><label for="rq-days">Upload link valid for (days)</label><input type="number" id="rq-days" min="1" max="365" step="1" value="60"></div>
           <div class="field"><label for="rq-oname">Customer name</label><input type="text" id="rq-oname" maxlength="100" autocomplete="off" required></div>
           <div class="field"><label for="rq-oemail">E-mail</label><input type="email" id="rq-oemail" maxlength="254" autocomplete="off" required></div>
           <div class="field"><label for="rq-ophone">Phone (optional)</label><input type="tel" id="rq-ophone" maxlength="30" autocomplete="off"></div>
           <div class="field"><label for="rq-track">Track title (optional)</label><input type="text" id="rq-track" maxlength="120" autocomplete="off"></div>
           <div class="field span-2"><label for="rq-artist">Artist (optional)</label><input type="text" id="rq-artist" maxlength="100" autocomplete="off"></div>
-          <div class="field span-2"><label class="check" for="rq-send"><input type="checkbox" id="rq-send"> <span>Also e-mail the upload link to the customer</span></label></div>
+          <div class="field span-2" data-portal hidden><label class="check" for="rq-send"><input type="checkbox" id="rq-send"> <span>Also e-mail the upload link to the customer</span></label></div>
         </div>
         <div class="form-actions"><button type="submit" class="btn btn--primary">Confirm order</button></div>
       </form>
@@ -290,11 +291,14 @@
         <label for="or-delivery">Delivery link (https) — e-mailed to the customer</label>
         <input type="url" id="or-delivery" maxlength="500" placeholder="https://drive.google.com/…">
       </div>
-      <h3 class="h4">Upload link</h3>
-      <div class="form-actions">
-        <button type="button" class="btn btn--secondary btn--small" id="orRenew">Send a new link (old one stops working)</button>
-        <button type="button" class="btn btn--secondary btn--small" id="orRevoke">Revoke link</button>
+      <div data-portal hidden>
+        <h3 class="h4">Upload link</h3>
+        <div class="form-actions">
+          <button type="button" class="btn btn--secondary btn--small" id="orRenew">Send a new link (old one stops working)</button>
+          <button type="button" class="btn btn--secondary btn--small" id="orRevoke">Revoke link</button>
+        </div>
       </div>
+      <p class="admin-hint" data-portal-off>Files: the customer's files are not uploaded through the website. Send the customer the link for their files on WhatsApp and follow the production with them directly.</p>
       <h3 class="h4">Review decisions</h3>
       <ol id="orDecisions" class="ag-audit"></ol>
       <h3 class="h4">History</h3>
@@ -422,8 +426,8 @@
       </div>
     </section>
     </div>
-    <!-- Clients (migration 14) -->
-    <div class="admin-panel" data-panel="clients" hidden>
+    <!-- Clients (CRM only, migration 14) -->
+    <div class="admin-panel" data-panel="clients" data-crm hidden>
     <section class="admin-card" id="clients" aria-labelledby="clients-title">
       <div class="admin-head">
         <h1 id="clients-title" class="h3">Clients</h1>

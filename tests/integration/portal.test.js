@@ -53,9 +53,10 @@ test("Mix & Master portal against the real database", { skip: !DB_URL && "TEST_D
   });
 
   const createOrder = createMixOrderHandler({ getRepository: () => repo, getStripe: () => stripe, getSite: site, getSalt: () => "s".repeat(40), env: {} });
+  // The website upload portal is off by default (MIX_UPLOAD_PORTAL); these tests cover it switched on.
   const uploadWith = (env) => createOrderUploadHandler({
     getRepository: () => repo, getDrive: () => drive, getSite: site, getSecret: () => LINK_SECRET,
-    getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env,
+    getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, env: { MIX_UPLOAD_PORTAL: "enabled", ...env },
   });
   const upload = uploadWith({});
   const { stripe: sdk } = ev.stripeForWebhook();
@@ -66,7 +67,7 @@ test("Mix & Master portal against the real database", { skip: !DB_URL && "TEST_D
   });
   const adminEnv = await staffEnv("staff password", { secret: "a".repeat(40) });
   const adminWith = (env) => createAdminOrdersHandler({
-    env, getSite: site, getRepository: () => repo, getSecret: () => LINK_SECRET,
+    env: { MIX_UPLOAD_PORTAL: "enabled", ...env }, getSite: site, getRepository: () => repo, getSecret: () => LINK_SECRET,
     getEmail: () => ev.EMAIL_CONFIG, sendEmail: mailer.send, getDrive: () => drive,
   });
   const admin = adminWith(adminEnv);

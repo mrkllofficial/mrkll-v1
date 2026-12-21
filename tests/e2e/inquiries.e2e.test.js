@@ -1,7 +1,12 @@
 "use strict";
 
 // Browser test (Chromium) of the project inquiry path with the real API
-// handlers and the real SQL schema (migration 14): the Contact form saves an
+// handlers and the real SQL schema.
+// 1. E-mail mode (the first public version, migrations 1–13 are enough): the
+//    Contact form e-mails the studio, then the receipt; a repeat is not sent
+//    twice; nothing is stored in CRM tables.
+// 2. CRM mode (INQUIRY_STORAGE=crm, migration 14 — not active, kept for
+//    later; skipped when migration 14 is not applied): the Contact form saves an
 // inquiry, the client confirmation and the studio notification are sent
 // (fake Brevo), staff sign in with the staff username and password (checked
 // by the server, not by Supabase), then inspect, note, mark contacted and
@@ -25,13 +30,107 @@ try {
 const STAFF = "admin";
 const PASSWORD = "e2e staff password";
 
+test("project inquiries by e-mail: Contact and Records forms, real API, nothing stored", { skip: (!DB_URL && "TEST_DATABASE_URL not set") || (!chromium && "playwright not installed") }, async (t) => {
+  const pool = createPool(DB_URL);
+  const repo = createPgRepository(pool);
+  const server = await startTestServer({ repository: repo });
+  const startedAt = new Date();
+  const browser = await chromium.launch();
+  const crm = (await pool.query("select to_regclass('public.inquiries') is not null ok")).rows[0].ok;
+  const crmBefore = crm ? (await pool.query("select count(*)::int n from inquiries")).rows[0].n : null;
+  t.after(async () => {
+    await browser.close();
+    await server.close();
+    await pool.query("delete from email_notifications where key like 'inquiry:%' and created_at >= $1", [startedAt]);
+    await pool.end();
+  });
+  const email = `mail.e2e.${Date.now()}@example.com`;
+  const open = async (path) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "x-real-ip": "198.19.8.1" } });
+    const page = await context.newPage();
+    page.errors = [];
+    page.on("pageerror", (e) => page.errors.push(e.message));
+    await page.goto(`${server.base}${path}`);
+    return page;
+  };
+
+  await t.test("contact: press inquiry e-mailed to the studio, receipt sent, a repeat is not sent twice", async () => {
+    const page = await open("/contact.html");
+    const fill = async () => {
+      await page.fill("#cf-name", "Ana Mail");
+      await page.fill("#cf-email", email);
+      await page.selectOption("#cf-service", "press");
+      await page.fill("#cf-description", "Interview request for a music magazine about the studio.");
+      await page.check("#cf-consent");
+      await page.waitForTimeout(2600);
+    };
+    await fill();
+    const before = server.log.inquiryMail.length;
+    await page.click("#contactForm button[type=submit]");
+    await page.waitForFunction(() => document.querySelector("#contactForm [data-form-status]").getAttribute("data-tone") === "ok");
+    const msg = await page.textContent("#contactForm [data-form-status]");
+    assert.match(msg, /your inquiry has been received[\s\S]*confirmation e-mail is on its way/);
+    assert.doesNotMatch(msg, /Reference|saved/);
+    const mails = server.log.inquiryMail.slice(before);
+    assert.deepEqual(mails.map((m) => m.tags[1]), ["internal_notification", "client_confirmation"]);
+    assert.equal(mails[0].subject, "New inquiry — Press — Ana Mail");
+    assert.equal(mails[0].replyTo.email, email);
+    assert.equal(mails[1].to.email, email);
+
+    await fill();
+    await page.click("#contactForm button[type=submit]");
+    await page.waitForFunction(() => document.querySelector("#contactForm [data-form-status]").getAttribute("data-tone") === "ok");
+    assert.match(await page.textContent("#contactForm [data-form-status]"), /already reached us: it was not sent twice/);
+    assert.equal(server.log.inquiryMail.length, before + 2, "no second e-mail");
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+  });
+
+  await t.test("contact: live inquiry is accepted too", async () => {
+    const page = await open("/contact.html");
+    await page.fill("#cf-name", "Ana Mail");
+    await page.fill("#cf-email", email);
+    await page.selectOption("#cf-service", "live");
+    await page.fill("#cf-description", "A live set with four musicians for a summer festival.");
+    await page.check("#cf-consent");
+    await page.waitForTimeout(2600);
+    const before = server.log.inquiryMail.length;
+    await page.click("#contactForm button[type=submit]");
+    await page.waitForFunction(() => document.querySelector("#contactForm [data-form-status]").getAttribute("data-tone") === "ok");
+    assert.equal(server.log.inquiryMail[before].subject, "New inquiry — Live — Ana Mail");
+    await page.context().close();
+  });
+
+  await t.test("records: artist introduction e-mailed with role, genre and links", async () => {
+    const page = await open("/records.html");
+    await page.fill("#rf-name", "Ana Mail");
+    await page.fill("#rf-email", email);
+    await page.selectOption("#rf-role", "Singer");
+    await page.fill("#rf-genre", "Alt R&B");
+    await page.fill("#rf-link1", "https://soundcloud.com/example/demo");
+    await page.fill("#rf-message", "Five songs written, two demos recorded at home.");
+    await page.check("#rf-consent");
+    await page.waitForTimeout(2600);
+    const before = server.log.inquiryMail.length;
+    await page.click("#recordsForm button[type=submit]");
+    await page.waitForFunction(() => document.querySelector("#recordsForm [data-form-status]").getAttribute("data-tone") === "ok");
+    const internal = server.log.inquiryMail[before];
+    assert.match(internal.subject, /^New inquiry — MRKLL Records — Artist Submission — Ana Mail$/);
+    assert.match(internal.text, /Role: Singer[\s\S]*Genre: Alt R&B/);
+    assert.match(internal.text, /soundcloud\.com\/example\/demo/);
+    await page.context().close();
+  });
+
+  if (crm) assert.equal((await pool.query("select count(*)::int n from inquiries")).rows[0].n, crmBefore, "CRM tables untouched");
+});
+
 test("project inquiries: public form to staff area", { skip: (!DB_URL && "TEST_DATABASE_URL not set") || (!chromium && "playwright not installed") }, async (t) => {
   const pool = createPool(DB_URL);
   const repo = createPgRepository(pool);
   const installed = (await pool.query("select to_regclass('public.inquiries') is not null ok")).rows[0].ok;
   if (!installed) { t.skip("migration 14 not applied to the test database"); await pool.end(); return; }
   const admin = { passwordHash: await auth.hashPassword(PASSWORD, { N: 16384 }), secret: "e2e-inquiries-".repeat(3) };
-  const server = await startTestServer({ repository: repo, admin });
+  const server = await startTestServer({ repository: repo, admin, inquiries: { storage: "crm" } });
   const startedAt = new Date();
   const browser = await chromium.launch();
   const email = `ana.e2e.${Date.now()}@example.com`;

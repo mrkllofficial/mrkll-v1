@@ -5,7 +5,9 @@
 //                         wording approved by MRKLL, no booking promise,
 //                         no internal data.
 //   internalNotification  to the studio inbox: every field of the inquiry,
-//                         its reference and a link to the staff area.
+//                         and (CRM mode only) its reference and a link to
+//                         the staff area. In e-mail mode the team answers by
+//                         replying (reply-to is the sender).
 // Both: real HTML with inline styles and a table layout (Gmail, Apple
 // Mail, Outlook), no JavaScript, no web fonts (safe fallback fonts), images
 // only from a public HTTPS address, plus a plain-text version. Every
@@ -125,9 +127,15 @@ function internalNotification({ inquiry, serviceLabel, budgetLabel, submittedAt,
     ["Budget range", budgetLabel || "—"],
     ["Reference links", i.links && i.links.length ? i.links.join("\n") : "—"],
     ["Submitted", submittedAt],
-    ["Inquiry", `${i.reference} (${i.id})`],
+    ...(i.reference ? [["Inquiry", `${i.reference} (${i.id})`]] : []),
     ["Page", i.page || "—"],
   ];
+  // Without a reference the inquiry was e-mailed only (nothing stored): the
+  // team answers by replying to this e-mail.
+  const heading = i.reference ? `New project inquiry · ${i.reference}` : "New project inquiry";
+  const status = i.reference
+    ? "Pending review. Nothing is booked or confirmed until the team does it in the staff area."
+    : "Reply to this e-mail to answer the client. Nothing is booked or confirmed until the team confirms it.";
   const cell = (label, value) => `<tr>
 <td valign="top" style="padding:10px 12px 10px 0;width:150px;font-family:${FONT};font-size:12px;line-height:18px;letter-spacing:1px;text-transform:uppercase;color:${MUTED};border-bottom:1px solid #262626;">${escapeHtml(label)}</td>
 <td valign="top" style="padding:10px 0;font-family:${FONT};font-size:15px;line-height:22px;color:${WHITE};border-bottom:1px solid #262626;word-break:break-word;">${escapeHtml(value).replace(/\n/g, "<br>")}</td>
@@ -141,16 +149,16 @@ function internalNotification({ inquiry, serviceLabel, budgetLabel, submittedAt,
 <p style="margin:10px 0 0 0;font-family:${FONT};font-size:12px;line-height:18px;color:${MUTED};word-break:break-all;">${escapeHtml(adminUrl)}</p>`
     : "";
   const inner = `<tr><td style="padding:28px 36px 36px 36px;">
-<h1 style="margin:0 0 6px 0;font-family:${FONT};font-size:22px;line-height:28px;font-weight:bold;color:${WHITE};">New project inquiry · ${escapeHtml(i.reference)}</h1>
-<p style="margin:0 0 20px 0;font-family:${FONT};font-size:13px;line-height:20px;color:${MUTED};">Pending review. Nothing is booked or confirmed until the team does it in the staff area.</p>
+<h1 style="margin:0 0 6px 0;font-family:${FONT};font-size:22px;line-height:28px;font-weight:bold;color:${WHITE};">${escapeHtml(heading)}</h1>
+<p style="margin:0 0 20px 0;font-family:${FONT};font-size:13px;line-height:20px;color:${MUTED};">${escapeHtml(status)}</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows.map(([l, v]) => cell(l, v)).join("")}</table>
 ${block("Project description", i.description)}
 ${block("Additional notes", i.notes)}
 ${button}
 </td></tr>`;
   const text = [
-    `New project inquiry ${i.reference}`,
-    "Pending review. Nothing is booked or confirmed until the team does it in the staff area.",
+    heading.replace(" · ", " "),
+    status,
     "",
     ...rows.map(([l, v]) => `${l}: ${String(v).replace(/\n/g, ", ")}`),
     "",
@@ -160,7 +168,7 @@ ${button}
     ...(adminUrl ? ["", `Staff area: ${adminUrl}`] : []),
   ].join("\n");
   return {
-    subject: oneLine(`New inquiry ${i.reference} — ${serviceLabel} — ${i.name}`).slice(0, 180),
+    subject: oneLine(`New inquiry${i.reference ? ` ${i.reference}` : ""} — ${serviceLabel} — ${i.name}`).slice(0, 180),
     html: shell({ preheader: `${serviceLabel} · ${i.name}`, inner, siteUrl, label: "Internal" }),
     text,
   };

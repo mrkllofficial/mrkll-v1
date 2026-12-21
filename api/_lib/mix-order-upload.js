@@ -34,12 +34,14 @@
 //
 // 400 INVALID_INPUT  403 LINK_INVALID/LINK_REVOKED/ORDER_NOT_PAID/…  409 …
 // 410 LINK_EXPIRED  429  503 UPLOADS_NOT_CONFIGURED / SERVICE_UNAVAILABLE
+// 404 UPLOADS_OFF  the portal is off (default, MIX_UPLOAD_PORTAL unset): MRKLL
+//                  sends the customer a link for the files on WhatsApp
 // 507 STORAGE_FULL (the studio is alerted; nothing is bought automatically)
 
 const crypto = require("crypto");
 const { sendJson, sendError, allowMethods, log } = require("./http");
 const { readJsonBody, BodyError } = require("./body");
-const { getSiteConfig, getEmailConfig } = require("./config");
+const { getSiteConfig, getEmailConfig, uploadPortalEnabled } = require("./config");
 const security = require("./security");
 const db = require("./db");
 const drive = require("./google-drive");
@@ -100,6 +102,10 @@ function createOrderUploadHandler({
 } = {}) {
   return async function orderUpload(req, res) {
     if (!allowMethods(req, res, ["POST"])) return;
+    // First public version: files are not uploaded through the website.
+    if (!uploadPortalEnabled(env)) {
+      return sendError(res, 404, "UPLOADS_OFF", "Files are not uploaded through this website: MRKLL sends you a private link for your files on WhatsApp.");
+    }
 
     let site, secret, repository;
     try {

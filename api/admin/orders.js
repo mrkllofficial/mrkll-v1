@@ -26,6 +26,11 @@
 //            WhatsApp Mix & Master request -> order confirmed by staff (migration 10):
 //            status "confirmed", payment_method "manual", NO payment recorded;
 //            returns the private upload link (and e-mails it when sendEmail)
+//            — only with the upload portal on (MIX_UPLOAD_PORTAL=enabled). Off
+//            (the first public version): no link is made or e-mailed
+//            (uploadUrl: null, filesBy: "whatsapp"); staff send the customer
+//            a link for the files personally on WhatsApp. "link" renew then
+//            answers 409 UPLOADS_OFF.
 //        { action: "cancel_manual", id }           manual order with no files yet (no-show)
 //        -> { order, extras, ... }
 //
@@ -39,7 +44,7 @@
 
 const { sendJson, sendError, allowMethods, getQuery, log } = require("../_lib/http");
 const { readJsonBody, BodyError } = require("../_lib/body");
-const { getSiteConfig, getEmailConfig } = require("../_lib/config");
+const { getSiteConfig, getEmailConfig, uploadPortalEnabled } = require("../_lib/config");
 const security = require("../_lib/security");
 const auth = require("../_lib/admin-auth");
 const db = require("../_lib/db");
@@ -372,6 +377,9 @@ function createAdminOrdersHandler({
           const days = Number.isInteger(body.days) ? body.days : 30;
           const order = await repository.mixAdminLink(body.id, body.mode, days, session.name);
           if (body.mode === "revoke") return sendJson(res, 200, { order });
+          if (!uploadPortalEnabled(env)) {
+            return sendError(res, 409, "UPLOADS_OFF", "The website upload portal is off: send the customer a link for the files on WhatsApp.");
+          }
           const link = await orders.issueUploadUrl(repository, site.siteUrl, order.id, getSecret());
           const manual = order.paymentMethod === "manual";
           const details = { link, slotLines: slotLines(order), expires: longDate(order.linkExpiresAt, "Europe/Madrid") };
@@ -447,9 +455,10 @@ function createAdminOrdersHandler({
           log("info", "admin_order_confirmed_manually", { staff: session.name, orderId: order.id, created: r.created === true });
           // The private link: same HMAC token mechanism as a paid order (only
           // its SHA-256 is stored). Shown to staff to share; e-mailed on request.
+          const portal = uploadPortalEnabled(env);
           let uploadUrl = null;
           try {
-            if (!orders.linkProblem(order, order.linkVersion, now())) uploadUrl = await orders.issueUploadUrl(repository, site.siteUrl, order.id, getSecret());
+            if (portal && !orders.linkProblem(order, order.linkVersion, now())) uploadUrl = await orders.issueUploadUrl(repository, site.siteUrl, order.id, getSecret());
           } catch (error) {
             log("error", "order_link_unavailable", { orderId: order.id, message: error && error.message });
           }
@@ -458,7 +467,9 @@ function createAdminOrdersHandler({
             emailed = await emailCustomer(`order:${order.id}:link:v${order.linkVersion}`, "order_confirmed_customer",
               templates.order_confirmed_customer(order, { link: uploadUrl, slotLines: slotLines(order), expires: longDate(order.linkExpiresAt, "Europe/Madrid") }), order);
           }
-          return sendJson(res, 200, { ...(await full(order)), request: r.request, created: r.created === true, uploadUrl, emailed });
+          return sendJson(res, 200, {
+            ...(await full(order)), request: r.request, created: r.created === true, uploadUrl, emailed, filesBy: portal ? "portal" : "whatsapp",
+          });
         }
         case "cancel_manual": {
           if (!security.isUuid(body.id)) return sendError(res, 400, "INVALID_INPUT", "Unknown order.");

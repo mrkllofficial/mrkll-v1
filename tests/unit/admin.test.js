@@ -538,3 +538,30 @@ test("every staff endpoint: 401 without a session, 403 for a change without the 
     logs.restore();
   }
 });
+
+test("CRM off by default: the session says so, every inquiry/client view and action answers 404 CRM_DISABLED, settings stay", async () => {
+  const cookie = await sessionCookie();
+  const h = sessionHandler();
+  assert.deepEqual((await invoke(h, { method: "GET", headers: { cookie } })).json.features, { crm: false, uploadPortal: false });
+  assert.deepEqual((await login(h, ADMIN, { ip: freshIp() })).json.features, { crm: false, uploadPortal: false });
+  const on = sessionHandler({ env: { ...env(), INQUIRY_STORAGE: "crm" } });
+  assert.deepEqual((await invoke(on, { method: "GET", headers: { cookie } })).json.features, { crm: true, uploadPortal: false });
+
+  const repo = fakeRepo();
+  const agenda = agendaHandler(repo);
+  for (const query of [{ view: "inquiries" }, { view: "clients" }, { inquiry: "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed" }, { client: "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed" }]) {
+    const r = await invoke(agenda, { method: "GET", query, headers: { cookie } });
+    assert.equal(r.status, 404, JSON.stringify(query));
+    assert.equal(r.json.error.code, "CRM_DISABLED");
+  }
+  const csrf = auth.csrfToken(auth.readSession({ headers: { cookie } }, auth.getAdminConfig(env()), Date.now()), auth.getAdminConfig(env()));
+  for (const action of ["inquiry_status", "note", "inquiry_email_retry", "client_update", "client_erase"]) {
+    const r = await invoke(agenda, { method: "POST", headers: { "content-type": "application/json", origin: SITE, cookie, "x-csrf-token": csrf }, body: { action, id: "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed" } });
+    assert.equal(r.status, 404, action);
+    assert.equal(r.json.error.code, "CRM_DISABLED");
+  }
+  assert.deepEqual(repo.calls, [], "the database is never reached");
+  const settings = await invoke(agenda, { method: "GET", query: { view: "settings" }, headers: { cookie } });
+  assert.equal(settings.status, 200);
+  assert.match(settings.json.settings.inquiries, /E-mailed to the studio inbox only \(CRM off, nothing stored\)/);
+});
