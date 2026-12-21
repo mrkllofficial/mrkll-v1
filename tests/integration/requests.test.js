@@ -37,6 +37,7 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
   const site = () => ({ siteUrl: SITE, allowedOrigins: new Set([SITE]) });
   const drive = createFakeDrive();
   const mailer = ev.fakeMailer();
+  const requestMail = ev.fakeMailer(); // the team e-mail and the customer confirmation of each request
   const startedAt = new Date();
   t.after(async () => {
     // Clean up as the owner (the API role cannot delete orders, by design).
@@ -51,7 +52,10 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
 
   const contact = createContactRouter({
     contact: async (req, res) => { res.statusCode = 500; res.end(); },
-    request: createRequestHandler({ projectServices: SERVICES, getSite: site, getRepository: () => repo, getSalt: () => "r".repeat(40), env: {} }),
+    request: createRequestHandler({
+      projectServices: SERVICES, getSite: site, getRepository: () => repo, getSalt: () => "r".repeat(40), env: {},
+      getEmail: () => ev.EMAIL_CONFIG, sendEmail: requestMail.send,
+    }),
   });
   const env = await staffEnv("staff password", { secret: "b".repeat(40) });
   const agenda = createAgendaHandler({ env, getSite: site, getRepository: () => repo });
@@ -79,7 +83,8 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
     n += 1;
     // The browser sends the people count for sessions and rentals (checked
     // against the studio capacity, never stored).
-    const body = { clientRef: `Wtest${crypto.randomBytes(8).toString("hex")}-${n}`, website: "", elapsedMs: 6000, people: "2", ...o };
+    const body = { clientRef: `Wtest${crypto.randomBytes(8).toString("hex")}-${n}`, website: "", elapsedMs: 6000, people: "2",
+      name: "Request Test", email: `request${n}@example.com`, ...o };
     const r = await postRequest(body, ip || `100.80.0.${n}`);
     return { ...r, body };
   };
@@ -113,10 +118,13 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
     const personal = Object.keys(rec.row).filter((c) => /customer|name|email|phone|message|^notes?$/.test(c));
     assert.deepEqual(personal, [], "no column for personal data");
     assert.ok(!JSON.stringify(rec.row).includes("ana@example.com"));
-    const again = await postRequest({ clientRef: rec.clientRef, kind: "recording", serviceId: "pro", date: day, time: "12:30", people: "2", website: "", elapsedMs: 9000 }, "100.80.9.9");
+    const mailsBefore = requestMail.sent.length;
+    const again = await postRequest({ clientRef: rec.clientRef, kind: "recording", serviceId: "pro", date: day, time: "12:30", people: "2",
+      name: "Ana", email: "ana@example.com", website: "", elapsedMs: 9000 }, "100.80.9.9");
     assert.equal(again.status, 200);
     assert.equal(again.json.reference, rec.reference, "a retry returns the same reference");
     assert.equal(again.json.duplicate, true);
+    assert.equal(requestMail.sent.length, mailsBefore, "the duplicate record (migration 3) stops a second e-mail");
     const count = (await owner.query("select count(*)::int as c from booking_requests where client_ref = $1", [rec.clientRef])).rows[0].c;
     assert.equal(count, 1, "never a second row");
   });
@@ -334,5 +342,24 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
     assert.deepEqual([renew.status, renew.json.error.code], [409, "UPLOADS_OFF"]);
     const up = await postJson(uploadOff, { op: "status", token: "x".repeat(43) });
     assert.deepEqual([up.status, up.json.error.code], [404, "UPLOADS_OFF"]);
+  });
+
+  await t.test("e-mails: the team gets everything (reply-to the customer), the customer a confirmation; only hashes are recorded", async () => {
+    const before = requestMail.sent.length;
+    const r = await register200({ kind: "rental", serviceId: "day", date: day, time: "11:00", name: "Rita Rental", email: "rita@example.com",
+      phone: "+34 600 111 222", notes: "Podcast, two microphones.", details: [["Use", "Podcast"]] });
+    assert.deepEqual([r.sent, r.registered, r.duplicate, r.confirmation], [true, true, false, "accepted"]);
+    const [team, customer] = requestMail.sent.slice(before);
+    assert.equal(team.to.email, ev.EMAIL_CONFIG.studio.email);
+    assert.equal(team.replyTo.email, "rita@example.com");
+    assert.match(team.subject, new RegExp(`^New request ${r.reference} — Studio rental — Full day — 8 hours — .+, 11:00 — Rita Rental$`));
+    for (const v of ["+34 600 111 222", "Podcast, two microphones.", "Use: Podcast", "€149.89", "11:00 – 19:00 (Barcelona time)"]) assert.ok(team.text.includes(v), v);
+    assert.equal(customer.to.email, "rita@example.com");
+    assert.match(customer.text, new RegExp(`Reference: ${r.reference}`));
+    assert.match(customer.text, /not a booking confirmation/);
+    const keys = (await owner.query("select key, kind, status from email_notifications where kind like 'request_%' and created_at >= $1", [startedAt])).rows;
+    assert.ok(keys.length >= 2);
+    assert.ok(keys.every((k) => /^request:[0-9a-f]{40}:(studio|ack)$/.test(k.key) && k.status === "sent"), "a hash and a status, no address");
+    assert.ok(!JSON.stringify(keys).includes("rita"));
   });
 });

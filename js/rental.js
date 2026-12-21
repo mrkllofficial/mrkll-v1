@@ -476,9 +476,10 @@
     ];
   }
 
-  // The complete request, as it is written in WhatsApp, with the given
+  // The complete request — e-mailed to the MRKLL team (and written out for
+  // WhatsApp only if it cannot be sent) — with the given
   // reference (wa.PENDING_REF when there is none yet).
-  function compose(ref) {
+  function spec(ref) {
     var when = chosenDateTime();
     var r = rates();
     var amount = r && Number(r[state.duration]);
@@ -489,7 +490,7 @@
     var availability = !state.live ? "Not checked (the calendar could not be loaded)" :
       when.other ? "Start time typed by me, not one of the free times shown — please check" :
       state.duration === "day" ? "Full day — please confirm" : "Shown as free on the website when I prepared this request";
-    var text = wa.message({
+    return {
       title: "Studio rental",
       reference: ref || wa.PENDING_REF,
       details: [
@@ -504,8 +505,12 @@
       price: amount > 0 ? wa.priceLines(amount) : [["Price", "To be confirmed"]],
       contact: [["Name", name], ["Email", email], ["Phone", phone]],
       notes: notes,
-    });
-    return text;
+    };
+  }
+
+  // The same request as text (the WhatsApp fallback, and the change check).
+  function compose(ref) {
+    return wa.message(spec(ref));
   }
 
   form.addEventListener("submit", function (event) {
@@ -534,8 +539,8 @@
     }
     mark([]);
 
-    register({ kind: "rental", serviceId: state.duration, date: when.date, time: when.time, people: form.elements.people.value, summary: summary, compose: compose }).then(function (r) {
-      if (!r) return; // already registering (a second click)
+    register({ kind: "rental", serviceId: state.duration, date: when.date, time: when.time, people: form.elements.people.value, summary: summary, spec: spec, compose: compose }).then(function (r) {
+      if (!r || !r.sent) return; // already sending (a second click), or not sent
       rememberRequest({ date: when.date, start: when.time || "", duration: state.duration });
       renderDays();
       renderSlots();

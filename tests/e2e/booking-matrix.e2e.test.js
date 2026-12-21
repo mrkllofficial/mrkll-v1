@@ -9,8 +9,8 @@
 //   Mix B+V / Mix Stems / Mastering / Mix+Master B+V / Mix+Master Stems   order.html?service=…
 //
 // For each one: page opens → package selected → price shown (catalogue,
-// VAT included) → date → live availability → time → form → "Register
-// Request" → row in booking_requests (kind, service, price snapshot,
+// VAT included) → date → live availability → time → form → "Send
+// Request" → team e-mail + customer confirmation → row in booking_requests (kind, service, price snapshot,
 // duration) → reference shown → listed in the staff area (real login,
 // session and CSRF) → confirmed (availability checked again at that moment)
 // or declined. It also checks the rules that tie the journeys together:
@@ -19,7 +19,7 @@
 // overlapping request cannot be confirmed, and the Staging price drift
 // (migration 13 not applied: pro €129.89 stored) keeps the calendar open
 // with the catalogue price. WhatsApp is never contacted; no e-mail leaves
-// (fake mailer); Google Drive is simulated.
+// (fake Brevo); Google Drive is simulated.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -202,11 +202,16 @@ test("booking matrix: every service and package, browser → database → staff"
       await page.fill("#rq-phone", "+34 600 000 000");
       await page.fill("#rq-notes", `Matrix ${p.id}`);
       await page.click("#continueBtn");
-      await page.waitForSelector("#requestStatus [data-wa-open]");
+      await page.waitForSelector("#requestStatus [data-request-final=sent]");
       const status = await page.textContent("#requestStatus");
       const reference = REF.exec(status)[0];
-      assert.match(status, /not a booking yet/);
-      assert.equal((await page.evaluate(() => window.__opened)).length, 0, "WhatsApp only on the customer's click");
+      assert.match(status, /It is not a booking/);
+      assert.equal((await page.evaluate(() => window.__opened)).length, 0, "no WhatsApp: the request is e-mailed");
+      const mails = server.log.requestMail.filter((m) => m.subject.includes(reference) || m.text.includes(`Reference: ${reference}`));
+      assert.deepEqual(mails.map((m) => m.to.email), ["studios@mrkll.test", "matrix@example.com"], "team e-mail, then the confirmation");
+      assert.match(mails[0].subject, new RegExp(`^New request ${reference} — Recording session — ${p.name.replace("Recording ", "")} — `));
+      assert.equal(mails[0].replyTo.email, "matrix@example.com");
+      assert.match(mails[0].text, new RegExp(`Matrix ${p.id}`), "the notes reach the team");
       assert.deepEqual(page.errors, []);
       await page.context().close();
 
@@ -267,7 +272,7 @@ test("booking matrix: every service and package, browser → database → staff"
       await page.fill("#rt-message", `Matrix rental ${p.id}, four people.`);
       await page.check("#rt-ack");
       await page.click("#rentalForm button[type=submit]");
-      await page.waitForSelector("#rtFormStatus [data-wa-open]");
+      await page.waitForSelector("#rtFormStatus [data-request-final=sent]");
       const reference = REF.exec(await page.textContent("#rtFormStatus"))[0];
       assert.equal((await page.evaluate(() => window.__opened)).length, 0);
       assert.deepEqual(page.errors, []);
@@ -307,7 +312,7 @@ test("booking matrix: every service and package, browser → database → staff"
     // server stores it, staff cannot confirm it.
     const r = await fetch(`${base}/api/contact?op=request`, {
       method: "POST", headers: { "content-type": "application/json", origin: base, "x-real-ip": "198.18.41.1" },
-      body: JSON.stringify({ kind: "recording", serviceId: "starter", date, time: "12:30", people: "2", clientRef: `Wmatrix${Date.now()}`, website: "", elapsedMs: 6000 }),
+      body: JSON.stringify({ kind: "recording", serviceId: "starter", date, time: "12:30", people: "2", clientRef: `Wmatrix${Date.now()}`, website: "", elapsedMs: 6000, name: "Late Customer", email: "late@example.com" }),
     });
     assert.equal(r.status, 200);
     const { reference } = await r.json();
@@ -335,7 +340,7 @@ test("booking matrix: every service and package, browser → database → staff"
       await page.fill("#of-artist", "Matrix");
       await page.check("#of-terms");
       await page.click("#orderPay");
-      await page.waitForSelector("#orderStatus [data-wa-open]");
+      await page.waitForSelector("#orderStatus [data-request-final=sent]");
       const reference = REF.exec(await page.textContent("#orderStatus"))[0];
       assert.doesNotMatch(await page.textContent("#orderStatus"), /\bpaid\b|payment (received|confirmed)/i);
       assert.deepEqual(page.errors, []);
@@ -380,7 +385,7 @@ test("booking matrix: every service and package, browser → database → staff"
       await page.fill("#rq-name", "Matrix Drift");
       await page.fill("#rq-email", "matrix@example.com");
       await page.click("#continueBtn");
-      await page.waitForSelector("#requestStatus [data-wa-open]");
+      await page.waitForSelector("#requestStatus [data-request-final=sent]");
       const reference = REF.exec(await page.textContent("#requestStatus"))[0];
       assert.deepEqual(page.errors, []);
       await page.context().close();

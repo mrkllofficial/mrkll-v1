@@ -53,7 +53,7 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
                         and b.during && tstzrange(d::timestamp at time zone 'Europe/Madrid', (d + 1)::timestamp at time zone 'Europe/Madrid'))
       order by d limit 2`, [today]);
   const day = rows[0].day;
-  const reqDay = rows[1].day; // WhatsApp requests (separate day)
+  const reqDay = rows[1].day; // website requests (separate day)
 
   // Step 1 of the public journey, as the browser sends it (real handler, real SQL).
   let reqIp = 0;
@@ -62,7 +62,8 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     const r = await fetch(`${server.base}/api/contact?op=request`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: server.base, "x-real-ip": `198.19.9.${reqIp}` },
-      body: JSON.stringify({ clientRef: `Wadmin${crypto.randomBytes(8).toString("hex")}`, website: "", elapsedMs: 6000, people: "2", ...body }),
+      body: JSON.stringify({ clientRef: `Wadmin${crypto.randomBytes(8).toString("hex")}`, website: "", elapsedMs: 6000, people: "2",
+        name: "Admin Test", email: `admin-test${reqIp}@example.com`, ...body }),
     });
     assert.equal(r.status, 200);
     return (await r.json()).reference;
@@ -303,7 +304,7 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     assert.deepEqual(page.errors, []);
   });
 
-  await t.test("WhatsApp requests: found by reference, confirmed as a booking; an overlapping one is refused and stays open, then declined", async () => {
+  await t.test("website requests: found by reference, confirmed as a booking; an overlapping one is refused and stays open, then declined", async () => {
     const refA = await registerRequest({ kind: "recording", serviceId: "pro", date: reqDay, time: "12:30" });
     const refB = await registerRequest({ kind: "rental", serviceId: "4", date: reqDay, time: "14:00" });
     const answer = (d) => d.accept(d.type() === "prompt" ? "Time taken" : undefined);
@@ -312,7 +313,7 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     await page.click("#rqRefresh");
     await page.waitForFunction((r) => document.getElementById("rqList").textContent.includes(r), refA);
     assert.match(await page.textContent('[data-rq-status="open"]'), /Open\s*[2-9]/);
-    // Search by the reference from the customer's WhatsApp message.
+    // Search by the reference from the team e-mail.
     await page.fill("#rq-search", refA);
     await page.click("#rqFilters button[type=submit]");
     await page.waitForFunction((r) => { const rows = document.querySelectorAll("#rqList tr"); return rows.length === 1 && rows[0].textContent.includes(r); }, refA);
@@ -325,7 +326,7 @@ test("staff agenda in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL no
     assert.equal(await page.inputValue("#rq-price"), "119.89", "the price snapshot");
     assert.equal(await page.isHidden("#rqShortField"), true, "no short-notice choice two months ahead");
     assert.match(await page.textContent("#rqFacts"), /no|Requested/);
-    // Name is required (it is only in WhatsApp).
+    // Name is required (it is in the team e-mail, never stored with the request).
     await page.click("#rqBookingForm button[type=submit]");
     assert.match(await page.textContent("#rqDetailStatus"), /Enter the name/);
     await page.fill("#rq-name", "WhatsApp Artist");

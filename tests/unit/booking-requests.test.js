@@ -1,14 +1,15 @@
 "use strict";
 
-// WhatsApp booking requests: registration endpoint (/api/contact?op=request),
-// the two-step browser flow (js/whatsapp.js), staff validation for
+// Booking and project requests: the endpoint (/api/contact?op=request) that
+// registers the request and e-mails it to the MRKLL team and a confirmation
+// to the customer, the browser flow (js/whatsapp.js), staff validation for
 // confirming requests and manual Mix & Master orders.
 // The database side (migrations 9 and 10) is tested in supabase/tests/.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { invoke, postJson, SITE } = require("../helpers/http");
-const { createRequestHandler, validateRequest } = require("../../api/_lib/request-create");
+const { createRequestHandler, validateRequest, validateContact } = require("../../api/_lib/request-create");
 const { createContactRouter, SERVICES } = require("../../api/contact");
 const { validateConfirm } = require("../../api/admin/agenda");
 const { validateManualOrder } = require("../../api/admin/orders");
@@ -19,23 +20,44 @@ const wa = require("../../js/whatsapp.js");
 const KEY = "WABCDEFGHJKMNPQRS-1234ABCD";
 const site = () => ({ siteUrl: SITE, allowedOrigins: new Set([SITE]) });
 const pgError = (code, message) => Object.assign(new Error(message || code), { code });
+const EMAIL = { apiKey: "k", sender: { email: "studios@mrkll.test", name: "MRKLL Studios" }, studio: { email: "team@mrkll.test", name: "MRKLL" } };
 
-function setup({ fail = null, salt = "unit-salt-".repeat(4), created = true } = {}) {
+// A fake register + duplicate record (migration 3) and a fake Brevo.
+function setup({ fail = null, salt = "unit-salt-".repeat(4), created = true, mailFail = null, noEmail = false, notesFail = false } = {}) {
   const calls = [];
+  const mails = [];
+  const notes = new Map();
   const repo = {
     async requestCreate(...args) {
       calls.push(args);
       if (fail) throw fail;
       return { created, reference: "MRK-R-7K3M9Q2X", kind: args[1] };
     },
+    async claimNotification(key) {
+      if (notesFail) throw new Error("db down");
+      const st = notes.get(key);
+      if (st === "sent" || st === "sending") return false;
+      notes.set(key, "sending");
+      return true;
+    },
+    async notificationStatus(key) { return notes.get(key) || null; },
+    async completeNotification(key, status) { notes.set(key, status); },
   };
   const handler = createRequestHandler({
     projectServices: SERVICES, getSite: site, getRepository: () => repo,
     getSalt: () => { if (!salt) throw new Error("BOOKING_IP_SALT missing"); return salt; },
+    getEmail: () => { if (noEmail) throw new Error("BREVO_API_KEY missing"); return EMAIL; },
+    sendEmail: async (m) => {
+      const f = typeof mailFail === "function" ? mailFail(m) : mailFail;
+      if (f) throw f;
+      mails.push(m);
+      return { messageId: `m${mails.length}` };
+    },
   });
-  return { handler, calls };
+  return { handler, calls, mails, notes };
 }
-const body = (o = {}) => ({ clientRef: KEY, kind: "recording", serviceId: "pro", date: "2027-03-10", time: "12:00", people: "2", website: "", elapsedMs: 8000, ...o });
+const CONTACT = { name: "Ana López", email: "ana@example.com", phone: "+34 600 000 000", notes: "Two vocalists. https://evil.example/x" };
+const body = (o = {}) => ({ clientRef: KEY, kind: "recording", serviceId: "pro", date: "2027-03-10", time: "12:00", people: "2", ...CONTACT, website: "", elapsedMs: 8000, ...o });
 
 // ---------------------------------------------------------------------
 // validation
@@ -100,8 +122,23 @@ test("studio capacity: 1 to 4 people for sessions and rentals; more is refused a
   assert.ok(!("people" in v({ kind: "rental", serviceId: "4", people: "3" }).data), "the count is checked, not stored");
 });
 
-test("register: over capacity answers CAPACITY_EXCEEDED before the database; the browser shows no WhatsApp step", async () => {
-  const { handler, calls } = setup();
+test("contact validation: name and e-mail required, phone optional, notes limited; page lines never override the server's", () => {
+  const c = validateContact(body({ details: [["Use", "Podcast"], ["Price", "€1"], ["Date", "tomorrow"], ["Track title", "Night"], ["x", ""]] })).contact;
+  assert.deepEqual(c.details, [["Use", "Podcast"], ["Track title", "Night"]], "price, date and empty lines from the page are dropped");
+  assert.equal(c.email, "ana@example.com");
+  const f = (o) => validateContact(body(o)).fields;
+  assert.deepEqual(f({ name: "A" }), ["name"]);
+  assert.equal(validateContact(body({ name: "Ana\nBcc: x" })).contact.name, "Ana Bcc: x", "line breaks never reach an e-mail header");
+  assert.deepEqual(f({ email: "not-an-email" }), ["email"]);
+  assert.deepEqual(f({ phone: "call me" }), ["phone"]);
+  assert.equal(f({ phone: "" }), undefined, "phone is optional");
+  assert.deepEqual(f({ notes: "x".repeat(2001) }), ["notes"]);
+  assert.deepEqual(f({ details: "Use: Podcast" }), ["details"]);
+  assert.deepEqual(f({ details: [["only one"]] }), ["details"]);
+});
+
+test("send: over capacity answers CAPACITY_EXCEEDED before the database and before any e-mail", async () => {
+  const { handler, calls, mails } = setup();
   for (const kind of [["recording", "pro"], ["rental", "day"]]) {
     const r = await postJson(handler, body({ kind: kind[0], serviceId: kind[1], time: "10:00", people: "5" }));
     assert.equal(r.status, 400);
@@ -112,7 +149,9 @@ test("register: over capacity answers CAPACITY_EXCEEDED before the database; the
   const missing = await postJson(handler, body({ people: undefined }));
   assert.equal(missing.json.error.code, "INVALID_INPUT");
   assert.deepEqual(missing.json.error.fields, ["people"]);
+  assert.deepEqual((await postJson(handler, body({ email: "x" }))).json.error.fields, ["email"]);
   assert.equal(calls.length, 0, "nothing reached the database");
+  assert.equal(mails.length, 0, "nothing was e-mailed");
 
   assert.equal(wa.peopleProblem("4"), null);
   assert.equal(wa.peopleProblem("1"), null);
@@ -126,38 +165,126 @@ test("register: over capacity answers CAPACITY_EXCEEDED before the database; the
   const submit = wa.createRequestFlow({ fetch, startedAt: Date.now() - 9000 });
   const out = await submit({ kind: "rental", serviceId: "4", date: "2027-03-10", time: "12:00", people: "5", summary: [], compose: () => "text" });
   assert.equal(sent[0].people, "5", "the count is sent for the server check");
-  assert.deepEqual(out, { registered: false, reference: null, link: null, code: "CAPACITY_EXCEEDED" }, "no WhatsApp link over the capacity");
+  assert.deepEqual(out, { sent: false, reference: null, link: null, code: "CAPACITY_EXCEEDED" }, "no WhatsApp link over the capacity");
 });
 
 // ---------------------------------------------------------------------
 // endpoint
 // ---------------------------------------------------------------------
 
-test("register: answers the server reference; the database gets the snapshot and a keyed address hash, never the address or personal data", async () => {
-  const { handler, calls } = setup();
-  const r = await postJson(handler, body({ name: "Ana", email: "ana@example.com", phone: "+34 600", notes: "hello" }));
+test("send: registered without personal data, then the team e-mail (reply-to the customer) and the customer confirmation", async () => {
+  const { handler, calls, mails } = setup();
+  const r = await postJson(handler, body({ details: [["Recording engineer", "Included"], ["Availability", "Shown as free"]] }));
   assert.equal(r.status, 200);
-  assert.deepEqual(r.json, { registered: true, reference: "MRK-R-7K3M9Q2X", duplicate: false });
+  assert.deepEqual(r.json, { sent: true, registered: true, reference: "MRK-R-7K3M9Q2X", duplicate: false, confirmation: "accepted" });
   assert.equal(r.headers["cache-control"], "no-store");
   assert.equal(calls.length, 1);
   const [clientRef, kind, serviceId, label, date, time, duration, gross, net, vat, bps, ipHash] = calls[0];
   assert.deepEqual([clientRef, kind, serviceId, label, date, time, duration], [KEY, "recording", "pro", "Recording Pro", "2027-03-10", "12:00", 240]);
   assert.deepEqual([gross, net + vat, bps], [11989, 11989, 2100]);
   assert.match(ipHash, /^[0-9a-f]{64}$/);
-  const sent = JSON.stringify(calls[0]);
-  for (const s of ["203.0.113.10", "Ana", "ana@example.com", "+34 600", "hello"]) assert.ok(!sent.includes(s), `${s} never reaches the database`);
+  const stored = JSON.stringify(calls[0]);
+  for (const v of ["203.0.113.10", "Ana", "ana@example.com", "+34 600", "vocalists"]) assert.ok(!stored.includes(v), `${v} never reaches the database`);
+
+  assert.equal(mails.length, 2);
+  const [team, customer] = mails;
+  assert.deepEqual(team.to, EMAIL.studio, "the team inbox");
+  assert.deepEqual(team.replyTo, { email: "ana@example.com", name: "Ana López" }, "the team answers with Reply");
+  assert.equal(team.subject, "New request MRK-R-7K3M9Q2X — Recording session — Pro — Wed, 10 Mar 2027, 12:00 — Ana López");
+  for (const v of ["Ana López", "ana@example.com", "+34 600 000 000", "Recording session with engineer", "Wednesday, 10 March 2027",
+    "12:00 – 16:00 (Barcelona time)", "4 hours", "People: 2", "€119.89 (VAT included", "Recording engineer: Included",
+    "Availability: Shown as free", "https://evil.example/x", "Received ", "(Barcelona time)"]) {
+    assert.ok(team.text.includes(v), `team text: ${v}`);
+  }
+  assert.match(team.html, /href="mailto:ana@example\.com"/);
+  assert.match(team.html, /href="tel:\+34600000000"/);
+  assert.match(team.text, /not a booking/);
+
+  assert.deepEqual(customer.to, { email: "ana@example.com", name: "Ana López" });
+  assert.deepEqual(customer.replyTo, EMAIL.studio, "a reply reaches the team");
+  assert.equal(customer.subject, "Your request to MRKLL Studios has been received");
+  for (const v of ["Hello Ana,", "MRK-R-7K3M9Q2X", "Recording session with engineer", "Wednesday, 10 March 2027", "€119.89",
+    "contact you personally", "It is not a booking confirmation", "contact@mrkll.com"]) {
+    assert.ok(customer.text.includes(v), `customer text: ${v}`);
+    assert.ok(customer.html.includes(v.replace(/'/g, "&#039;")), `customer html: ${v}`);
+  }
+  assert.ok(!customer.text.includes("evil.example") && !customer.html.includes("evil.example"), "no third-party link is relayed to the customer address");
+  assert.ok(customer.text.includes("Two vocalists. [link]"));
+  assert.ok(!customer.text.includes("Availability"), "the team's availability note is not a promise to the customer");
 });
 
-test("register: a repeated request reports the same reference as a duplicate", async () => {
-  const { handler } = setup({ created: false });
+test("send: Studio Rental, Mix & Master and project requests use the matching voice and the server's own lines", async () => {
+  const { handler, mails } = setup();
+  await postJson(handler, body({ kind: "rental", serviceId: "day", time: "10:00", details: [["Use", "Podcast"]] }));
+  assert.match(mails[0].subject, /^New request MRK-R-7K3M9Q2X — Studio rental — Full day — 8 hours — Wed, 10 Mar 2027, 10:00 — Ana López$/);
+  assert.match(mails[0].text, /Time: 10:00 – 18:00 \(Barcelona time\)/);
+  assert.match(mails[0].text, /€149\.89/);
+  assert.equal(mails[1].subject, "Your request to MRKLL Studios has been received");
+  await postJson(handler, body({ kind: "mix", serviceId: "mixmaster-stems", clientRef: "WABCDEFGHJKMNPQRS-MIX00001", details: [["Track title", "Night Drive"]] }));
+  assert.match(mails[2].subject, /^New request MRK-R-7K3M9Q2X — Mix \+ Master — Full Stems — Ana López$/);
+  assert.match(mails[2].text, /€198\.89/);
+  assert.match(mails[2].text, /Track title: Night Drive/);
+  assert.doesNotMatch(mails[2].text, /^Date:/m, "a mix has no studio date");
+  assert.equal(mails[3].subject, "Your mixing and mastering request has been received");
+  assert.match(mails[3].text, /not an order confirmation/);
+  await postJson(handler, body({ kind: "project", serviceId: "records", clientRef: "WABCDEFGHJKMNPQRS-PRJ00001", date: "", time: "", people: undefined }));
+  assert.match(mails[4].text, /Preferred date: Flexible/);
+  assert.match(mails[4].text, /Price: Quoted by MRKLL/);
+  assert.equal(mails[5].subject, "Your submission to MRKLL Records has been received");
+});
+
+test("send: the same request from the same address is e-mailed once; another address is a new e-mail", async () => {
+  const { handler, mails } = setup({ created: false });
+  assert.equal((await postJson(handler, body())).json.duplicate, false);
+  const again = await postJson(handler, body());
+  assert.equal(again.status, 200);
+  assert.deepEqual(again.json, { sent: true, registered: true, reference: "MRK-R-7K3M9Q2X", duplicate: true, confirmation: "accepted" });
+  assert.equal(mails.length, 2, "no second e-mail");
+  await postJson(handler, body({ email: "corrected@example.com" }));
+  assert.equal(mails.length, 4, "a corrected address is a new request to answer");
+});
+
+test("send: a team e-mail that fails is reported as NOT sent (503) and can be sent again; a failed confirmation still succeeds", async () => {
+  let down = true;
+  const { handler, mails } = setup({ mailFail: (m) => (down ? Object.assign(new Error("brevo"), { status: 502, hint: "brevo_unavailable" }) : null) });
   const r = await postJson(handler, body());
-  assert.equal(r.status, 200);
-  assert.equal(r.json.duplicate, true);
-  assert.equal(r.json.reference, "MRK-R-7K3M9Q2X");
+  assert.equal(r.status, 503);
+  assert.equal(r.json.error.code, "SERVICE_UNAVAILABLE");
+  assert.match(r.json.error.message, /Nothing was sent/);
+  down = false;
+  const retry = await postJson(handler, body());
+  assert.equal(retry.status, 200);
+  assert.equal(retry.json.duplicate, false);
+  assert.equal(mails.length, 2);
+
+  const onlyAck = setup({ mailFail: (m) => (m.tags.includes("customer_confirmation") ? new Error("bounce") : null) });
+  const ok = await postJson(onlyAck.handler, body());
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.confirmation, "not_sent");
+  assert.equal(onlyAck.mails.length, 1, "the team has it");
 });
 
-test("register: anti-abuse checks from /api/contact (origin, honeypot, minimum time) stop the request before the database", async () => {
-  const { handler, calls } = setup();
+test("send: without the e-mail service nothing is registered or sent; a register outage does not stop the e-mail", async () => {
+  const none = setup({ noEmail: true });
+  const r = await postJson(none.handler, body());
+  assert.equal(r.status, 503);
+  assert.equal(none.calls.length, 0, "nothing registered");
+
+  for (const error of [pgError("42883"), pgError("42P01"), pgError("PGRST202"), new Error("connection refused")]) {
+    const { handler, mails } = setup({ fail: error });
+    const out = await postJson(handler, body());
+    assert.equal(out.status, 200, String(error.code || error.message));
+    assert.deepEqual([out.json.sent, out.json.registered, out.json.reference], [true, false, null]);
+    assert.equal(mails.length, 2);
+    assert.doesNotMatch(mails[0].subject, /MRK-R-/, "no invented reference");
+    assert.ok(!out.body.includes("connection refused"), "internal errors are not shown");
+  }
+  const noDedup = setup({ notesFail: true });
+  assert.equal((await postJson(noDedup.handler, body())).status, 200, "the duplicate record being down does not stop the e-mail");
+});
+
+test("send: anti-abuse checks (origin, honeypot, minimum time) stop the request before the database and any e-mail", async () => {
+  const { handler, calls, mails } = setup();
   assert.equal((await postJson(handler, body(), { origin: "https://evil.example" })).status, 403);
   const bot = await postJson(handler, body({ website: "http://spam" }));
   assert.equal(bot.status, 400);
@@ -169,13 +296,14 @@ test("register: anti-abuse checks from /api/contact (origin, honeypot, minimum t
   assert.deepEqual(bad.json.error.fields, ["serviceId"]);
   assert.equal((await invoke(handler, { method: "GET" })).status, 405);
   assert.equal(calls.length, 0, "nothing reached the database");
+  assert.equal(mails.length, 0, "nothing was e-mailed");
 });
 
-test("register: limited per client in memory, then by the database", async () => {
+test("send: limited per client in memory, then by the database", async () => {
   const { createRateLimiter } = require("../../api/_lib/rate-limit");
   const calls = [];
   const handler = createRequestHandler({
-    projectServices: SERVICES, getSite: site, getSalt: () => "s".repeat(32),
+    projectServices: SERVICES, getSite: site, getSalt: () => "s".repeat(32), getEmail: () => EMAIL, sendEmail: async () => ({ messageId: "x" }),
     getRepository: () => ({ async requestCreate(...a) { calls.push(a); return { created: true, reference: "MRK-R-7K3M9Q2X" }; } }),
     perClient: createRateLimiter({ limit: 2, windowMs: 60000 }),
   });
@@ -188,33 +316,29 @@ test("register: limited per client in memory, then by the database", async () =>
   assert.equal(calls.length, 3);
 });
 
-test("register: database refusals and outages are named; the page always gets an honest failure", async () => {
+test("send: refusals the customer can act on are named, and nothing is e-mailed", async () => {
   const cases = [
     [pgError("P0001", "REQUEST_RATE_LIMITED"), 429, "RATE_LIMITED"],
     [pgError("P0001", "REQUEST_IN_PAST"), 400, "REQUEST_IN_PAST"],
     [pgError("P0001", "REQUEST_TOO_FAR"), 400, "REQUEST_TOO_FAR"],
     [pgError("P0001", "REQUEST_INVALID"), 400, "INVALID_INPUT"],
-    [pgError("42883"), 503, "REQUESTS_NOT_INSTALLED"],
-    [pgError("42P01"), 503, "REQUESTS_NOT_INSTALLED"],
-    [pgError("PGRST202"), 503, "REQUESTS_NOT_INSTALLED"],
-    [new Error("connection refused"), 503, "SERVICE_UNAVAILABLE"],
   ];
   for (const [error, status, code] of cases) {
-    const { handler } = setup({ fail: error });
+    const { handler, mails } = setup({ fail: error });
     const r = await postJson(handler, body());
     assert.equal(r.status, status, code);
     assert.equal(r.json.error.code, code);
-    assert.ok(!r.body.includes("connection refused"), "internal errors are not shown");
+    assert.equal(mails.length, 0);
   }
 });
 
-test("register: without the address salt the request is still registered, with no address hash", async () => {
+test("send: without the address salt the request is still registered, with no address hash", async () => {
   const { handler, calls } = setup({ salt: null });
   assert.equal((await postJson(handler, body())).status, 200);
   assert.equal(calls[0][11], null);
 });
 
-test("/api/contact router: op=request registers, the contact form is unchanged, unknown operations are 404", async () => {
+test("/api/contact router: op=request sends requests, the contact form is unchanged, unknown operations are 404", async () => {
   const seen = [];
   const router = createContactRouter({
     contact: async (req, res) => { seen.push("contact"); res.statusCode = 204; res.end(); },
@@ -228,7 +352,7 @@ test("/api/contact router: op=request registers, the contact form is unchanged, 
 });
 
 // ---------------------------------------------------------------------
-// js/whatsapp.js — two steps
+// js/whatsapp.js — the browser flow
 // ---------------------------------------------------------------------
 
 test("request key: the same request keeps its key; any change of service, date or time gives a new one; notes never enter it", () => {
@@ -253,55 +377,67 @@ function flowWith(respond) {
   return { submit, posts, button };
 }
 const reply = (status, json) => Promise.resolve({ status, json: () => Promise.resolve(json) });
+const spec = (ref) => ({
+  title: "Recording session", reference: ref,
+  details: [["Service", "Recording session with engineer"], ["Package", "Pro"], ["Availability", "Shown as free"], ["Empty", ""]],
+  price: [["Total", "€119.89"]],
+  contact: [["Name", "Ana"], ["Email", "ana@example.com"], ["Phone", "+34 600 000 000"]],
+  notes: "Two vocalists",
+});
 const req = (o = {}) => ({
   kind: "recording", serviceId: "pro", date: "2027-03-10", time: "12:00",
-  compose: (ref) => `Hello\nReference: ${ref}\nName: Ana`, ...o,
+  spec, compose: (ref) => wa.message(spec(ref)), ...o,
 });
 
-test("flow: registered → the WhatsApp link carries the server reference; only service, date and time are sent", async () => {
-  const { submit, posts } = flowWith(() => reply(200, { registered: true, reference: "MRK-R-7K3M9Q2X", duplicate: false }));
+test("flow: sent → the server gets the request with the customer's details, and no WhatsApp step follows", async () => {
+  const { submit, posts } = flowWith(() => reply(200, { sent: true, registered: true, reference: "MRK-R-7K3M9Q2X", duplicate: false, confirmation: "accepted" }));
   const r = await submit(req());
-  assert.equal(r.registered, true);
-  assert.equal(r.reference, "MRK-R-7K3M9Q2X");
-  const text = new URL(r.link).searchParams.get("text");
-  assert.match(text, /Reference: MRK-R-7K3M9Q2X/);
-  assert.equal(new URL(r.link).host, "wa.me");
+  assert.deepEqual(r, { sent: true, reference: "MRK-R-7K3M9Q2X", duplicate: false });
   assert.equal(posts[0].url, "/api/contact?op=request");
-  assert.deepEqual(Object.keys(posts[0].body).sort(), ["clientRef", "date", "elapsedMs", "kind", "serviceId", "time", "website"]);
-  assert.ok(!JSON.stringify(posts[0].body).includes("Ana"), "the message (with personal data) is never sent to the server");
-  assert.ok(posts[0].body.elapsedMs >= 5000);
+  const b = posts[0].body;
+  assert.deepEqual([b.name, b.email, b.phone, b.notes], ["Ana", "ana@example.com", "+34 600 000 000", "Two vocalists"]);
+  assert.deepEqual(b.details, [["Service", "Recording session with engineer"], ["Package", "Pro"], ["Availability", "Shown as free"]]);
+  assert.ok(!("price" in b) && !JSON.stringify(b).includes("119.89"), "the browser never sends an amount");
+  assert.ok(b.elapsedMs >= 5000);
 });
 
-test("flow: a retry sends the same key; a double click while registering is ignored", async () => {
+test("flow: a double click while sending is ignored; once sent, the same request is not sent again; a changed one keeps its key", async () => {
   let release;
-  const { submit, posts, button } = flowWith(() => new Promise((ok) => { release = () => ok({ status: 200, json: () => Promise.resolve({ registered: true, reference: "MRK-R-7K3M9Q2X" }) }); }));
+  const { submit, posts, button } = flowWith(() => new Promise((ok) => { release = () => ok({ status: 200, json: () => Promise.resolve({ sent: true, reference: "MRK-R-7K3M9Q2X", duplicate: posts.length > 1 }) }); }));
   const first = submit(req());
-  assert.equal(button.disabled, true, "the button is disabled while registering");
+  assert.equal(button.disabled, true, "the button is disabled while sending");
   assert.equal(await submit(req()), null, "second click ignored");
   release();
   await first;
   assert.equal(button.disabled, false);
-  const again = submit(req());
+  // A late second click after the confirmation: nothing is sent, the confirmation stays.
+  assert.deepEqual(await submit(req()), { sent: true, reference: "MRK-R-7K3M9Q2X", duplicate: true });
+  assert.equal(posts.length, 1, "an unchanged request is not sent again");
+  // Changed notes for the same time: sent again with the same key; the server
+  // recognises it (no second e-mail) and the page says so.
+  const changed = (ref) => ({ ...spec(ref), notes: "Three vocalists" });
+  const again = submit(req({ spec: changed, compose: (ref) => wa.message(changed(ref)) }));
   release();
   const r = await again;
   assert.equal(posts.length, 2);
   assert.equal(posts[0].body.clientRef, posts[1].body.clientRef, "same request, same idempotency key");
-  assert.equal(r.duplicate, true, "the page says it is the same request");
+  assert.equal(r.duplicate, true, "the page says it had already reached MRKLL");
 });
 
-test("flow: any failure is reported as NOT registered, and WhatsApp is still offered with no invented reference", async () => {
+test("flow: any failure is reported as NOT sent, with WhatsApp offered as another way and no invented reference", async () => {
   for (const respond of [
-    () => reply(503, { error: { code: "REQUESTS_NOT_INSTALLED", message: "x" } }),
+    () => reply(503, { error: { code: "SERVICE_UNAVAILABLE", message: "x" } }),
     () => reply(429, { error: { code: "RATE_LIMITED" } }),
-    () => reply(200, { registered: true, reference: "MRK-NOT-SERVER" }),
+    () => reply(200, { registered: true, reference: "MRK-R-7K3M9Q2X" }),
     () => reply(200, null),
     () => Promise.reject(new TypeError("Failed to fetch")),
   ]) {
     const { submit } = flowWith(respond);
     const r = await submit(req());
-    assert.equal(r.registered, false);
+    assert.equal(r.sent, false);
     assert.equal(r.reference, null);
     const text = new URL(r.link).searchParams.get("text");
+    assert.equal(new URL(r.link).host, "wa.me");
     assert.match(text, new RegExp("Reference: " + wa.UNREGISTERED_REF));
     assert.doesNotMatch(text, /MRK-R-/);
   }

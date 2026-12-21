@@ -105,7 +105,8 @@ test("session token: signed, random id, expires after 8 hours, bound to user nam
   const edit = (patch) => Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(payload, "base64url")), ...patch })).toString("base64url");
   assert.equal(auth.verifySessionToken(`${edit({ n: "root" })}.${sig}`, cfg, t0), null, "payload changed");
   assert.equal(auth.verifySessionToken(`${edit({ exp: 9999999999 })}.${sig}`, cfg, t0), null, "expiry changed");
-  assert.equal(auth.verifySessionToken(`${payload}.${sig.slice(0, -2)}AA`, cfg, t0), null, "signature changed");
+  // Always a different first character (a fixed "AA" ending was sometimes the real one).
+  assert.equal(auth.verifySessionToken(`${payload}.${sig[0] === "A" ? "B" : "A"}${sig.slice(1)}`, cfg, t0), null, "signature changed");
   assert.equal(auth.verifySessionToken(token, { ...cfg, secret: SECRET + "x" }, t0), null, "other secret");
   // a token signed correctly but for another user name, or living too long
   const forged = (data) => { const p = Buffer.from(JSON.stringify(data)).toString("base64url"); return `${p}.${crypto.createHmac("sha256", SECRET).update(p).digest("base64url")}`; };

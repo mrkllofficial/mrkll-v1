@@ -91,13 +91,14 @@
     ];
   }
 
-  // The complete order request, as it is written in WhatsApp, with the
+  // The complete order request — e-mailed to the MRKLL team (and written
+  // out for WhatsApp only if it cannot be sent) — with the
   // given reference (wa.PENDING_REF when there is none yet).
-  function compose(ref) {
+  function spec(ref) {
     var f = form.elements;
     var name = f.name.value, email = f.email.value, phone = f.phone.value;
     var artist = f.artistName ? f.artistName.value : "", track = f.trackTitle.value, notes = f.notes ? f.notes.value : "";
-    var text = wa.message({
+    return {
       title: "Mixing & Mastering",
       reference: ref || wa.PENDING_REF,
       details: [
@@ -110,8 +111,12 @@
       price: wa.priceLines(total, vat),
       contact: [["Name", name], ["Email", email], ["Phone", phone]],
       notes: notes,
-    });
-    return text;
+    };
+  }
+
+  // The same request as text (the WhatsApp fallback, and the change check).
+  function compose(ref) {
+    return wa.message(spec(ref));
   }
 
   var register = wa.createRequestFlow({ button: $("orderPay"), status: $("orderStatus"), form: form });
@@ -126,6 +131,6 @@
       return;
     }
     mark([]);
-    register({ kind: "mix", serviceId: serviceId, variant: wa.clean(form.elements.trackTitle.value).toLowerCase(), summary: summary, compose: compose });
+    register({ kind: "mix", serviceId: serviceId, variant: wa.clean(form.elements.trackTitle.value).toLowerCase(), summary: summary, spec: spec, compose: compose });
   });
 })();

@@ -133,7 +133,7 @@ test("saved first, then both e-mails; outcomes recorded; answer says so", async 
   const client = mail.sent.find((m) => m.tags[1] === "client_confirmation");
   const internal = mail.sent.find((m) => m.tags[1] === "internal_notification");
   assert.equal(client.to.email, "ana@example.com");
-  assert.equal(client.subject, "We've received your request — MRKLL");
+  assert.equal(client.subject, "Your mixing and mastering request has been received");
   assert.equal(internal.to.email, "notify@example.org", "INQUIRY_NOTIFICATION_EMAIL");
   assert.equal(internal.replyTo.email, "ana@example.com");
   assert.match(internal.subject, /^New inquiry INQ-1A2B3C4D — Mixing — Ana Test$/);
@@ -142,13 +142,16 @@ test("saved first, then both e-mails; outcomes recorded; answer says so", async 
   assert.ok(completes.every((c) => /^<msg-\d@brevo>$/.test(c[3])), "provider message ids stored");
 });
 
-test("the client e-mail never carries internal data", async () => {
+test("the client e-mail repeats the customer's own summary, never internal data or third-party links", async () => {
   const repo = fakeRepo();
   const mail = fakeMail();
-  await post(handler(repo, mail), valid({ notes: "INTERNAL-ONLY budget remark" }));
+  await post(handler(repo, mail), valid({ notes: "Evenings only. See https://spam.example/offer" }));
   const client = mail.sent.find((m) => m.tags[1] === "client_confirmation");
-  for (const leak of ["INTERNAL-ONLY", "INQ-1A2B3C4D", "500", "notify@example.org", "admin", "11111111-2222"]) {
+  for (const leak of ["INQ-1A2B3C4D", "notify@example.org", "/admin", "11111111-2222", "spam.example", "example.com/demo"]) {
     assert.ok(!client.html.includes(leak) && !client.text.includes(leak), leak);
+  }
+  for (const own of ["Hello Ana,", "Mixing", "Ana Band", "@ana.band", "€500 – €1,000", "2 links received", "A five track EP", "Evenings only. See [link]"]) {
+    assert.ok(client.text.includes(own), own);
   }
 });
 
@@ -241,32 +244,40 @@ test("router: /api/contact?op=inquiry reaches the inquiry handler only", async (
 
 // ---------------- templates ----------------
 
-test("client confirmation: exact approved wording, branded, e-mail safe", () => {
-  const m = mails.clientConfirmation({ siteUrl: "https://mrkll.com" });
-  assert.equal(m.subject, "We've received your request — MRKLL");
-  const text = m.text;
+test("customer confirmation: MRKLL voice per enquiry type, summary, not a booking, branded and e-mail safe", () => {
+  const inquiry = { name: "Ana Test", email: "ana@example.com", artist: "Ana Band", instagram: "@ana", service: "live",
+    description: "A live set for a festival in June.", tracks: null, deadline: "2027-06-01", links: [], budget: "over_2500", notes: null };
+  const m = mails.clientConfirmation({ siteUrl: "https://mrkll.com", inquiry, serviceLabel: "Live", budgetLabel: "Over €2,500" });
+  assert.equal(m.subject, "Your MRKLL LIVE request has been received");
   for (const line of [
-    "YOUR REQUEST HAS BEEN RECEIVED.",
-    "Thank you for reaching out to MRKLL.",
-    "We've successfully received your request and our team will review the information you've provided.",
-    "We'll get back to you as soon as possible to discuss the next steps.",
-    "Please note that this email confirms receipt of your inquiry only. Any booking, session or project will be confirmed separately by our team.",
-    "Thank you for considering MRKLL.",
-    "MRKLL",
-    "Where Frequencies Become Reality.",
+    "MRKLL LIVE", "Your request has been received.", "Hello Ana,", "Thank you for contacting MRKLL LIVE.",
+    "contact you personally", "Tuesday, 1 June 2027", "Over €2,500", "A live set for a festival in June.",
+    "No date or performance is confirmed until our team agrees it with you.",
+    "Thank you for considering MRKLL.", "Where Frequencies Become Reality.", "contact@mrkll.com",
   ]) {
-    assert.ok(text.includes(line), line);
+    assert.ok(m.text.includes(line), line);
     assert.ok(m.html.includes(line.replace(/'/g, "&#039;")), `html: ${line}`);
+  }
+  const voice = (service) => mails.clientConfirmation({ siteUrl: "https://mrkll.com", inquiry: { ...inquiry, service }, serviceLabel: service });
+  assert.equal(voice("records").subject, "Your submission to MRKLL Records has been received");
+  assert.match(voice("producer").text, /evaluate your proposal/);
+  assert.match(voice("clothing").text, /Your proposal has been received\.[\s\S]*evaluate it carefully before responding/);
+  assert.match(voice("recording").text, /not a booking confirmation/);
+  assert.match(voice("mastering").text, /not an order confirmation/);
+  assert.match(voice("press").text, /does not confirm a booking, an order or an agreement/);
+  for (const service of Object.keys(INQUIRY_SERVICES)) {
+    assert.match(voice(service).text, /personally/, `${service}: the team follows up personally`);
+    assert.doesNotMatch(voice(service).text, /\bconfirmed\b(?! until)|accepted|is booked/i, `${service}: no promise`);
   }
   assert.match(m.html, /<img src="https:\/\/mrkll\.com\/images\/icon-192\.png"[^>]*alt="MRKLL"/, "official logo from a public HTTPS address");
   assert.match(m.html, /#ff1a1a/i, "MRKLL red");
   assert.match(m.html, /role="presentation"/, "table layout");
   assert.doesNotMatch(m.html, /<script|<style|@import|fonts\.googleapis|<link\b|class="/i, "no script, no style sheet, no web font, no classes");
-  assert.doesNotMatch(m.html, /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u, "no emoji");
+  assert.doesNotMatch(m.html + m.text, /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u, "no emoji");
   assert.doesNotMatch(m.html, /<a\b/i, "no buttons or links");
   assert.match(m.html, /font-family:Arial/);
   // No HTTPS site (local): no image, the wordmark in text.
-  assert.doesNotMatch(mails.clientConfirmation({ siteUrl: "http://localhost:3000" }).html, /<img/);
+  assert.doesNotMatch(mails.clientConfirmation({ siteUrl: "http://localhost:3000", inquiry, serviceLabel: "Live" }).html, /<img/);
 });
 
 test("internal notification: every field, escaped, link to the staff area", () => {
@@ -277,7 +288,7 @@ test("internal notification: every field, escaped, link to the staff area", () =
     serviceLabel: "Mixing", budgetLabel: "€500 – €1,000", submittedAt: "Sun 10 Jan 2027, 11:00 (Barcelona time)",
     adminUrl: "https://mrkll.com/admin#inquiry=11111111-2222-4333-8444-555555555555", siteUrl: "https://mrkll.com",
   });
-  for (const v of ["INQ-1A2B3C4D", "ana@example.com", "Mixing", "€500 – €1,000", "2027-03-01", "Sun 10 Jan 2027, 11:00 (Barcelona time)",
+  for (const v of ["INQ-1A2B3C4D", "ana@example.com", "Mixing", "€500 – €1,000", "Monday, 1 March 2027", "Sun 10 Jan 2027, 11:00 (Barcelona time)",
     "11111111-2222-4333-8444-555555555555", "https://example.com/demo", "Evenings", "@ana"]) {
     assert.ok(m.html.includes(v), v);
     assert.ok(m.text.includes(v), `text: ${v}`);

@@ -211,7 +211,7 @@ test("the MRKLL motto appears exactly as approved, and the old line is gone", ()
 test("studio rental: a request form, separate from recording sessions, with no public ID upload and only the approved prices", () => {
   const s = read("studio-rental.html");
   assert.match(s, /<form class="summary-card rental-form" id="rentalForm" method="post"/);
-  assert.match(s, /data-wa-request>Register Request<\/button>/);
+  assert.match(s, /data-wa-request>Send Request<\/button>/);
   assert.doesNotMatch(s, /type="file"/, "no document upload");
   assert.doesNotMatch(s, /checkout\.html/, "rental never starts the session checkout");
   const prices = [...s.matchAll(/€(\d+(?:\.\d{2})?)/g)].map((m) => m[1]);
@@ -221,19 +221,20 @@ test("studio rental: a request form, separate from recording sessions, with no p
   assert.match(s, /10:00 – 23:00/, "opening hours to 23:00");
   assert.match(s, /<span class="rate-time">Full day<\/span><span class="rate-price">€149\.89<\/span><span class="rate-note">8 hours<\/span>/, "full day = 8 hours");
   assert.match(s, /One fixed price per rental, VAT included/);
-  assert.match(s, /Registered[\s\S]*Sent[\s\S]*Confirmed[\s\S]*Declined/, "the request → confirmation states are explained");
+  assert.match(s, /Sent[\s\S]*Reviewed[\s\S]*Confirmed[\s\S]*Declined/, "the request → confirmation states are explained");
+  assert.match(s, /A time shown as free is not reserved: we confirm availability personally\./, "free times are not promised");
   assert.ok(s.includes('<script src="js/rental.js" defer></script>') || /<script src="js\/rental\.js"/.test(s), "rental script");
   const config = read("js/site-config.js");
   assert.doesNotMatch(config, /assistedSessionsFrom/, "no public limit on session hours");
   const rental = read("js/rental.js");
-  assert.match(rental, /register\(\{ kind: "rental", serviceId: state\.duration, date: when\.date, time: when\.time, people: form\.elements\.people\.value, summary: summary, compose: compose \}\)/,
-    "only duration, date, time and the people count (checked, never stored) are sent; the rest goes only into the customer's WhatsApp message");
+  assert.match(rental, /register\(\{ kind: "rental", serviceId: state\.duration, date: when\.date, time: when\.time, people: form\.elements\.people\.value, summary: summary, spec: spec, compose: compose \}\)/,
+    "duration, date, time and people for the register; the request spec (contact, use, notes) for the e-mails");
   // Studio capacity: 1 to 4 people, never more (no "5 or more" choice).
   const people = s.match(/<select id="rt-people" name="people" required>([\s\S]*?)<\/select>/);
   assert.ok(people, "people select");
   assert.deepEqual([...people[1].matchAll(/value="([^"]+)"/g)].map((m) => m[1]), ["1", "2", "3", "4"]);
   assert.match(s, /for up to 4 people/);
-  assert.match(rental, /wa\.peopleProblem\(form\.elements\.people\.value\)/, "the form checks the people count before registering");
+  assert.match(rental, /wa\.peopleProblem\(form\.elements\.people\.value\)/, "the form checks the people count before sending");
   assert.match(rental, /\/api\/availability\?package=/, "availability is read-only");
   assert.doesNotMatch(rental, /method: "POST"[\s\S]*\/api\/checkout|\/api\/checkout/, "no checkout call");
   assert.ok(read("sitemap.xml").includes("https://mrkll.com/studio-rental.html"));
@@ -375,10 +376,10 @@ test("phase 4: no public 19:00 limit; Starter, Pro and Legend can always be requ
   assert.ok(read("recording.html").includes('href="booking.html?service=recording#bookingRequestForm"'), "recording → request a session");
 });
 
-test("WhatsApp only at the final step (and the Clothing reservation links): no floating button, no other WhatsApp link or prompt", () => {
+test("WhatsApp only as the fallback of a request that could not be sent (and the Clothing reservation links): no floating button, no other WhatsApp link", () => {
   const wa = require("../../js/whatsapp.js");
   assert.equal(wa.NUMBER, "34644136936");
-  assert.equal(wa.CONTINUE_LABEL, "Continue to WhatsApp");
+  assert.equal(wa.CONTINUE_LABEL, "Send it on WhatsApp instead");
   assert.doesNotMatch(read("js/site-config.js"), /whatsappNumber/, "no site-wide WhatsApp setting");
   assert.doesNotMatch(read("js/main.js"), /data-whatsapp|wa\.me/, "main.js shows no WhatsApp button");
   assert.doesNotMatch(read("scripts/site/build.js"), /whatsapp-float|wa\.me\/"|data-whatsapp/, "the page template has no WhatsApp button");
@@ -401,12 +402,16 @@ test("WhatsApp only at the final step (and the Clothing reservation links): no f
   }
   // The contact page keeps the number as ordinary contact information.
   assert.match(read("contact.html"), /<dt>WhatsApp Business<\/dt><dd>\+34 644 136 936<\/dd>/);
-  // The one WhatsApp action is created by js/whatsapp.js, after registration.
+  // The one WhatsApp action is created by js/whatsapp.js, only when the
+  // request could not be sent by e-mail.
   const src = read("js/whatsapp.js");
-  assert.match(src, /function showRegistered[\s\S]*CONTINUE_LABEL[\s\S]*function showNotRegistered/, "the final action belongs to the registered step");
+  const sent = src.slice(src.indexOf("function showSent("), src.indexOf("function showNotSent("));
+  const notSent = src.slice(src.indexOf("function showNotSent("), src.indexOf("function showOverCapacity("));
+  assert.doesNotMatch(sent, /whatsappLink|CONTINUE_LABEL/, "a request that was sent ends with the e-mails, no WhatsApp step");
+  assert.match(notSent, /whatsappLink\(link, CONTINUE_LABEL/, "the fallback belongs to the not-sent step");
 });
 
-test("every public booking journey ends in a registered request, then WhatsApp — none in an online payment", () => {
+test("every public booking journey ends in a request e-mailed to MRKLL — none in an online payment", () => {
   const wa = require("../../js/whatsapp.js");
   assert.equal(wa.BASE_URL, "https://wa.me/34644136936");
   const JOURNEYS = {
@@ -417,14 +422,16 @@ test("every public booking journey ends in a registered request, then WhatsApp �
   };
   for (const [page, script] of Object.entries(JOURNEYS)) {
     const html = read(page);
-    assert.match(html, /<button type="submit"[^>]*data-wa-request[^>]*>Register Request<\/button>/, `${page}: step 1 — register the request`);
+    assert.match(html, /<button type="submit"[^>]*data-wa-request[^>]*>Send Request<\/button>/, `${page}: one step — send the request`);
+    assert.match(html, /e-mail/, `${page}: says the request is e-mailed`);
+    assert.doesNotMatch(html, /Register Request|you register|As the last step you send/i, `${page}: no WhatsApp last step any more`);
     assert.ok(html.indexOf('src="js/whatsapp.js"') >= 0 && html.indexOf('src="js/whatsapp.js"') < html.indexOf(`src="${script}"`), `${page}: whatsapp.js loads first`);
     assert.match(html, /<div[^>]*class="form-status"[^>]*role="status"/, `${page}: the final step has room for the summary`);
     assert.doesNotMatch(html, /<form[^>]*action="https?:/, `${page}: the form is never sent to another site`);
     const js = read(script);
     assert.match(js, /MRKLLWhatsApp/, `${script}: uses js/whatsapp.js`);
-    assert.match(js, /wa\.createRequestFlow\(\{[^}]*form: /, `${script}: two steps — register, then open WhatsApp; a change withdraws the final step`);
-    assert.match(js, /summary: summary, compose: compose/, `${script}: the final summary is shown with the reference`);
+    assert.match(js, /wa\.createRequestFlow\(\{[^}]*form: /, `${script}: the request flow; a change withdraws the result`);
+    assert.match(js, /summary: summary, spec: spec, compose: compose/, `${script}: the summary is shown, the spec is e-mailed`);
     assert.doesNotMatch(js, /bindPreview/, `${script}: no message preview before registration`);
     assert.doesNotMatch(js, /create-checkout-session|mix-orders\?op=create|window\.location\.assign|wa\.open\(|createSender/, `${script}: no payment, no redirect, WhatsApp never opened by itself`);
   }

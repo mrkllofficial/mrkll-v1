@@ -462,16 +462,17 @@
     ];
   }
 
-  // The complete request, as it is written in WhatsApp, with the given
+  // The complete request — e-mailed to the MRKLL team (and written out for
+  // WhatsApp only if it cannot be sent) — with the given
   // reference (wa.PENDING_REF when there is none yet).
-  function compose(ref) {
+  function spec(ref) {
     var f = el.form.elements;
     var pkg = state.pkg;
     var slot = state.selectedSlot;
     var name = f.name.value, email = f.email.value, phone = f.phone.value, notes = f.notes.value;
     // The final price (VAT included, from the server) and the VAT in it.
     var price = pkg ? wa.priceLines(pkg.priceCents, pkg.taxCents, pkg.taxBps) : [];
-    var text = wa.message({
+    return {
       title: "Recording session",
       reference: ref || wa.PENDING_REF,
       details: [
@@ -488,8 +489,12 @@
       price: price,
       contact: [["Name", name], ["Email", email], ["Phone", phone]],
       notes: notes,
-    });
-    return text;
+    };
+  }
+
+  // The same request as text (the WhatsApp fallback, and the change check).
+  function compose(ref) {
+    return wa.message(spec(ref));
   }
 
   function requestOnWhatsApp(event) {
@@ -518,7 +523,7 @@
       kind: "recording", serviceId: state.packageId,
       date: state.selectedDate, time: state.selectedSlot.start,
       people: el.form.elements.people ? el.form.elements.people.value : undefined,
-      summary: summary, compose: compose,
+      summary: summary, spec: spec, compose: compose,
     });
   }
 

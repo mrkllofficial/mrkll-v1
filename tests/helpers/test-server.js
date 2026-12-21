@@ -54,7 +54,8 @@ function applyVercelHeaders(res, pathname) {
 // orders: { drive, linkSecret, mailer } enables Mixing & Mastering orders (fake Drive client
 //   on the server side; tests route the browser's Google requests). payMixOrder(sessionId)
 //   then delivers a signed checkout.session.completed event to the real webhook handler.
-// requests: { minFillMs } options for the WhatsApp request registration (op=request).
+// requests: { minFillMs, mailer } options for booking and project requests (op=request);
+//   the e-mails sent are in log.requestMail.
 // orders.uploadPortal: false keeps the website upload portal off, as in the first public version
 //   (MIX_UPLOAD_PORTAL unset); otherwise orders tests run with it on.
 function startTestServer({ repository, contactMailer = null, admin = null, drive = null, orders = null, requests = {}, inquiries = {} }) {
@@ -114,6 +115,10 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
   const portalEnv = orders && orders.uploadPortal !== false ? { MIX_UPLOAD_PORTAL: "enabled" } : {};
   const inquiryMail = [];
   log.inquiryMail = inquiryMail;
+  // Booking and project requests (op=request): the team e-mail and the
+  // customer confirmation, fake Brevo (requests.mailer replaces it).
+  const requestMail = [];
+  log.requestMail = requestMail;
   const inquiryEmail = () => ({
     apiKey: "test", sender: { email: "studios@mrkll.test", name: "MRKLL" }, studio: { email: "studios@mrkll.test", name: "MRKLL" },
   });
@@ -127,6 +132,12 @@ function startTestServer({ repository, contactMailer = null, admin = null, drive
     request: createRequestHandler({
       projectServices: CONTACT_SERVICES, getSite: site, getRepository: () => repository,
       getSalt: () => "e2e-request-salt-".repeat(3), env: {},
+      getEmail: inquiryEmail,
+      sendEmail: async (m) => {
+        if (requests.mailer) return requests.mailer(m);
+        requestMail.push(m);
+        return { messageId: `request-${requestMail.length}` };
+      },
       minFillMs: requests.minFillMs === undefined ? 2500 : requests.minFillMs,
     }),
   });

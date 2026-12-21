@@ -130,16 +130,17 @@
     ];
   }
 
-  // The complete request, as it is written in WhatsApp, with the given
+  // The complete request — e-mailed to the MRKLL team (and written out for
+  // WhatsApp only if it cannot be sent) — with the given
   // reference (wa.PENDING_REF when there is none yet).
-  function compose(ref) {
+  function spec(ref) {
     var f = form.elements;
     var serviceText = select && select.value ? optionText(select) : "";
     var opt = optionText(offer);
     var date = f.preferredDate.value;
     var time = String(f.preferredTime.value || "").slice(0, 5); // some browsers add seconds
     var name = f.name.value, email = f.email.value, phone = f.phone.value, notes = f.message.value;
-    var text = wa.message({
+    return {
       title: "Project request",
       reference: ref || wa.PENDING_REF,
       details: [
@@ -151,8 +152,12 @@
       ],
       contact: [["Name", name], ["Email", email], ["Phone", phone]],
       notes: notes,
-    });
-    return text;
+    };
+  }
+
+  // The same request as text (the WhatsApp fallback, and the change check).
+  function compose(ref) {
+    return wa.message(spec(ref));
   }
 
   var register = wa.createRequestFlow({ button: button, status: status, form: form });
@@ -175,7 +180,7 @@
       serviceId: select.value,
       date: date,
       time: date ? String(f.preferredTime.value || "").slice(0, 5) : "",
-      summary: summary, compose: compose,
+      summary: summary, spec: spec, compose: compose,
     });
   });
 })();

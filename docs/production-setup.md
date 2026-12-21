@@ -59,17 +59,24 @@ or mix_orders.
 | SUPABASE_SECRET_KEY | the secret key of the new Production project (never the Staging key) |
 | SITE_URL | https://mrkll.com |
 | BOOKING_IP_SALT | new random value (32+ characters), not the Preview one |
-| ORDER_LINK_SECRET | new random value (32+ characters) |
+| BREVO_API_KEY | Brevo API key — required: every public form (booking requests, Contact, Records) is e-mailed; without it nothing can be sent and the customer is told so |
+| BREVO_SENDER_EMAIL / BREVO_SENDER_NAME | a sender verified in Brevo (default studios@mrkll.com / MRKLL Studios) |
+| STUDIO_NOTIFICATION_EMAIL | the team inbox that receives requests and inquiries (default studios@mrkll.com) |
+
+Staff area only (optional for the public site; without them `/admin` stays
+closed):
+
+| Variable | Value |
+|---|---|
 | ADMIN_USERNAME | the staff user name |
 | ADMIN_PASSWORD_HASH | scrypt hash made with `node scripts/admin-password.js` on MRKLL's own computer, of a new password |
 | ADMIN_SESSION_SECRET | new random value (32+ characters) |
-| BREVO_API_KEY | Brevo API key |
-| BREVO_SENDER_EMAIL / BREVO_SENDER_NAME | a sender verified in Brevo |
-| STUDIO_NOTIFICATION_EMAIL | the studio inbox that receives requests and inquiries |
 
 Leave **unset** in Production: `ONLINE_PAYMENTS`, all `STRIPE_*`,
 `INQUIRY_STORAGE` (CRM off), `MIX_UPLOAD_PORTAL` (upload portal off),
-`GOOGLE_*`, `DRIVE_POC_ENABLED`, `AUDIO_WORKER_TOKEN`. Remove
+`ORDER_LINK_SECRET` (used only by the upload portal; `/api/health` lists it
+under `mixOrders`, which does not affect `ready`), `GOOGLE_*`,
+`DRIVE_POC_ENABLED`, `AUDIO_WORKER_TOKEN`. Remove
 `ADMIN_ALLOWED_EMAILS` if it is still there (no longer used).
 `INQUIRY_NOTIFICATION_EMAIL` is optional (by default inquiries go to
 `STUDIO_NOTIFICATION_EMAIL`).

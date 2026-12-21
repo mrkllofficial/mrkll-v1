@@ -115,7 +115,7 @@ test("project inquiries by e-mail: Contact and Records forms, real API, nothing 
     await page.click("#recordsForm button[type=submit]");
     await page.waitForFunction(() => document.querySelector("#recordsForm [data-form-status]").getAttribute("data-tone") === "ok");
     const internal = server.log.inquiryMail[before];
-    assert.match(internal.subject, /^New inquiry — MRKLL Records — Artist Submission — Ana Mail$/);
+    assert.match(internal.subject, /^New proposal — MRKLL Records — Artist Submission — Ana Mail$/);
     assert.match(internal.text, /Role: Singer[\s\S]*Genre: Alt R&B/);
     assert.match(internal.text, /soundcloud\.com\/example\/demo/);
     await page.context().close();
@@ -187,9 +187,10 @@ test("project inquiries: public form to staff area", { skip: (!DB_URL && "TEST_D
     assert.equal(mails.length, 2);
     const client = mails.find((m) => m.to.email === email);
     const internal = mails.find((m) => m !== client);
-    assert.equal(client.subject, "We've received your request — MRKLL");
-    assert.match(client.text, /YOUR REQUEST HAS BEEN RECEIVED\./);
-    assert.doesNotMatch(client.html + client.text, /Weekends preferred|1000|budget/i, "no internal details in the client e-mail");
+    assert.equal(client.subject, "Your request to MRKLL Studios has been received");
+    assert.match(client.text, /Your request has been received\.[\s\S]*contact you personally/);
+    assert.match(client.text, /Weekends preferred/, "the customer's own summary");
+    assert.doesNotMatch(client.html + client.text, /Open in the staff area|admin|INQ-[0-9A-F]{8}.*staff/i, "no staff links in the customer e-mail");
     assert.match(internal.subject, new RegExp(`^New inquiry ${reference} — Recording — Ana E2E$`));
     assert.match(internal.text, /Weekends preferred/);
     const emails = (await pool.query("select e.kind, e.status, e.attempts from inquiry_emails e join inquiries i on i.id = e.inquiry_id where i.reference = $1 order by kind", [reference])).rows;

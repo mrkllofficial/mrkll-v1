@@ -13,8 +13,9 @@
 //      email_notifications, migration 3: a hash and a delivery status, no
 //      personal data). If this e-mail is not accepted by Brevo the visitor
 //      is told it was NOT sent (503): success is never shown without it;
-//   3. the approved receipt e-mail goes to the visitor (best effort, its
-//      outcome is reported as confirmation: "accepted" | "not_sent").
+//   3. the confirmation e-mail goes to the visitor, with a summary of what
+//      they sent (best effort, its outcome is reported as confirmation:
+//      "accepted" | "not_sent").
 //   Duplicates: the same e-mail address, service and description on the same
 //   day (Barcelona time) is sent once; a repeat is answered from the record
 //   (duplicate: true), or 409 REQUEST_IN_PROGRESS while the first is being
@@ -226,7 +227,10 @@ async function deliverInquiryEmails({ repository, inquiry, env, getEmail, sendEm
     let problem = configProblem;
     if (config) {
       const message = kind === "client_confirmation"
-        ? mails.clientConfirmation({ siteUrl })
+        ? mails.clientConfirmation({
+          siteUrl, inquiry, serviceLabel: INQUIRY_SERVICES[inquiry.service] || inquiry.service,
+          budgetLabel: inquiry.budget ? BUDGETS[inquiry.budget] : null,
+        })
         : mails.internalNotification({
           inquiry,
           serviceLabel: INQUIRY_SERVICES[inquiry.service] || inquiry.service,
@@ -322,7 +326,9 @@ async function sendInquiryByEmail({ res, d, env, getEmail, sendEmail, getReposit
   let confirmation = "not_sent";
   const ackClaimed = dedup ? await dedup.claim("ack") : null;
   if (ackClaimed !== false) {
-    const receipt = mails.clientConfirmation({ siteUrl });
+    const receipt = mails.clientConfirmation({
+      siteUrl, inquiry, serviceLabel: INQUIRY_SERVICES[d.service] || d.service, budgetLabel: d.budget ? BUDGETS[d.budget] : null,
+    });
     try {
       const sent = await sendEmail({
         apiKey: config.apiKey,

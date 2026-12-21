@@ -116,7 +116,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
   let sessionId = null;
 
   let mixRequestRef = null;
-  await t.test("product page → review with net, VAT and total → details → registered request → WhatsApp link; no order, no payment", async () => {
+  await t.test("product page → review with net, VAT and total → details → sent request → team e-mail + confirmation; no order, no payment", async () => {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       const page = await open(viewport);
       await page.context().addInitScript(() => {
@@ -134,7 +134,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
       assert.equal(await page.textContent("#sumNet"), "€74.29");
       assert.equal(await page.textContent("#sumVat"), "€15.60");
       assert.equal(await page.textContent("#sumTotal"), "€89.89");
-      assert.equal((await page.textContent("#orderPay")).trim(), "Register Request");
+      assert.equal((await page.textContent("#orderPay")).trim(), "Send Request");
 
       await page.fill("#of-name", "Ana García");
       await page.fill("#of-email", "ana@example.com");
@@ -144,33 +144,33 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
       await page.click("#orderPay");
       assert.match(await page.textContent("#orderStatus"), /confirm the order conditions/, "terms are required");
       assert.deepEqual(apiCalls, [], "nothing registered before the form is complete");
-      assert.equal(await page.locator("a[href*='wa.me'], [data-wa-open], .wa-preview, .whatsapp-float").count(), 0, "no WhatsApp before the final step");
+      assert.equal(await page.locator("a[href*='wa.me'], [data-wa-open], .wa-preview, .whatsapp-float").count(), 0, "no WhatsApp before sending");
       await page.check("#of-terms");
       await page.click("#orderPay");
       await page.click("#orderPay", { force: true, timeout: 500 }).catch(() => {});
-      await page.waitForSelector("#orderStatus [data-wa-open]");
-      assert.ok(apiCalls.length >= 1 && apiCalls.every((c) => c === "POST /api/contact?op=request"), `only the registration: ${apiCalls}`);
-      assert.equal((await page.evaluate(() => window.__opened)).length, 0, "WhatsApp opens only from the customer's own click");
-      const u = new URL(await page.getAttribute("#orderStatus [data-wa-open]", "href"));
-      assert.equal(`${u.origin}${u.pathname}`, "https://wa.me/34644136936");
-      assert.deepEqual([...u.searchParams.keys()], ["text"]);
-      const text = u.searchParams.get("text");
-      for (const line of ["*BOOKING REQUEST — MIXING & MASTERING*", "Service: Mix — Beat + Vocals", "Artist: Lil Test",
-        "Track title: Night Drive — «Remix» & más #2", "Total: €89.89 (VAT included)", "of which VAT (21 %): €15.60", "Net amount: €74.29",
-        "Name: Ana García", "Email: ana@example.com", "*Notes*\nStems: 24 tracks.\nReference: 100% analog vibe + punchy kick?"]) {
-        assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
-      }
-      const ref = /Reference: (MRK-R-[0-9A-HJKMNP-TV-Z]{8})/.exec(text)[1];
-      assert.match(await page.textContent("#orderStatus"), new RegExp(`Request registered · ${ref}[\\s\\S]*press Send there`));
-      assert.doesNotMatch(await page.textContent("#orderStatus"), /\bpaid\b|payment (received|confirmed)/i);
+      await page.waitForSelector("#orderStatus [data-request-final=sent]");
+      assert.ok(apiCalls.length >= 1 && apiCalls.every((c) => c === "POST /api/contact?op=request"), `only the request: ${apiCalls}`);
+      assert.equal((await page.evaluate(() => window.__opened)).length, 0, "no WhatsApp: the request is e-mailed");
+      assert.equal(await page.locator("#orderStatus a[href*='wa.me'], #orderStatus [data-wa-open]").count(), 0, "no WhatsApp step once sent");
+      const status = await page.textContent("#orderStatus");
+      const ref = /Request sent · (MRK-R-[0-9A-HJKMNP-TV-Z]{8})/.exec(status)[1];
+      assert.match(status, /will contact you personally[\s\S]*It is not a booking[\s\S]*confirmation with this summary is on its way/);
+      assert.doesNotMatch(status, /\bpaid\b|payment (received|confirmed)/i);
       const rows = await page.$$eval("#orderStatus [data-request-summary] .request-final-row", (rs) => rs.map((x) => [x.querySelector("dt").textContent, x.querySelector("dd").textContent]));
-      assert.deepEqual(rows.map((x) => x[0]), ["Service", "Track", "Date and time", "Estimated time", "Total", "Reference", "Status"]);
       assert.deepEqual(rows[0], ["Service", "Mix — Beat + Vocals"]);
-      assert.deepEqual(rows[4], ["Total", "€89.89 (VAT included: €74.29 net + €15.60 VAT 21 %)"]);
-      assert.deepEqual(rows.slice(5), [["Reference", ref], ["Status", "Awaiting MRKLL confirmation — not a booking yet"]]);
-      assert.equal((await page.textContent("#orderStatus [data-wa-open]")).trim(), "Continue to WhatsApp");
-      const btn = await page.$eval("#orderStatus [data-wa-open]", (a) => { const r = a.getBoundingClientRect(); return { h: r.height, l: r.left, r: r.right }; });
-      assert.ok(btn.h >= 44 && btn.l >= 0 && btn.r <= viewport.width, `${viewport.width}px: final action ${JSON.stringify(btn)}`);
+      assert.deepEqual(rows.slice(-2), [["Reference", ref], ["Status", "Received — the MRKLL team will contact you personally"]]);
+      // The two e-mails (fake Brevo): everything to the team, a summary to the customer.
+      const mails = server.log.requestMail.filter((m) => m.subject.includes(ref) || m.text.includes(`Reference: ${ref}`));
+      assert.equal(mails.length, 2, "one team e-mail and one confirmation, even with a second click");
+      const [team, customer] = mails;
+      assert.equal(team.subject, `New request ${ref} — Mix — Beat + Vocals — Ana García`);
+      assert.equal(team.replyTo.email, "ana@example.com");
+      for (const line of ["Artist: Lil Test", "Track title: Night Drive — «Remix» & más #2", "€89.89", "Stems: 24 tracks.\nReference: 100% analog vibe + punchy kick?"]) {
+        assert.ok(team.text.includes(line), `team e-mail has: ${line}\n---\n${team.text}`);
+      }
+      assert.equal(customer.to.email, "ana@example.com");
+      assert.equal(customer.subject, "Your mixing and mastering request has been received");
+      assert.match(customer.text, /not an order confirmation/);
       const row = (await pool.query("select kind, service_id, gross_cents, status from booking_requests where reference = $1", [ref])).rows[0];
       assert.deepEqual(row, { kind: "mix", service_id: "mix-bv", gross_cents: 8989, status: "prepared" });
       assert.equal((await pool.query("select count(*)::int as n from booking_requests where kind = 'mix' and created_at >= $1", [iterationStart])).rows[0].n, 1,
@@ -185,7 +185,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     }
   });
 
-  await t.test("staff: the WhatsApp request is confirmed as an order without payment; the private link is shared; the customer can upload", async () => {
+  await t.test("staff: the e-mailed request is confirmed as an order without payment; the private link is shared; the customer can upload", async () => {
     const staff = await open();
     staff.on("dialog", (d) => d.accept());
     await staff.goto(`${staff.base}/studio-admin.html#pending`);

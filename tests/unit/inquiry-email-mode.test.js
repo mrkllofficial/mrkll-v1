@@ -84,8 +84,10 @@ test("default mode is e-mail: studio e-mail then receipt, nothing saved in CRM t
   assert.doesNotMatch(internal.html + internal.text, /staff area|INQ-|\/admin/, "no reference, no staff link");
   assert.match(internal.text, /A live set for a festival/);
   assert.equal(receipt.to.email, "ana@example.com");
-  assert.equal(receipt.subject, "We've received your request — MRKLL");
-  assert.doesNotMatch(receipt.html + receipt.text, /festival|Evenings|1000/, "the receipt repeats nothing typed");
+  assert.equal(receipt.subject, "Your MRKLL LIVE request has been received");
+  assert.match(receipt.text, /A live set for a festival/, "a summary of what was sent");
+  assert.match(receipt.text, /contact you personally/);
+  assert.doesNotMatch(receipt.html + receipt.text, /studio-inbox@example\.org|INQ-|\/admin/, "no internal data");
   assert.deepEqual([...repo.rows.values()].map((v) => [v.kind, v.status]), [["inquiry_studio", "sent"], ["inquiry_ack", "sent"]]);
   for (const key of repo.rows.keys()) assert.match(key, /^inquiry:[0-9a-f]{40}:(studio|ack)$/, "only a hash is recorded");
 });
