@@ -116,7 +116,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
   let sessionId = null;
 
   let mixRequestRef = null;
-  await t.test("product page → review with net, VAT and total → details → sent request → team e-mail + confirmation; no order, no payment", async () => {
+  await t.test("product page → review with net, VAT and total → details → Continue on WhatsApp with the whole order; no server request, no e-mail, no order, no payment", async () => {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       const page = await open(viewport);
       await page.context().addInitScript(() => {
@@ -126,6 +126,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
       const apiCalls = [];
       page.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/api/")) apiCalls.push(`${r.method()} ${new URL(r.url()).pathname}${new URL(r.url()).search}`); });
       const before = (await pool.query("select count(*)::int as n from mix_orders")).rows[0].n;
+      const mailsBefore = server.log.requestMail.length;
       const iterationStart = new Date();
       await page.goto(`${page.base}/mixing-beat-vocals.html`);
       assert.match(await page.textContent("#buy"), /€89\.89 VAT included[\s\S]*Net €74\.29 · VAT 21 % €15\.60 \(included\)[\s\S]*Order mix · €89\.89/);
@@ -134,7 +135,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
       assert.equal(await page.textContent("#sumNet"), "€74.29");
       assert.equal(await page.textContent("#sumVat"), "€15.60");
       assert.equal(await page.textContent("#sumTotal"), "€89.89");
-      assert.equal((await page.textContent("#orderPay")).trim(), "Send Request");
+      assert.equal((await page.textContent("#orderPay")).trim(), "Continue on WhatsApp");
 
       await page.fill("#of-name", "Ana García");
       await page.fill("#of-email", "ana@example.com");
@@ -143,39 +144,33 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
       await page.fill("#of-notes", "Stems: 24 tracks.\nReference: 100% analog vibe + punchy kick?");
       await page.click("#orderPay");
       assert.match(await page.textContent("#orderStatus"), /confirm the order conditions/, "terms are required");
-      assert.deepEqual(apiCalls, [], "nothing registered before the form is complete");
-      assert.equal(await page.locator("a[href*='wa.me'], [data-wa-open], .wa-preview, .whatsapp-float").count(), 0, "no WhatsApp before sending");
+      assert.equal((await page.evaluate(() => window.__opened)).length, 0, "WhatsApp not opened before the form is complete");
+      assert.equal(await page.locator("a[href*='wa.me'], [data-wa-open], .wa-preview, .whatsapp-float").count(), 0, "no WhatsApp link before the customer asks");
       await page.check("#of-terms");
       await page.click("#orderPay");
       await page.click("#orderPay", { force: true, timeout: 500 }).catch(() => {});
-      await page.waitForSelector("#orderStatus [data-request-final=sent]");
-      assert.ok(apiCalls.length >= 1 && apiCalls.every((c) => c === "POST /api/contact?op=request"), `only the request: ${apiCalls}`);
-      assert.equal((await page.evaluate(() => window.__opened)).length, 0, "no WhatsApp: the request is e-mailed");
-      assert.equal(await page.locator("#orderStatus a[href*='wa.me'], #orderStatus [data-wa-open]").count(), 0, "no WhatsApp step once sent");
+      await page.waitForSelector("#orderStatus [data-request-final=whatsapp]");
+      const opened = await page.evaluate(() => window.__opened.map((o) => o.url));
+      assert.equal(opened.length, 1, "WhatsApp opened once, even with a second click");
+      const u = new URL(opened[0]);
+      assert.equal(u.origin + u.pathname, "https://wa.me/34644136936");
+      const text = u.searchParams.get("text");
+      for (const line of ["*BOOKING REQUEST — MIXING & MASTERING*", "Service: Mix — Beat + Vocals", "Ana García", "ana@example.com", "Lil Test", "Night Drive — «Remix» & más #2", "€89.89",
+        "Stems: 24 tracks.\nReference: 100% analog vibe + punchy kick?", "No payment has been made."]) {
+        assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
+      }
       const status = await page.textContent("#orderStatus");
-      const ref = /Request sent · (MRK-R-[0-9A-HJKMNP-TV-Z]{8})/.exec(status)[1];
-      assert.match(status, /will contact you personally[\s\S]*It is not a booking[\s\S]*confirmation with this summary is on its way/);
-      assert.doesNotMatch(status, /\bpaid\b|payment (received|confirmed)/i);
+      assert.match(status, /Continue on WhatsApp to send your request\.[\s\S]*Nothing reaches us until you do\./);
+      assert.doesNotMatch(status, /Request sent|has been sent|e-mail|\bpaid\b|payment (received|confirmed)/i);
       const rows = await page.$$eval("#orderStatus [data-request-summary] .request-final-row", (rs) => rs.map((x) => [x.querySelector("dt").textContent, x.querySelector("dd").textContent]));
       assert.deepEqual(rows[0], ["Service", "Mix — Beat + Vocals"]);
-      assert.deepEqual(rows.slice(-2), [["Reference", ref], ["Status", "Received — the MRKLL team will contact you personally"]]);
-      // The two e-mails (fake Brevo): everything to the team, a summary to the customer.
-      const mails = server.log.requestMail.filter((m) => m.subject.includes(ref) || m.text.includes(`Reference: ${ref}`));
-      assert.equal(mails.length, 2, "one team e-mail and one confirmation, even with a second click");
-      const [team, customer] = mails;
-      assert.equal(team.subject, `New request ${ref} — Mix — Beat + Vocals — Ana García`);
-      assert.equal(team.replyTo.email, "ana@example.com");
-      for (const line of ["Artist: Lil Test", "Track title: Night Drive — «Remix» & más #2", "€89.89", "Stems: 24 tracks.\nReference: 100% analog vibe + punchy kick?"]) {
-        assert.ok(team.text.includes(line), `team e-mail has: ${line}\n---\n${team.text}`);
-      }
-      assert.equal(customer.to.email, "ana@example.com");
-      assert.equal(customer.subject, "Your mixing and mastering request has been received");
-      assert.match(customer.text, /not an order confirmation/);
-      const row = (await pool.query("select kind, service_id, gross_cents, status from booking_requests where reference = $1", [ref])).rows[0];
-      assert.deepEqual(row, { kind: "mix", service_id: "mix-bv", gross_cents: 8989, status: "prepared" });
-      assert.equal((await pool.query("select count(*)::int as n from booking_requests where kind = 'mix' and created_at >= $1", [iterationStart])).rows[0].n, 1,
-        "one request on the server, even with a second click (a retry returns the same reference)");
-      mixRequestRef = ref;
+      assert.equal(rows[rows.length - 2][0], "Reference");
+      assert.match(rows[rows.length - 2][1], /^MRK-MIX-[0-9A-Z]{8}$/);
+      assert.deepEqual(rows[rows.length - 1], ["Status", "Not sent yet — press Send in WhatsApp"]);
+      assert.ok(text.includes(`Reference: ${rows[rows.length - 2][1]}`));
+      assert.deepEqual(apiCalls, [], "nothing sent to our server");
+      assert.equal(server.log.requestMail.length, mailsBefore, "no e-mail");
+      assert.equal((await pool.query("select count(*)::int as n from booking_requests where created_at >= $1", [iterationStart])).rows[0].n, 0, "nothing registered");
       assert.equal((await pool.query("select count(*)::int as n from mix_orders")).rows[0].n, before, "no order created");
       assert.ok(/\/order\.html\?service=mix-bv$/.test(page.url()), "no redirect, nothing personal in the URL");
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -183,9 +178,26 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
       assert.deepEqual(page.errors, []);
       await page.context().close();
     }
+    // The staff tools still confirm a Mix & Master request kept on the
+    // server (the request API is unchanged; the public pages no longer use
+    // it for Mix & Master). Registered here the way a browser on the site would.
+    const page = await open();
+    await page.goto(`${page.base}/order.html?service=mix-bv`);
+    const r = await page.evaluate(async () => {
+      const res = await fetch("/api/contact?op=request", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: "mix", serviceId: "mix-bv", variant: "night drive", clientRef: "Wtestorders0000001", website: "", elapsedMs: 6000,
+          name: "Ana García", email: "ana@example.com", summary: [["Service", "Mix — Beat + Vocals"]] }),
+      });
+      return { status: res.status, json: await res.json() };
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    mixRequestRef = r.json.reference;
+    assert.match(mixRequestRef, /^MRK-R-[0-9A-HJKMNP-TV-Z]{8}$/);
+    await page.context().close();
   });
 
-  await t.test("staff: the e-mailed request is confirmed as an order without payment; the private link is shared; the customer can upload", async () => {
+  await t.test("staff: a Mix request on the server is confirmed as an order without payment; the private link is shared; the customer can upload", async () => {
     const staff = await open();
     staff.on("dialog", (d) => d.accept());
     await staff.goto(`${staff.base}/studio-admin.html#pending`);

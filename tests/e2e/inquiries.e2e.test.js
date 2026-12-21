@@ -1,17 +1,16 @@
 "use strict";
 
-// Browser test (Chromium) of the project inquiry path with the real API
-// handlers and the real SQL schema.
-// 1. E-mail mode (the first public version, migrations 1–13 are enough): the
-//    Contact form e-mails the studio, then the receipt; a repeat is not sent
-//    twice; nothing is stored in CRM tables.
+// Browser tests (Chromium) of the Contact and Records forms.
+// 1. Public site: both forms are sent by the customer on WhatsApp — the
+//    message is written out and WhatsApp opened (recorded, never contacted);
+//    nothing reaches our server, no e-mail, nothing stored.
 // 2. CRM mode (INQUIRY_STORAGE=crm, migration 14 — not active, kept for
-//    later; skipped when migration 14 is not applied): the Contact form saves an
-// inquiry, the client confirmation and the studio notification are sent
-// (fake Brevo), staff sign in with the staff username and password (checked
-// by the server, not by Supabase), then inspect, note, mark contacted and
-// approve the inquiry, and find the client with the same history. Nothing is
-// booked by an approval.
+//    later; skipped when migration 14 is not applied): an inquiry sent to
+//    the inquiry API is saved, the client confirmation and the studio
+//    notification are sent (fake Brevo), staff sign in with the staff
+//    username and password (checked by the server, not by Supabase), then
+//    inspect, note, mark contacted and approve the inquiry, and find the
+//    client with the same history. Nothing is booked by an approval.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -30,97 +29,166 @@ try {
 const STAFF = "admin";
 const PASSWORD = "e2e staff password";
 
-test("project inquiries by e-mail: Contact and Records forms, real API, nothing stored", { skip: (!DB_URL && "TEST_DATABASE_URL not set") || (!chromium && "playwright not installed") }, async (t) => {
+test("Contact and Records forms on WhatsApp: real browser, nothing sent to our server, no e-mail, nothing stored", { skip: (!DB_URL && "TEST_DATABASE_URL not set") || (!chromium && "playwright not installed") }, async (t) => {
   const pool = createPool(DB_URL);
   const repo = createPgRepository(pool);
   const server = await startTestServer({ repository: repo });
-  const startedAt = new Date();
   const browser = await chromium.launch();
   const crm = (await pool.query("select to_regclass('public.inquiries') is not null ok")).rows[0].ok;
   const crmBefore = crm ? (await pool.query("select count(*)::int n from inquiries")).rows[0].n : null;
+  const mailsBefore = server.log.inquiryMail.length + server.log.requestMail.length + server.log.contact.length;
   t.after(async () => {
     await browser.close();
     await server.close();
-    await pool.query("delete from email_notifications where key like 'inquiry:%' and created_at >= $1", [startedAt]);
     await pool.end();
   });
-  const email = `mail.e2e.${Date.now()}@example.com`;
-  const open = async (path) => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "x-real-ip": "198.19.8.1" } });
+  const open = async (path, viewport = { width: 390, height: 844 }) => {
+    const context = await browser.newContext({ viewport, extraHTTPHeaders: { "x-real-ip": "198.19.8.1" } });
+    await context.addInitScript(() => {
+      window.__opened = [];
+      window.open = function (url) { window.__opened.push(String(url)); return null; };
+    });
     const page = await context.newPage();
     page.errors = [];
+    page.api = [];
     page.on("pageerror", (e) => page.errors.push(e.message));
+    page.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/api/")) page.api.push(r.url()); });
+    await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
     await page.goto(`${server.base}${path}`);
     return page;
   };
+  const status = (page, form) => page.textContent(`${form} [data-form-status]`);
+  const opened = (page) => page.evaluate(() => window.__opened);
+  const textOf = (link) => { const u = new URL(link); assert.equal(u.origin + u.pathname, "https://wa.me/34644136936"); assert.deepEqual([...u.searchParams.keys()], ["text"]); return u.searchParams.get("text"); };
 
-  await t.test("contact: press inquiry e-mailed to the studio, receipt sent, a repeat is not sent twice", async () => {
+  await t.test("contact: a press enquiry is written out for WhatsApp with every detail; the status never claims it was sent", async () => {
     const page = await open("/contact.html");
-    const fill = async () => {
-      await page.fill("#cf-name", "Ana Mail");
-      await page.fill("#cf-email", email);
-      await page.selectOption("#cf-service", "press");
-      await page.fill("#cf-description", "Interview request for a music magazine about the studio.");
-      await page.check("#cf-consent");
-      await page.waitForTimeout(2600);
-    };
-    await fill();
-    const before = server.log.inquiryMail.length;
+    assert.equal((await page.textContent("#contactForm button[type=submit]")).trim(), "Continue on WhatsApp");
+    await page.fill("#cf-name", "Ana Mail");
+    await page.fill("#cf-email", "ana@example.com");
+    await page.fill("#cf-artist", "Ana Band");
+    await page.fill("#cf-instagram", "@anaband");
+    await page.selectOption("#cf-service", "press");
+    await page.fill("#cf-description", "Interview request for a music magazine.\nAbout the studio and its artists.");
+    await page.fill("#cf-tracks", "3");
+    await page.fill("#cf-links", "https://example.org/one\nhttps://example.org/two");
+    await page.selectOption("#cf-budget", "500_1000");
+    await page.fill("#cf-notes", "Weekends preferred.");
+    await page.check("#cf-consent");
     await page.click("#contactForm button[type=submit]");
-    await page.waitForFunction(() => document.querySelector("#contactForm [data-form-status]").getAttribute("data-tone") === "ok");
-    const msg = await page.textContent("#contactForm [data-form-status]");
-    assert.match(msg, /your inquiry has been received[\s\S]*confirmation e-mail is on its way/);
-    assert.doesNotMatch(msg, /Reference|saved/);
-    const mails = server.log.inquiryMail.slice(before);
-    assert.deepEqual(mails.map((m) => m.tags[1]), ["internal_notification", "client_confirmation"]);
-    assert.equal(mails[0].subject, "New inquiry — Press — Ana Mail");
-    assert.equal(mails[0].replyTo.email, email);
-    assert.equal(mails[1].to.email, email);
-
-    await fill();
-    await page.click("#contactForm button[type=submit]");
-    await page.waitForFunction(() => document.querySelector("#contactForm [data-form-status]").getAttribute("data-tone") === "ok");
-    assert.match(await page.textContent("#contactForm [data-form-status]"), /already reached us: it was not sent twice/);
-    assert.equal(server.log.inquiryMail.length, before + 2, "no second e-mail");
+    await page.waitForSelector("#contactForm [data-form-status][data-state=whatsapp]");
+    const links = await opened(page);
+    assert.equal(links.length, 1);
+    const text = textOf(links[0]);
+    for (const line of ["Hello MRKLL, I would like to get in touch about the following:", "*ENQUIRY — PRESS*", "Name: Ana Mail", "Email: ana@example.com",
+      "Artist / Company: Ana Band", "Instagram: @anaband", "Service: Press", "Tracks: 3", "Budget: €500 – €1,000",
+      "*Project description*\nInterview request for a music magazine.\nAbout the studio and its artists.", "*Links*\nhttps://example.org/one\nhttps://example.org/two",
+      "*Notes*\nWeekends preferred.", "Sent from the Contact page of the MRKLL website."]) {
+      assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
+    }
+    assert.doesNotMatch(text, /booking request|No payment has been made|Reference:/i, "an enquiry, not a booking");
+    const msg = await status(page, "#contactForm");
+    assert.match(msg, /Continue on WhatsApp to send your request\.[\s\S]*Nothing reaches us until you do\./);
+    assert.doesNotMatch(msg, /has been (sent|received)|confirmation e-mail|e-mail service|temporarily unavailable|contact@mrkll\.com/i);
+    assert.equal(await page.getAttribute("#contactForm [data-wa-open]", "href"), links[0]);
+    assert.equal(await page.inputValue("#cf-description"), "Interview request for a music magazine.\nAbout the studio and its artists.", "values kept");
+    assert.deepEqual(page.api, [], "nothing sent to our server");
     assert.deepEqual(page.errors, []);
     await page.context().close();
   });
 
-  await t.test("contact: live inquiry is accepted too", async () => {
-    const page = await open("/contact.html");
-    await page.fill("#cf-name", "Ana Mail");
-    await page.fill("#cf-email", email);
-    await page.selectOption("#cf-service", "live");
+  await t.test("contact: MRKLL LIVE and venue enquiries arrive from the LIVE page with the service chosen", async () => {
+    const page = await open("/live.html", { width: 1280, height: 900 });
+    await page.click('#bring a[href="contact.html?service=live#contactForm"]');
+    await page.waitForURL(/contact\.html\?service=live#contactForm$/);
+    assert.equal(await page.inputValue("#cf-service"), "live");
+    await page.fill("#cf-name", "Venue Booker");
+    await page.fill("#cf-email", "venue@example.com");
     await page.fill("#cf-description", "A live set with four musicians for a summer festival.");
     await page.check("#cf-consent");
-    await page.waitForTimeout(2600);
-    const before = server.log.inquiryMail.length;
     await page.click("#contactForm button[type=submit]");
-    await page.waitForFunction(() => document.querySelector("#contactForm [data-form-status]").getAttribute("data-tone") === "ok");
-    assert.equal(server.log.inquiryMail[before].subject, "New inquiry — Live — Ana Mail");
+    await page.waitForSelector("#contactForm [data-form-status][data-state=whatsapp]");
+    assert.match(textOf((await opened(page))[0]), /\*ENQUIRY — LIVE PERFORMANCE\*[\s\S]*Name: Venue Booker/);
+    assert.deepEqual(page.api, []);
     await page.context().close();
   });
 
-  await t.test("records: artist introduction e-mailed with role, genre and links", async () => {
+  await t.test("records: the privacy box is a real checkbox — label click, keyboard, a specific error that clears; errors only in the status area", async () => {
+    for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 900 }]) {
+      const page = await open("/records.html", viewport);
+      await page.locator("#rf-consent").scrollIntoViewIfNeeded();
+      const box = await page.$eval("#rf-consent", (e) => { const r = e.getBoundingClientRect(); const c = getComputedStyle(e); return { w: r.width, h: r.height, appearance: c.appearance, pe: c.pointerEvents }; });
+      assert.deepEqual([box.w, box.h, box.appearance, box.pe], [18, 18, "auto", "auto"], `${viewport.width}: a native 18 px checkbox`);
+      const align = await page.evaluate(() => {
+        const b = document.getElementById("rf-consent").getBoundingClientRect();
+        const t = document.querySelector("label[for=rf-consent] > span").getBoundingClientRect();
+        return { boxLeft: b.left, textLeft: t.left, top: Math.abs(b.top - t.top) };
+      });
+      assert.ok(align.boxLeft < align.textLeft && align.top < 6, `${viewport.width}: box beside the first line of text ${JSON.stringify(align)}`);
+      // Nothing on top of the box: the element at its centre is the box itself.
+      assert.equal(await page.evaluate(() => { const r = document.getElementById("rf-consent").getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).id; }), "rf-consent");
+      await page.fill("#rf-name", "Leo Beats");
+      await page.fill("#rf-email", "leo@example.com");
+      await page.selectOption("#rf-role", "Beatmaker");
+      await page.fill("#rf-genre", "Trap");
+      await page.fill("#rf-link1", "https://example.com/beat-pack");
+      await page.fill("#rf-message", "Beats and drum kits, ten years making music.");
+      await page.click("#recordsForm button[type=submit]");
+      assert.match(await status(page, "#recordsForm"), /^Please add your confirmation that you have read the privacy notice \(tick the box\)\.$/);
+      assert.equal(await page.getAttribute("#rf-consent", "aria-invalid"), "true");
+      assert.equal(await page.inputValue("#rf-message"), "Beats and drum kits, ten years making music.", "the error is never written into a field");
+      assert.equal((await opened(page)).length, 0);
+      await page.click("label[for=rf-consent] > span", { position: { x: 3, y: 3 } });
+      assert.equal(await page.isChecked("#rf-consent"), true, "the label text ticks the box");
+      assert.equal(await page.getAttribute("#rf-consent", "aria-invalid"), null);
+      assert.equal(await status(page, "#recordsForm"), "", "the error clears");
+      await page.click("#rf-consent");
+      assert.equal(await page.isChecked("#rf-consent"), false, "the box itself unticks");
+      await page.focus("#rf-consent");
+      await page.keyboard.press("Space");
+      assert.equal(await page.isChecked("#rf-consent"), true, "keyboard");
+      assert.equal(await page.$eval("#rf-consent", (e) => e.matches(":focus-visible") && getComputedStyle(e).outlineStyle !== "none"), true, "visible focus");
+      assert.equal(await page.$eval("#rf-consent", (e) => getComputedStyle(e).accentColor), "rgb(255, 26, 26)", "red when ticked (the site red)");
+      await page.click("#recordsForm button[type=submit]");
+      await page.waitForSelector("#recordsForm [data-form-status][data-state=whatsapp]");
+      const text = textOf((await opened(page))[0]);
+      for (const line of ["Hello MRKLL Records, I would like to introduce myself and my music:", "*RECORDS SUBMISSION — BEATMAKER*", "Name: Leo Beats",
+        "Email: leo@example.com", "Role: Beatmaker", "Genre: Trap", "*About me and my music*\nBeats and drum kits, ten years making music.",
+        "*Link*\nhttps://example.com/beat-pack", "Sent from the Records page of the MRKLL website."]) {
+        assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
+      }
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert.ok(overflow <= 0, `${viewport.width}: no horizontal overflow (${overflow}px)`);
+      assert.deepEqual(page.api, [], "nothing sent to our server");
+      assert.deepEqual(page.errors, []);
+      await page.context().close();
+    }
+  });
+
+  await t.test("records: link fields start empty and refuse this site's own address; a double click opens WhatsApp once", async () => {
     const page = await open("/records.html");
-    await page.fill("#rf-name", "Ana Mail");
-    await page.fill("#rf-email", email);
+    assert.equal(await page.inputValue("#rf-link1"), "");
+    assert.equal(await page.inputValue("#rf-link2"), "");
+    assert.equal(await page.getAttribute("#rf-link1", "autocomplete"), "off");
+    await page.fill("#rf-name", "Mia");
+    await page.fill("#rf-email", "mia@example.com");
     await page.selectOption("#rf-role", "Singer");
-    await page.fill("#rf-genre", "Alt R&B");
-    await page.fill("#rf-link1", "https://soundcloud.com/example/demo");
+    await page.fill("#rf-genre", "Soul");
+    await page.fill("#rf-link1", "not a link");
     await page.fill("#rf-message", "Five songs written, two demos recorded at home.");
     await page.check("#rf-consent");
-    await page.waitForTimeout(2600);
-    const before = server.log.inquiryMail.length;
     await page.click("#recordsForm button[type=submit]");
-    await page.waitForFunction(() => document.querySelector("#recordsForm [data-form-status]").getAttribute("data-tone") === "ok");
-    const internal = server.log.inquiryMail[before];
-    assert.match(internal.subject, /^New proposal — MRKLL Records — Artist Submission — Ana Mail$/);
-    assert.match(internal.text, /Role: Singer[\s\S]*Genre: Alt R&B/);
-    assert.match(internal.text, /soundcloud\.com\/example\/demo/);
+    assert.match(await status(page, "#recordsForm"), /a valid music link/);
+    assert.equal(await page.getAttribute("#rf-link1", "aria-invalid"), "true");
+    await page.fill("#rf-link1", "https://soundcloud.com/example/demo");
+    await page.dblclick("#recordsForm button[type=submit]");
+    await page.waitForSelector("#recordsForm [data-form-status][data-state=whatsapp]");
+    assert.equal((await opened(page)).length, 1, "opened once");
+    assert.deepEqual(page.api, []);
     await page.context().close();
   });
 
+  assert.equal(server.log.inquiryMail.length + server.log.requestMail.length + server.log.contact.length, mailsBefore, "no e-mail at all");
   if (crm) assert.equal((await pool.query("select count(*)::int n from inquiries")).rows[0].n, crmBefore, "CRM tables untouched");
 });
 
@@ -160,25 +228,24 @@ test("project inquiries: public form to staff area", { skip: (!DB_URL && "TEST_D
   }
 
   let reference;
-  await t.test("contact form: saved, then both e-mails accepted", async () => {
+  // The public Contact form now goes to WhatsApp; the inquiry API (CRM mode,
+  // not active) is exercised directly, as a browser on the site would.
+  const postInquiry = (page, body) => page.evaluate(async (b) => {
+    const res = await fetch("/api/contact?op=inquiry", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+    return { status: res.status, json: await res.json() };
+  }, body);
+  const inquiryBody = (extra) => ({ name: "Ana E2E", email, artist: "Ana Band", instagram: "", service: "recording",
+    description: "Four songs to record live with the band, then mix.", tracks: "4", deadline: "", links: ["https://example.org/demo"],
+    budget: "1000_2500", notes: "Weekends preferred.", consent: true, page: "/contact.html", website: "", elapsedMs: 6000,
+    submissionId: "5b0f3c1e-8d7a-4c2b-9f6e-1a2b3c4d5e6f", ...extra });
+  await t.test("inquiry API: saved, then both e-mails accepted", async () => {
     const page = await open("/contact.html", { width: 390, height: 844 });
-    await page.fill("#cf-name", "Ana E2E");
-    await page.fill("#cf-email", email);
-    await page.fill("#cf-artist", "Ana Band");
-    await page.selectOption("#cf-service", "recording");
-    await page.fill("#cf-description", "Four songs to record live with the band, then mix.");
-    await page.fill("#cf-tracks", "4");
-    await page.fill("#cf-links", "https://example.org/demo");
-    await page.selectOption("#cf-budget", "1000_2500");
-    await page.fill("#cf-notes", "Weekends preferred.");
-    await page.check("#cf-consent");
-    await page.waitForTimeout(2600);
     const sentBefore = server.log.inquiryMail.length;
-    await page.click("#contactForm button[type=submit]");
-    await page.waitForFunction(() => document.querySelector("#contactForm [data-form-status]").getAttribute("data-tone") === "ok");
-    const msg = await page.textContent("#contactForm [data-form-status]");
-    reference = /Reference: (INQ-[0-9A-F]{8})/.exec(msg)[1];
-    assert.match(msg, /confirmation e-mail is on its way/);
+    const res = await postInquiry(page, inquiryBody());
+    assert.equal(res.status, 200, JSON.stringify(res.json));
+    reference = res.json.reference;
+    assert.match(reference, /^INQ-[0-9A-F]{8}$/);
+    assert.equal(res.json.confirmation, "accepted");
 
     const row = (await pool.query("select status, service, consent_at is not null consent, privacy_version from inquiries where reference = $1", [reference])).rows[0];
     assert.deepEqual([row.status, row.service, row.consent], ["pending", "recording", true]);
@@ -196,16 +263,10 @@ test("project inquiries: public form to staff area", { skip: (!DB_URL && "TEST_D
     const emails = (await pool.query("select e.kind, e.status, e.attempts from inquiry_emails e join inquiries i on i.id = e.inquiry_id where i.reference = $1 order by kind", [reference])).rows;
     assert.deepEqual(emails, [{ kind: "client_confirmation", status: "accepted", attempts: 1 }, { kind: "internal_notification", status: "accepted", attempts: 1 }]);
 
-    // The same fill sent again (lost answer, double click) is not saved or e-mailed twice.
+    // The same inquiry sent again (lost answer, double click) is not saved or e-mailed twice.
     const n = server.log.inquiryMail.length;
-    await page.fill("#cf-name", "Ana E2E");
-    await page.fill("#cf-email", email);
-    await page.selectOption("#cf-service", "recording");
-    await page.fill("#cf-description", "Four songs to record live with the band, then mix.");
-    await page.check("#cf-consent");
-    await page.waitForTimeout(2600);
-    await page.click("#contactForm button[type=submit]");
-    await page.waitForFunction(() => document.querySelector("#contactForm [data-form-status]").getAttribute("data-tone") === "ok");
+    const again = await postInquiry(page, inquiryBody({ submissionId: "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f" }));
+    assert.equal(again.status, 200, JSON.stringify(again.json));
     assert.equal((await pool.query("select count(*)::int n from inquiries where email = $1", [email])).rows[0].n, 1, "same content within 24 h: one inquiry");
     assert.equal(server.log.inquiryMail.length, n, "no second e-mail");
     assert.deepEqual(page.errors, []);

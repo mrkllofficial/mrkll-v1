@@ -11,11 +11,11 @@
    2. shows the approved fixed price of each duration, VAT included
       (data-rates on the form, in cents, written by the site generator from
       the server price catalogue api/_lib/catalog.js);
-   3. registers the request on the server (POST /api/contact?op=request:
-      duration, date and start time — no name, contact details or notes)
-      and receives its reference MRK-R-…; then the customer opens WhatsApp
-      Business from the link shown and presses Send there (js/whatsapp.js).
-      Nothing is paid. MRKLL confirms availability and terms personally.
+   3. "Continue on WhatsApp" opens the official MRKLL WhatsApp conversation
+      with the request written out; the customer sends it there
+      (js/whatsapp.js). Nothing else is sent to our server and no e-mail is
+      involved. Nothing is paid. MRKLL confirms availability and terms
+      personally.
    Calendar states: Available (free when the page loaded), Unavailable
    (not free), Requested (a request prepared on this device, remembered in
    this browser only — date, start and duration, no personal data). Nothing
@@ -75,7 +75,7 @@
     loading: false,
     request: 0,
   };
-  var register = wa.createRequestFlow({ button: el.button, status: el.formStatus, form: form });
+  var register = wa.createWhatsAppFlow({ button: el.button, status: el.formStatus, form: form });
 
   /* ---------- helpers ---------- */
 
@@ -182,7 +182,7 @@
       el.sumPrice.classList.add("is-pending");
       el.priceNote.textContent = "Price confirmed with you before you book.";
     }
-    if (register) register.check(); // a changed request withdraws the final step
+    if (register) register.check(); // a changed request withdraws the summary
   }
 
   /* ---------- calendar ---------- */
@@ -461,7 +461,7 @@
     return { date: el.fallbackDate.value || null, time: t, end: t ? addHours(t, hoursOf(state.duration)) : "" };
   }
 
-  // The final request summary, shown with the reference once registered.
+  // The request summary shown next to the WhatsApp button.
   function summary() {
     var when = chosenDateTime();
     var r = rates();
@@ -476,9 +476,7 @@
     ];
   }
 
-  // The complete request — e-mailed to the MRKLL team (and written out for
-  // WhatsApp only if it cannot be sent) — with the given
-  // reference (wa.PENDING_REF when there is none yet).
+  // The complete request, written out for WhatsApp, with its reference.
   function spec(ref) {
     var when = chosenDateTime();
     var r = rates();
@@ -508,7 +506,7 @@
     };
   }
 
-  // The same request as text (the WhatsApp fallback, and the change check).
+  // The same request as the WhatsApp message (also used for the change check).
   function compose(ref) {
     return wa.message(spec(ref));
   }
@@ -540,7 +538,7 @@
     mark([]);
 
     register({ kind: "rental", serviceId: state.duration, date: when.date, time: when.time, people: form.elements.people.value, summary: summary, spec: spec, compose: compose }).then(function (r) {
-      if (!r || !r.sent) return; // already sending (a second click), or not sent
+      if (!r || !r.opened) return; // a second press within a few seconds: ignored
       rememberRequest({ date: when.date, start: when.time || "", duration: state.duration });
       renderDays();
       renderSlots();

@@ -4,13 +4,11 @@
      GET  /api/availability   calendar + package (price, duration, VAT)
      POST /api/release-hold   only to release a hold left by the former
                               online checkout in this browser
-   No payment is taken and no time is held. Two steps (js/whatsapp.js):
-     POST /api/contact?op=request  registers the request (package, date,
-                              time — no name, contact details or notes)
-                              and returns its reference MRK-R-…
-   then the customer opens WhatsApp Business from the link shown and
-   presses Send there. Only MRKLL staff confirm a booking. Prices, durations and
-   rules always come from the server.
+   No payment is taken and no time is held. "Continue on WhatsApp"
+   (js/whatsapp.js) opens the official MRKLL WhatsApp conversation with the
+   request written out; the customer sends it there. Nothing else is sent
+   to our server and no e-mail is involved. Only MRKLL staff confirm a
+   booking. Prices, durations and rules always come from the server.
    ===================================================================== */
 (function () {
   "use strict";
@@ -254,7 +252,7 @@
     if (el.button && el.button.getAttribute("aria-busy") !== "true") {
       el.button.disabled = state.loading || !state.pkg || !state.selectedDate || !state.selectedSlot;
     }
-    if (register) register.check(); // a changed request withdraws the final step
+    if (register) register.check(); // a changed request withdraws the summary
   }
 
   // Calendar state, shown in the calendar itself:
@@ -429,7 +427,7 @@
 
   /* ---------------- WhatsApp request ---------------- */
 
-  var register = wa.createRequestFlow({ button: el.button, status: el.formStatus, form: el.form });
+  var register = wa.createWhatsAppFlow({ button: el.button, status: el.formStatus, form: el.form });
   var LABELS = { name: "your name", email: "a valid e-mail", phone: "a valid phone number", notes: "shorter notes",
     people: "the number of people (the studio holds up to " + wa.MAX_PEOPLE + ")" };
 
@@ -449,7 +447,7 @@
     });
   }
 
-  // The final request summary, shown with the reference once registered.
+  // The request summary shown next to the WhatsApp button.
   function summary() {
     var pkg = state.pkg, slot = state.selectedSlot;
     return [
@@ -462,9 +460,7 @@
     ];
   }
 
-  // The complete request — e-mailed to the MRKLL team (and written out for
-  // WhatsApp only if it cannot be sent) — with the given
-  // reference (wa.PENDING_REF when there is none yet).
+  // The complete request, written out for WhatsApp, with its reference.
   function spec(ref) {
     var f = el.form.elements;
     var pkg = state.pkg;
@@ -492,7 +488,7 @@
     };
   }
 
-  // The same request as text (the WhatsApp fallback, and the change check).
+  // The same request as the WhatsApp message (also used for the change check).
   function compose(ref) {
     return wa.message(spec(ref));
   }

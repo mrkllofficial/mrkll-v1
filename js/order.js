@@ -1,10 +1,10 @@
 /* MRKLL — Mixing & Mastering order request (order.html?service=<id>).
-   Shows the service with its final price (VAT included) and the VAT in it. Two steps
-   (js/whatsapp.js): the order request is registered on the server (the
-   service only — no name, contact details or notes) and gets a reference;
-   then the customer opens WhatsApp Business from the link shown and
-   presses Send there. Nothing is paid on this website: MRKLL confirms the
-   order and personally sends a private link for the files on WhatsApp (no upload on the website). Prices are display copy (js/order-config.js), kept
+   Shows the service with its final price (VAT included) and the VAT in it.
+   "Continue on WhatsApp" (js/whatsapp.js) opens the official MRKLL WhatsApp
+   conversation with the order request written out; the customer sends it
+   there. Nothing is sent to our server and no e-mail is involved. Nothing
+   is paid on this website: MRKLL confirms the order and personally sends a
+   private link for the files on WhatsApp (no upload on the website). Prices are display copy (js/order-config.js), kept
    in step with the server catalogue by the tests. */
 (function () {
   "use strict";
@@ -80,7 +80,7 @@
     return bad;
   }
 
-  // The final request summary, shown with the reference once registered.
+  // The request summary shown next to the WhatsApp button.
   function summary() {
     return [
       ["Service", service.name],
@@ -91,9 +91,7 @@
     ];
   }
 
-  // The complete order request — e-mailed to the MRKLL team (and written
-  // out for WhatsApp only if it cannot be sent) — with the
-  // given reference (wa.PENDING_REF when there is none yet).
+  // The complete order request, written out for WhatsApp, with its reference.
   function spec(ref) {
     var f = form.elements;
     var name = f.name.value, email = f.email.value, phone = f.phone.value;
@@ -114,12 +112,12 @@
     };
   }
 
-  // The same request as text (the WhatsApp fallback, and the change check).
+  // The same request as the WhatsApp message (also used for the change check).
   function compose(ref) {
     return wa.message(spec(ref));
   }
 
-  var register = wa.createRequestFlow({ button: $("orderPay"), status: $("orderStatus"), form: form });
+  var register = wa.createWhatsAppFlow({ button: $("orderPay"), status: $("orderStatus"), form: form });
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();

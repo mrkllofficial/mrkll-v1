@@ -1,65 +1,52 @@
-/* MRKLL — project inquiry forms (contact.html, records.html).
+/* MRKLL — Contact and Records forms (contact.html, records.html).
 
-   Every form with data-inquiry-form is sent to POST /api/contact?op=inquiry.
-   The server e-mails the inquiry to the studio first (api/_lib/inquiry.js;
-   in the later CRM mode it saves it first) and only then sends the receipt
-   e-mail. Success is shown only when the server says the studio has it
-   (sent: true, or saved: true in CRM mode).
+   Sent by the customer on WhatsApp, like the booking pages: "Continue on
+   WhatsApp" checks the form, then opens the official MRKLL WhatsApp
+   conversation with the message written out (js/whatsapp.js,
+   createWhatsAppFlow); the customer sends it by pressing Send there.
+   Nothing is sent to our server, no e-mail is involved and the page never
+   says the message was sent: it cannot know.
 
-   - Fields are read by name: name, email, artist, instagram, service,
-     description (or message), tracks, deadline, links (one per line) or
-     link1 / link2, budget, notes, consent.
-   - The service comes from the field named "service", or from the
-     data-service of the chosen option of the select named by
-     data-service-field (records.html: the role).
-   - Fields with data-line="Label" are added to the notes as
-     "Label: value" lines.
-   - One submission id per form fill: a repeated send of the same inquiry
-     (double click, retry after a lost answer) is recognised by the server
-     and not e-mailed twice. A new id is made after a success.
-   - data-success on the form replaces the first sentence of the thank-you
-     message. */
+   - data-kind="contact" (Contact, MRKLL LIVE and venue enquiries) or
+     "records" (artists, rappers, singers, bands, producers, beatmakers).
+   - Fields are read by name; fields with data-line="Label" are added to
+     the details as "Label: value".
+   - Every error is shown in the status area of the form ([data-form-status]),
+     never inside a field; the fields keep what the customer typed.
+   - contact.html?service=live preselects the service (from the MRKLL LIVE
+     page). */
 (function () {
   "use strict";
 
+  var wa = window.MRKLLWhatsApp;
+
   var LABELS = {
-    name: "your full name",
+    name: "your name",
     email: "a valid e-mail",
     artist: "a shorter artist or company name",
     instagram: "a valid Instagram handle",
     service: "a service",
     description: "a project description (10+ characters)",
-    message: "a few words about you (10+ characters)",
+    message: "a few words about you and your music (10+ characters)",
     tracks: "a number of tracks between 1 and 100",
     deadline: "a deadline from today on",
     links: "valid links (https://…), up to 5",
-    link1: "a valid link (starting with https://)",
+    link1: "a valid music link (starting with https://)",
     link2: "a valid second link (starting with https://)",
     budget: "a budget range",
     notes: "shorter notes",
-    consent: "your confirmation that you have read the privacy notice",
+    consent: "your confirmation that you have read the privacy notice (tick the box)",
     role: "your main role",
     genre: "your genre or sound",
     phone: "a valid phone number",
     city: "your city or country",
   };
 
-  Array.prototype.forEach.call(document.querySelectorAll("form[data-inquiry-form]"), setup);
+  // Every link field must be a link the customer typed: never a value left
+  // by the browser that points at this website (a Preview or /admin page).
+  var LINK_FIELDS = ["link1", "link2", "links"];
 
-  function uuid() {
-    try {
-      if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
-      if (window.crypto && window.crypto.getRandomValues) {
-        var b = new Uint8Array(16);
-        window.crypto.getRandomValues(b);
-        b[6] = (b[6] & 0x0f) | 0x40;
-        b[8] = (b[8] & 0x3f) | 0x80;
-        var h = Array.prototype.map.call(b, function (x) { return (x + 0x100).toString(16).slice(1); }).join("");
-        return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
-      }
-    } catch (e) { /* very old browsers */ }
-    return null;
-  }
+  Array.prototype.forEach.call(document.querySelectorAll("form[data-inquiry-form]"), setup);
 
   function today() {
     var d = new Date();
@@ -67,18 +54,48 @@
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
   }
 
+  function longDate(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+    if (!m) return iso || "";
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    try {
+      return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+    } catch (e) { return iso; }
+  }
+
+  function isLink(text) {
+    return /^https?:\/\/[^\s/$.?#][^\s]*$/i.test(text);
+  }
+
   function setup(form) {
     var status = form.querySelector("[data-form-status]");
     var button = form.querySelector('button[type="submit"]');
-    var startedAt = Date.now();
-    var sending = false;
-    var submissionId = uuid();
+    var kind = form.getAttribute("data-kind") || "contact";
+    if (!wa || !status) return;
 
     if (form.elements.deadline) form.elements.deadline.setAttribute("min", today());
 
+    // Drop a value the browser restored into a link field that is not a
+    // link of the customer's own (e.g. this site's address).
+    LINK_FIELDS.forEach(function (name) {
+      var el = form.elements[name];
+      if (el && el.value && el.value.indexOf(window.location.host) >= 0) el.value = "";
+    });
+
+    // contact.html?service=live → "Live performance" preselected.
+    try {
+      var wanted = new URLSearchParams(window.location.search).get("service");
+      var select = form.elements.service;
+      if (wanted && select && select.tagName === "SELECT" && !select.value) {
+        Array.prototype.forEach.call(select.options, function (o) { if (o.value === wanted) select.value = wanted; });
+      }
+    } catch (e) { /* old browsers: nothing preselected */ }
+
+    var send = wa.createWhatsAppFlow({ button: button, status: status, form: form });
+
     function say(text, tone) {
-      if (!status) return;
       status.textContent = text;
+      status.removeAttribute("data-state");
       status.setAttribute("data-tone", tone || "");
     }
 
@@ -100,11 +117,11 @@
       return el && typeof el.value === "string" ? el.value.trim() : "";
     }
 
-    function service() {
-      if (form.elements.service) return value("service");
-      var picker = form.elements[form.getAttribute("data-service-field") || ""];
-      var option = picker && picker.selectedOptions && picker.selectedOptions[0];
-      return option ? option.getAttribute("data-service") || "" : "";
+    // The visible text of a select's chosen option ("" when none).
+    function chosen(name) {
+      var el = form.elements[name];
+      if (!el || el.tagName !== "SELECT" || !el.value) return "";
+      return el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].textContent.trim() : el.value;
     }
 
     function links() {
@@ -112,27 +129,61 @@
       return [value("link1"), value("link2")].filter(Boolean);
     }
 
-    function notes() {
-      var lines = [];
-      fields().forEach(function (el) {
-        var label = el.getAttribute("data-line");
-        var v = String(el.value || "").trim();
-        if (label && v) lines.push(label + ": " + (el.tagName === "SELECT" ? el.selectedOptions[0].textContent.trim() : v));
-      });
-      var own = value("notes");
-      return (lines.join("\n") + (lines.length && own ? "\n\n" : "") + own).slice(0, 2000);
-    }
-
     function invalid() {
       var bad = fields().filter(function (el) { return !el.checkValidity(); }).map(function (el) { return el.name; });
-      var list = links();
-      if (list.length > 5 && bad.indexOf("links") < 0) bad.push("links");
+      if (form.elements.links) {
+        var list = links();
+        if ((list.length > 5 || list.some(function (l) { return !isLink(l); })) && bad.indexOf("links") < 0) bad.push("links");
+      }
+      ["link1", "link2"].forEach(function (n) {
+        var v = value(n);
+        if (v && !isLink(v) && bad.indexOf(n) < 0) bad.push(n);
+      });
+      var deadline = value("deadline");
+      if (deadline && deadline < today() && bad.indexOf("deadline") < 0) bad.push("deadline");
       return bad;
+    }
+
+    // The [label, value] lines of the message and of the on-page summary.
+    function details() {
+      var rows = [];
+      if (kind === "records") {
+        rows.push(["Name", value("name")], ["Email", value("email")], ["Role", chosen("role")], ["Genre", value("genre")],
+          ["Phone", value("phone")], ["City", value("city")], ["Music now", chosen("stage")]);
+      } else {
+        rows.push(["Name", value("name")], ["Email", value("email")], ["Artist / Company", value("artist")],
+          ["Instagram", value("instagram")], ["Service", chosen("service")], ["Tracks", value("tracks")],
+          ["Deadline", value("deadline") ? longDate(value("deadline")) : ""], ["Budget", chosen("budget")]);
+      }
+      return rows.filter(function (r) { return r[1]; });
+    }
+
+    function compose() {
+      var list = links();
+      var records = kind === "records";
+      var spec = {
+        greeting: records ? "Hello MRKLL Records, I would like to introduce myself and my music:" : "Hello MRKLL, I would like to get in touch about the following:",
+        heading: records ? "Records submission" : "Enquiry",
+        title: records ? (chosen("role") || "Artist") : (chosen("service") || "General enquiry"),
+        details: details(),
+        texts: [[records ? "About me and my music" : "Project description", records ? value("message") : value("description")],
+          [list.length > 1 ? "Links" : "Link", list.join("\n")]],
+        notes: value("notes"),
+        closing: "Sent from the " + (records ? "Records" : "Contact") + " page of the MRKLL website.",
+      };
+      return wa.message(spec);
+    }
+
+    function summary() {
+      var rows = details().slice(0, kind === "records" ? 3 : 5);
+      var list = links();
+      if (list.length) rows.push([list.length > 1 ? "Links" : "Link", list.join(" · ")]);
+      return rows;
     }
 
     form.addEventListener("submit", function (event) {
       event.preventDefault();
-      if (sending) return;
+      if (form.elements.website && form.elements.website.value) return; // filled by a bot
 
       var bad = invalid();
       if (bad.length) {
@@ -143,78 +194,21 @@
         return;
       }
       mark([]);
-      if (!submissionId) {
-        say("Your browser cannot send this form. Please e-mail us at contact@mrkll.com.", "error");
-        return;
+      // Synchronous: WhatsApp opens from the customer's own press.
+      send({
+        summary: summary,
+        compose: compose,
+        lead: "Nothing is booked or agreed by sending it: MRKLL replies to you personally.",
+      });
+    });
+
+    // Ticking the box (or fixing a field) clears its error mark at once.
+    form.addEventListener("change", function (event) {
+      var el = event.target;
+      if (el && el.getAttribute && el.getAttribute("aria-invalid") === "true" && el.checkValidity()) {
+        el.removeAttribute("aria-invalid");
+        if (status.getAttribute("data-tone") === "error" && !form.querySelector('[aria-invalid="true"]')) say("", "");
       }
-
-      var data = {
-        name: value("name"),
-        email: value("email"),
-        artist: value("artist"),
-        instagram: value("instagram"),
-        service: service(),
-        description: form.elements.description ? value("description") : value("message"),
-        tracks: value("tracks"),
-        deadline: value("deadline"),
-        links: links(),
-        budget: value("budget"),
-        notes: notes(),
-        consent: Boolean(form.elements.consent && form.elements.consent.checked),
-        page: window.location.pathname,
-        website: form.elements.website ? form.elements.website.value : "",
-        elapsedMs: Date.now() - startedAt,
-        submissionId: submissionId,
-      };
-
-      sending = true;
-      button.disabled = true;
-      form.setAttribute("aria-busy", "true");
-      say("Sending your inquiry…", "wait");
-
-      fetch(form.getAttribute("action"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify(data),
-      })
-        .then(function (res) { return res.json().catch(function () { return null; }).then(function (json) { return { status: res.status, json: json }; }); })
-        .catch(function () { return { status: 0, json: null }; })
-        .then(function (res) {
-          sending = false;
-          button.disabled = false;
-          form.removeAttribute("aria-busy");
-          var json = res.json || {};
-          if (res.status === 200 && (json.sent === true || json.saved === true)) {
-            form.reset();
-            if (form.elements.deadline) form.elements.deadline.setAttribute("min", today());
-            startedAt = Date.now();
-            submissionId = uuid();
-            say((form.getAttribute("data-success") || "Thank you — your inquiry has been received. Our team will review it and get back to you.") +
-              (json.reference ? " Reference: " + json.reference + "." : "") +
-              (json.duplicate === true ? " This inquiry had already reached us: it was not sent twice." : "") +
-              (json.confirmation === "accepted"
-                ? " A confirmation e-mail is on its way to your inbox."
-                : " We could not send you a confirmation e-mail, but our team has received your inquiry."), "ok");
-            return;
-          }
-          var err = json.error;
-          if (res.status === 400 && err && err.fields) {
-            var map = { description: form.elements.description ? "description" : "message" };
-            var names = err.fields.map(function (f) { return map[f] || f; });
-            if (names.indexOf("links") >= 0 && !form.elements.links) names = names.concat(["link1"]);
-            mark(names);
-            say("Please check " + names.map(function (f) { return LABELS[f] || f; }).join(", ") + ".", "error");
-          } else if (res.status === 409) {
-            say("Your inquiry is still being sent. Please wait a few seconds before trying again — it will not be sent twice.", "error");
-          } else if (res.status === 429) {
-            say("Too many inquiries right now. Please try again later or e-mail us at contact@mrkll.com.", "error");
-          } else if (res.status === 0) {
-            say("Your inquiry could not be sent: there seems to be no connection. Please try again — it will not be sent twice.", "error");
-          } else {
-            say("Your inquiry could not be sent. Please try again in a few minutes or e-mail us at contact@mrkll.com.", "error");
-          }
-        });
     });
   }
 })();

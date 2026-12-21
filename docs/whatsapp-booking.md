@@ -1,5 +1,19 @@
 # WhatsApp-first booking requests
 
+> **Current state (21 December 2026) — this section replaces anything older
+> below.** Recording (`checkout.html`), Studio Rental, Mixing & Mastering
+> (`order.html`), Contact (with MRKLL LIVE and venue enquiries) and Records
+> (artists, producers, beatmakers) are sent by the customer **on
+> WhatsApp**: “Continue on WhatsApp” checks the form and opens the official
+> conversation with the request written out (`createWhatsAppFlow` in
+> `js/whatsapp.js`; `js/inquiry-form.js` for Contact and Records). Nothing
+> is sent to our server and no e-mail is involved; the page shows the
+> summary with “Not sent yet — press Send in WhatsApp” and an “Open
+> WhatsApp” button, and never claims the request was sent. Only the
+> **Project Request** form (`booking.html`, `createRequestFlow`) is
+> e-mailed through Brevo (team + customer confirmation); if that fails it
+> says so and offers WhatsApp as an optional way.
+
 Since December 2026 every public booking journey ends in a **request on
 WhatsApp Business**, not in an online payment.
 

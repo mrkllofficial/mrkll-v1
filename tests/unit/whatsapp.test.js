@@ -192,3 +192,61 @@ test("clothing reservation message: product, optional size, image link, not a pu
   assert.ok(!/€|pay|deposit/i.test(text.replace("not a purchase or confirmed order", "")), "nothing about payment");
   assert.throws(() => wa.clothingReservation({}), /product required/);
 });
+
+test("message: a Contact or Records message has its own greeting, heading, long texts with line breaks and closing", () => {
+  const text = wa.message({
+    greeting: "Hello MRKLL Records, I would like to introduce myself and my music:",
+    heading: "Records submission",
+    title: "Beatmaker",
+    details: [["Name", "Leo"], ["Email", "leo@example.com"], ["Phone", ""]],
+    texts: [["About me and my music", "Line one\r\nLine two\n\n\n\nLine three"], ["Link", "https://example.com/beat"], ["Empty", "  "]],
+    notes: "",
+    closing: "Sent from the Records page of the MRKLL website.",
+  });
+  assert.match(text, /^Hello MRKLL Records, I would like to introduce myself and my music:\n\n\*RECORDS SUBMISSION — BEATMAKER\*/);
+  assert.match(text, /\*About me and my music\*\nLine one\nLine two\n\nLine three/);
+  assert.match(text, /\*Link\*\nhttps:\/\/example\.com\/beat/);
+  assert.doesNotMatch(text, /Phone|Empty|\*Notes\*|not a confirmed booking|payment/, "empty values and the booking closing are left out");
+  assert.ok(text.endsWith("Sent from the Records page of the MRKLL website."));
+  const long = wa.message({ title: "x", texts: [["About", "y".repeat(5000)]], closing: "" });
+  assert.ok(/y{1400}/.test(long) && !/y{1500}/.test(long) && long.endsWith("…"), "a long text is capped");
+  // The booking default stays as it was.
+  assert.match(wa.message({ title: "Recording session" }), /^Hello MRKLL Studios[\s\S]*\*BOOKING REQUEST — RECORDING SESSION\*[\s\S]*No payment has been made\.$/);
+});
+
+test("WhatsApp flow: opens the official conversation at once with the message, no server and no e-mail; double press ignored", async () => {
+  const opened = [];
+  let fetched = 0;
+  const savedFetch = global.fetch;
+  global.fetch = () => { fetched++; return Promise.reject(new Error("no network expected")); };
+  try {
+    const submit = wa.createWhatsAppFlow({ open: (link) => opened.push(link) });
+    let text = "Hello MRKLL — request 1";
+    const req = { kind: "recording", serviceId: "pro", date: "2027-03-10", time: "12:00", summary: [["Package", "Pro"]], compose: (ref) => `${text} · ${ref}` };
+    const r = await submit(req);
+    assert.equal(r.opened, true);
+    assert.match(r.reference, /^MRK-REC-[0-9A-Z]{8}$/);
+    assert.equal(opened.length, 1);
+    const u = new URL(opened[0]);
+    assert.equal(u.origin + u.pathname, "https://wa.me/34644136936");
+    assert.equal(u.searchParams.get("text"), `Hello MRKLL — request 1 · ${r.reference}`);
+    assert.equal(await submit(req), null, "a second press within a few seconds is ignored");
+    assert.equal(opened.length, 1);
+    assert.equal(fetched, 0, "nothing is sent to a server");
+    // A message without a kind (Contact, Records) carries no reference.
+    const plain = wa.createWhatsAppFlow({ open: (link) => opened.push(link) });
+    text = "Hello MRKLL — enquiry";
+    const p = await plain({ summary: [], compose: (ref) => `${text}${ref ? " " + ref : ""}` });
+    assert.equal(p.reference, "");
+    assert.equal(new URL(opened[1]).searchParams.get("text"), "Hello MRKLL — enquiry");
+  } finally {
+    global.fetch = savedFetch;
+  }
+  const src = require("fs").readFileSync(require("path").join(__dirname, "../../js/whatsapp.js"), "utf8");
+  const flow = src.slice(src.indexOf("function createWhatsAppFlow("), src.indexOf("function summaryOf("));
+  assert.doesNotMatch(flow, /fetch|ENDPOINT|XMLHttpRequest/, "the WhatsApp flow never calls the server");
+  const shown = src.slice(src.indexOf("function showWhatsApp("), src.indexOf("function showWhatsAppChanged("));
+  assert.match(shown, /Continue on WhatsApp to send your request/);
+  assert.match(shown, /Nothing reaches us until you do/);
+  assert.doesNotMatch(shown, /Request sent|has been sent|received|e-mail/i, "never claims it was sent");
+});

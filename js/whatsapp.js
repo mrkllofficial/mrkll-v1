@@ -1,21 +1,21 @@
 /* =====================================================================
-   MRKLL — booking and project requests (shared by the Recording, Studio
-   Rental, Mixing & Mastering and project-request pages, and the tests).
+   MRKLL — requests from the public pages (and the tests).
 
-   One step, started by the customer: "Send Request" sends the request to
-   the server (/api/contact?op=request), which registers it (kind, service,
-   date and time with a reference MRK-R-XXXXXXXX; no personal data), e-mails
-   everything to the MRKLL team and a confirmation with a summary to the
-   customer. The page then shows "Request sent" with the summary: the team
-   reviews it and contacts the customer personally. Nothing is booked,
-   reserved or charged on this website, and a request never blocks the
-   calendar.
+   WhatsApp (createWhatsAppFlow): Recording, Studio Rental, Mixing &
+   Mastering, Contact, Records (artists and beatmakers) and LIVE / venue
+   enquiries. "Continue on WhatsApp" opens the official MRKLL WhatsApp
+   conversation with the request written out; the customer sends it by
+   pressing Send there. Nothing is sent to our server and no e-mail is
+   involved. The page never says the request was sent: it cannot know.
 
-   If the request cannot be sent, the page says so plainly and offers to
-   try again, the public e-mail address, and — as the only WhatsApp action
-   of these pages — the same request written out for WhatsApp.
-   WhatsApp also remains the reservation channel of the Clothing page
-   (clothingReservation below), where nothing is registered or paid.
+   E-mail (createRequestFlow): the Project Request form only (booking.html).
+   "Send Request" sends it to the server (/api/contact?op=request), which
+   e-mails it to the MRKLL team and a confirmation with a summary to the
+   customer. If it cannot be sent, the page says so plainly.
+
+   Nothing is booked, reserved or charged on this website.
+   WhatsApp is also the reservation channel of the Clothing page
+   (clothingReservation below).
 
    Pure functions plus small DOM helpers. Works in the browser
    (window.MRKLLWhatsApp) and in Node (require) for the unit tests.
@@ -57,6 +57,7 @@
   // in WhatsApp on every device (the encoded link stays well below the
   // length browsers and WhatsApp accept).
   var MAX_NOTES = 1000;
+  var MAX_TEXT = 1500; // a longer text block (Contact, Records)
   var MAX_VALUE = 200;
 
   var PREFIX = { recording: "REC", rental: "RNT", mix: "MIX", project: "REQ" };
@@ -72,11 +73,14 @@
   }
 
   // Multi-line notes: line breaks kept (at most one empty line in a row).
-  function cleanNotes(value) {
+  function cleanText(value, max) {
     var text = String(value == null ? "" : value).replace(/\r\n?/g, "\n").replace(CONTROL, "");
     text = text.split("\n").map(function (line) { return line.replace(/[ \t ]+/g, " ").trim(); }).join("\n");
     text = text.replace(/\n{3,}/g, "\n\n").trim();
-    return text.length > MAX_NOTES ? text.slice(0, MAX_NOTES - 1).trim() + "…" : text;
+    return text.length > max ? text.slice(0, max - 1).trim() + "…" : text;
+  }
+  function cleanNotes(value) {
+    return cleanText(value, MAX_NOTES);
   }
 
   // "€64.89" from integer cents.
@@ -160,9 +164,9 @@
      No payment details are ever part of it. */
   function message(spec) {
     var lines = [];
-    lines.push("Hello MRKLL Studios, I would like to request confirmation of the following:");
+    lines.push(spec.greeting ? clean(spec.greeting, 200) : "Hello MRKLL Studios, I would like to request confirmation of the following:");
     lines.push("");
-    lines.push("*BOOKING REQUEST — " + clean(spec.title, 80).toUpperCase() + "*");
+    lines.push("*" + clean(spec.heading || "Booking request", 40).toUpperCase() + " — " + clean(spec.title, 80).toUpperCase() + "*");
     if (spec.reference) lines.push("Reference: " + clean(spec.reference, 40));
     function block(heading, rows) {
       var kept = (rows || []).filter(function (r) { return r && clean(r[1]); });
@@ -174,14 +178,26 @@
     block("Details", spec.details);
     block("Price", spec.price);
     block("Contact", spec.contact);
+    // Longer texts: [["About me and my music", "…"], …], line breaks kept.
+    (spec.texts || []).forEach(function (t) {
+      var text = t && cleanText(t[1], MAX_TEXT);
+      if (!text) return;
+      lines.push("");
+      lines.push("*" + clean(t[0], 60) + "*");
+      lines.push(text);
+    });
     var notes = cleanNotes(spec.notes);
     if (notes) {
       lines.push("");
       lines.push("*Notes*");
       lines.push(notes);
     }
-    lines.push("");
-    lines.push("I understand this is a request, not a confirmed booking, until MRKLL confirms it. No payment has been made.");
+    var closing = spec.closing !== undefined ? clean(spec.closing, 300) :
+      "I understand this is a request, not a confirmed booking, until MRKLL confirms it. No payment has been made.";
+    if (closing) {
+      lines.push("");
+      lines.push(closing);
+    }
     return lines.join("\n");
   }
 
@@ -364,11 +380,10 @@
     return a;
   }
 
-  // The label of the fallback action, offered only when a request could not
-  // be sent by e-mail.
+  // Project Request: the label of the optional WhatsApp action, offered only
+  // when the request could not be sent by e-mail.
   var CONTINUE_LABEL = "Send it on WhatsApp instead";
   var RECEIVED = "Received — the MRKLL team will contact you personally";
-  var PUBLIC_EMAIL = "contact@mrkll.com";
 
   function block(tag, className, text) {
     var node = document.createElement(tag);
@@ -417,8 +432,9 @@
     return null;
   }
 
-  // The request could not be sent: said plainly, with a way to try again and
-  // two other ways to reach MRKLL (e-mail, or the same request on WhatsApp).
+  // Project Request only: the request could not be e-mailed. Said plainly,
+  // with a way to try again and, as an optional alternative, the same
+  // request written out for WhatsApp.
   function showNotSent(statusEl, link, reason, extra) {
     if (!statusEl) return null;
     extra = extra || {};
@@ -426,8 +442,7 @@
     statusEl.appendChild(block("strong", "", "Not sent. "));
     statusEl.appendChild(block("span", "request-final-lead",
       (reason ? reason + " " : "") +
-      "Your request has not reached us and nothing is reserved or charged. Please try again in a moment, write to us at " +
-      PUBLIC_EMAIL + ", or send the same request on WhatsApp."));
+      "Your request has not reached us and nothing is reserved or charged. Please try again in a moment, or send the same request on WhatsApp."));
     var box = block("div", "request-final");
     box.setAttribute("data-request-final", "not-sent");
     box.appendChild(summaryList(extra.summary, "", "Not sent"));
@@ -451,7 +466,7 @@
       "Please choose " + max + " people or fewer.";
   }
 
-  // The request changed after it was sent: the summary no longer matches it.
+  // Project Request: the request changed after it was sent.
   function showChanged(statusEl) {
     if (!statusEl) return;
     resetStatus(statusEl, "", "changed");
@@ -472,7 +487,8 @@
     // wording on purpose: it never says why.
   };
 
-  /* createRequestFlow({ button, status, form?, startedAt, endpoint, fetch })
+  /* Project Request only (booking.html) — the one public form sent by e-mail.
+     createRequestFlow({ button, status, form?, startedAt, endpoint, fetch })
      returns submit(req), with
        req = { kind, serviceId, date, time, variant?, people?,
                summary: [[label, value], …] (or a function returning it),
@@ -605,6 +621,104 @@
     return submit;
   }
 
+  /* ---------- WhatsApp: the request written out, sent by the customer ---------- */
+
+  var WHATSAPP_LABEL = "Continue on WhatsApp";
+  var OPEN_AGAIN_LABEL = "Open WhatsApp";
+  var NOT_SENT_YET = "Not sent yet — press Send in WhatsApp";
+
+  // WhatsApp has been asked to open with the request written out. The page
+  // cannot know whether it was sent, so it says what to do: press Send in
+  // WhatsApp. A link opens the same message again (blocked new tab, closed
+  // by mistake, another device).
+  function showWhatsApp(statusEl, link, info) {
+    if (!statusEl) return null;
+    info = info || {};
+    resetStatus(statusEl, "ok", "whatsapp");
+    statusEl.appendChild(block("strong", "", "Continue on WhatsApp to send your request. "));
+    statusEl.appendChild(block("span", "request-final-lead",
+      (info.repeated ? "This is the same request as before — if you already sent it on WhatsApp, there is no need to send it again. " : "") +
+      "WhatsApp opens with your request written out: press Send there to send it to MRKLL. Nothing reaches us until you do. " +
+      (info.lead || "It is not a booking: nothing is reserved or charged until MRKLL confirms it with you.")));
+    var box = block("div", "request-final");
+    box.setAttribute("data-request-final", "whatsapp");
+    box.appendChild(summaryList(info.summary, info.reference || "", NOT_SENT_YET));
+    var row = block("div", "wa-open-row");
+    var a = whatsappLink(link, OPEN_AGAIN_LABEL, true);
+    a.setAttribute("data-wa-open", "");
+    row.appendChild(a);
+    box.appendChild(row);
+    box.appendChild(block("p", "request-final-note",
+      "WhatsApp did not open? Use the button above. MRKLL WhatsApp Business: " + DISPLAY_NUMBER + "."));
+    statusEl.appendChild(box);
+    return a;
+  }
+
+  function showWhatsAppChanged(statusEl) {
+    if (!statusEl) return;
+    resetStatus(statusEl, "", "changed");
+    statusEl.textContent = "You changed your request. Press “" + WHATSAPP_LABEL + "” again to write out the updated request.";
+  }
+
+  /* createWhatsAppFlow({ button, status, form?, open? }) returns
+     submit(req), with req = { kind (none: no reference), serviceId?, date?, time?, variant?,
+       summary: [[label, value], …] (or a function returning it),
+       compose: function (ref) → the message text, lead?: text }
+     Called from the click or submit handler (a customer action), it opens
+     WhatsApp at once with the message — no server call, no e-mail — and
+     shows the summary with a button that opens it again. A second press
+     within a few seconds is ignored; the same request pressed again keeps
+     its reference and says so. submit.check() withdraws the summary when
+     the request on the page no longer matches it (also run on the form's
+     input). Resolves to { opened: true, reference, link, repeated } or
+     null when ignored. */
+  function createWhatsAppFlow(opts) {
+    opts = opts || {};
+    var button = opts.button, statusEl = opts.status;
+    var openLink = opts.open || open;
+    var busyUntil = 0;
+    var lastRef = null;
+    var shown = null; // { req, text } of the summary on screen
+
+    function check() {
+      if (!shown || !statusEl) return;
+      if (statusEl.getAttribute("data-state") !== "whatsapp") { shown = null; return; }
+      if (shown.req.compose(shown.ref) !== shown.text) {
+        shown = null;
+        showWhatsAppChanged(statusEl);
+      }
+    }
+    if (opts.form) {
+      opts.form.addEventListener("input", check);
+      opts.form.addEventListener("change", check);
+    }
+
+    function submit(req) {
+      var now = Date.now();
+      if (now < busyUntil) return Promise.resolve(null);
+      busyUntil = now + GUARD_MS;
+      var parts = [req.serviceId || "", req.date || "", req.time || ""];
+      if (req.variant) parts.push(req.variant);
+      var ref = req.kind ? reference(req.kind, parts) : ""; // no reference for a message (Contact, Records)
+      var text = req.compose(ref);
+      var link = url(text);
+      var repeated = ref === lastRef && Boolean(shown) && shown.text === text;
+      openLink(link);
+      var anchor = showWhatsApp(statusEl, link, { summary: summaryOf(req), reference: ref, repeated: repeated, lead: req.lead });
+      shown = { req: req, text: text, ref: ref };
+      lastRef = ref;
+      if (button) {
+        button.disabled = true;
+        button.setAttribute("aria-busy", "true");
+        setTimeout(function () { button.disabled = false; button.removeAttribute("aria-busy"); }, GUARD_MS);
+      }
+      if (anchor && anchor.focus) { try { anchor.focus({ preventScroll: true }); } catch (e) { anchor.focus(); } }
+      return Promise.resolve({ opened: true, reference: ref, link: link, repeated: repeated });
+    }
+    submit.check = check;
+    return submit;
+  }
+
   function summaryOf(req) {
     try { return typeof req.summary === "function" ? req.summary() : (req.summary || []); } catch (e) { return []; }
   }
@@ -645,5 +759,11 @@
     peopleProblem: peopleProblem,
     CONTINUE_LABEL: CONTINUE_LABEL,
     createRequestFlow: createRequestFlow,
+    createWhatsAppFlow: createWhatsAppFlow,
+    showWhatsApp: showWhatsApp,
+    WHATSAPP_LABEL: WHATSAPP_LABEL,
+    NOT_SENT_YET: NOT_SENT_YET,
+    cleanText: cleanText,
+    MAX_TEXT: MAX_TEXT,
   };
 });

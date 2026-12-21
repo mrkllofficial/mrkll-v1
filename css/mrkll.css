@@ -1484,8 +1484,19 @@ a.route:hover, a.route:focus-visible { border-color: var(--line-strong); backgro
 .field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .rental-form .field textarea { min-height: 112px; }
 .check { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: start; font-size: 13px; line-height: 1.55; color: var(--text-2); cursor: pointer; }
-.check input { width: 18px; height: 18px; margin-top: 1px; accent-color: var(--red); }
-.check input[aria-invalid="true"] { outline: 2px solid var(--red); outline-offset: 2px; }
+/* A real, native checkbox. The text-field rules (.field input: 52 px high,
+   padding, border, appearance: none) must not reach it, or it becomes an
+   empty, mis-sized box beside its label. */
+.check input[type="checkbox"] {
+  appearance: auto;
+  width: 18px; height: 18px; min-height: 0;
+  margin: 2px 0 0; padding: 0;
+  border: 0; border-radius: 0; background: none; box-shadow: none;
+  accent-color: var(--red);
+  cursor: pointer;
+}
+.check input[type="checkbox"]:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; box-shadow: none; background: none; }
+.check input[type="checkbox"][aria-invalid="true"] { outline: 2px solid var(--red); outline-offset: 3px; }
 .rental-form .form-status { margin-top: 12px; }
 .checklist--large { font-size: 17px; gap: 16px; }
 
@@ -1545,7 +1556,7 @@ a.route:hover, a.route:focus-visible { border-color: var(--line-strong); backgro
 .wa-preview { margin-top: 12px; font-size: 13px; color: var(--text-2); }
 .wa-preview summary { cursor: pointer; color: var(--text); }
 .wa-preview-text { margin: 10px 0 0; padding: 14px 16px; max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface-1); font: 13px/1.55 var(--font-text); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); }
-.form-status[data-state="prepared"] strong, .form-status[data-state="registered"] strong { color: var(--text); }
+.form-status[data-state="prepared"] strong, .form-status[data-state="registered"] strong, .form-status[data-state="whatsapp"] strong { color: var(--text); }
 /* The final step, shown only once the request is registered (or, when
    registration failed, to send it without a reference): the request
    summary with its reference, then the one WhatsApp action. */

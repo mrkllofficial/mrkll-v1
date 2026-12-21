@@ -211,7 +211,7 @@ test("the MRKLL motto appears exactly as approved, and the old line is gone", ()
 test("studio rental: a request form, separate from recording sessions, with no public ID upload and only the approved prices", () => {
   const s = read("studio-rental.html");
   assert.match(s, /<form class="summary-card rental-form" id="rentalForm" method="post"/);
-  assert.match(s, /data-wa-request>Send Request<\/button>/);
+  assert.match(s, /data-wa-request>Continue on WhatsApp<\/button>/);
   assert.doesNotMatch(s, /type="file"/, "no document upload");
   assert.doesNotMatch(s, /checkout\.html/, "rental never starts the session checkout");
   const prices = [...s.matchAll(/€(\d+(?:\.\d{2})?)/g)].map((m) => m[1]);
@@ -228,7 +228,7 @@ test("studio rental: a request form, separate from recording sessions, with no p
   assert.doesNotMatch(config, /assistedSessionsFrom/, "no public limit on session hours");
   const rental = read("js/rental.js");
   assert.match(rental, /register\(\{ kind: "rental", serviceId: state\.duration, date: when\.date, time: when\.time, people: form\.elements\.people\.value, summary: summary, spec: spec, compose: compose \}\)/,
-    "duration, date, time and people for the register; the request spec (contact, use, notes) for the e-mails");
+    "duration, date, time and people; the request written out for WhatsApp");
   // Studio capacity: 1 to 4 people, never more (no "5 or more" choice).
   const people = s.match(/<select id="rt-people" name="people" required>([\s\S]*?)<\/select>/);
   assert.ok(people, "people select");
@@ -320,9 +320,15 @@ test("first paint never depends on the external stylesheet: critical CSS is inli
 
 test("records, contact and clothing: honest content, working request forms", () => {
   const records = read("records.html");
-  assert.match(records, /<form[^>]*id="recordsForm"[^>]*action="\/api\/contact\?op=inquiry"[^>]*data-inquiry-form[^>]*data-service-field="role"/);
+  assert.match(records, /<form[^>]*id="recordsForm"[^>]*data-inquiry-form[^>]*data-kind="records"/);
   assert.match(records, /<option value="Rapper" data-service="records">/);
-  assert.match(records, /<script src="js\/inquiry-form\.js"/);
+  assert.match(records, /<script src="js\/whatsapp\.js"[\s\S]*<script src="js\/inquiry-form\.js"/);
+  for (const [name, page] of [["records", records], ["contact", read("contact.html")]]) {
+    assert.doesNotMatch(page, /\/api\/contact|action="/, `${name}: nothing sent to our server`);
+    assert.match(page, /<button type="submit" class="btn btn--primary">Continue on WhatsApp<\/button>/, `${name}: sent on WhatsApp`);
+    assert.match(page, /agree to send these details to MRKLL on WhatsApp/, `${name}: the consent says where the details go`);
+    assert.doesNotMatch(page, /MRKLL stores and uses these details/, `${name}: no storage claim`);
+  }
   assert.match(records, /<input type="checkbox" id="rf-consent" name="consent" required>[\s\S]{0,80}href="privacy\.html"/, "consent with the privacy notice");
   assert.match(records, /type="url"[^>]*required|required[^>]*type="url"/, "a demo link is required");
   assert.doesNotMatch(records, /type="file"/);
@@ -331,7 +337,7 @@ test("records, contact and clothing: honest content, working request forms", () 
   }
   assert.doesNotMatch(records, /guarantee(d)? (success|a deal|distribution|streams)|record deal for every/i);
   const contact = read("contact.html");
-  assert.match(contact, /<form[^>]*id="contactForm"[^>]*action="\/api\/contact\?op=inquiry"[^>]*data-inquiry-form/);
+  assert.match(contact, /<form[^>]*id="contactForm"[^>]*data-inquiry-form data-kind="contact"/);
   const { INQUIRY_SERVICES, BUDGETS } = require("../../api/_lib/inquiry");
   const svcSelect = (contact.match(/<select id="cf-service"[\s\S]*?<\/select>/) || [""])[0];
   const svcValues = [...svcSelect.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
@@ -376,14 +382,16 @@ test("phase 4: no public 19:00 limit; Starter, Pro and Legend can always be requ
   assert.ok(read("recording.html").includes('href="booking.html?service=recording#bookingRequestForm"'), "recording → request a session");
 });
 
-test("WhatsApp only as the fallback of a request that could not be sent (and the Clothing reservation links): no floating button, no other WhatsApp link", () => {
+test("WhatsApp: the request pages send on WhatsApp (one \u201cContinue on WhatsApp\u201d button), no floating button, no WhatsApp link in the pages", () => {
   const wa = require("../../js/whatsapp.js");
   assert.equal(wa.NUMBER, "34644136936");
+  assert.equal(wa.WHATSAPP_LABEL, "Continue on WhatsApp");
   assert.equal(wa.CONTINUE_LABEL, "Send it on WhatsApp instead");
   assert.doesNotMatch(read("js/site-config.js"), /whatsappNumber/, "no site-wide WhatsApp setting");
   assert.doesNotMatch(read("js/main.js"), /data-whatsapp|wa\.me/, "main.js shows no WhatsApp button");
   assert.doesNotMatch(read("scripts/site/build.js"), /whatsapp-float|wa\.me\/"|data-whatsapp/, "the page template has no WhatsApp button");
   assert.doesNotMatch(read("css/mrkll.css"), /whatsapp-float/, "no floating-button style left");
+  const WHATSAPP_FORMS = new Set(["checkout.html", "studio-rental.html", "order.html", "contact.html", "records.html"]);
   for (const p of PAGES) {
     const s = read(p);
     assert.doesNotMatch(s, /whatsapp-float|data-whatsapp(?![-\w])|data-whatsapp-row/, `${p}: no floating or header/footer WhatsApp button`);
@@ -397,44 +405,63 @@ test("WhatsApp only as the fallback of a request that could not be sent (and the
       : s;
     assert.doesNotMatch(page, /wa\.me|whatsapp:\/\/|api\.whatsapp\.com/i, `${p}: no WhatsApp link in the page itself`);
     assert.doesNotMatch(page, /<a\b[^>]*>[^<]*whatsapp[^<]*<\/a>/i, `${p}: no link labelled WhatsApp`);
-    assert.doesNotMatch(s, /<button\b[^>]*>[^<]*whatsapp[^<]*<\/button>/i, `${p}: no button labelled WhatsApp`);
-    assert.doesNotMatch(s, /data-whatsapp-preview|btn--whatsapp/, `${p}: no WhatsApp element before the request is registered`);
+    const buttons = [...s.matchAll(/<button\b[^>]*>[^<]*whatsapp[^<]*<\/button>/gi)].map((m) => m[0]);
+    if (WHATSAPP_FORMS.has(p)) {
+      assert.equal(buttons.length, 1, `${p}: one WhatsApp button`);
+      assert.match(buttons[0], /type="submit"[^>]*>Continue on WhatsApp<\/button>/, `${p}: the form's own submit button`);
+    } else {
+      assert.deepEqual(buttons, [], `${p}: no button labelled WhatsApp`);
+    }
+    assert.doesNotMatch(s, /data-whatsapp-preview|btn--whatsapp/, `${p}: no other WhatsApp element`);
   }
   // The contact page keeps the number as ordinary contact information.
   assert.match(read("contact.html"), /<dt>WhatsApp Business<\/dt><dd>\+34 644 136 936<\/dd>/);
-  // The one WhatsApp action is created by js/whatsapp.js, only when the
-  // request could not be sent by e-mail.
+  // Project Request (e-mail): WhatsApp is only the optional way out when it
+  // could not be e-mailed.
   const src = read("js/whatsapp.js");
   const sent = src.slice(src.indexOf("function showSent("), src.indexOf("function showNotSent("));
   const notSent = src.slice(src.indexOf("function showNotSent("), src.indexOf("function showOverCapacity("));
-  assert.doesNotMatch(sent, /whatsappLink|CONTINUE_LABEL/, "a request that was sent ends with the e-mails, no WhatsApp step");
-  assert.match(notSent, /whatsappLink\(link, CONTINUE_LABEL/, "the fallback belongs to the not-sent step");
+  assert.doesNotMatch(sent, /whatsappLink|CONTINUE_LABEL/, "a project request that was e-mailed ends there");
+  assert.match(notSent, /whatsappLink\(link, CONTINUE_LABEL/, "the optional WhatsApp way belongs to the not-sent step");
+  assert.doesNotMatch(notSent, /contact@mrkll\.com|write to us/i, "no e-mail address offered as the way out of a failed e-mail");
 });
 
-test("every public booking journey ends in a request e-mailed to MRKLL — none in an online payment", () => {
+test("submission channels: WhatsApp for Recording, Rental, Mix & Master, Contact, Records and LIVE; e-mail only for the Project Request — none in an online payment", () => {
   const wa = require("../../js/whatsapp.js");
   assert.equal(wa.BASE_URL, "https://wa.me/34644136936");
-  const JOURNEYS = {
+  const WHATSAPP = {
     "checkout.html": "js/booking.js",
     "studio-rental.html": "js/rental.js",
     "order.html": "js/order.js",
-    "booking.html": "js/booking-form.js",
   };
-  for (const [page, script] of Object.entries(JOURNEYS)) {
+  for (const [page, script] of Object.entries(WHATSAPP)) {
     const html = read(page);
-    assert.match(html, /<button type="submit"[^>]*data-wa-request[^>]*>Send Request<\/button>/, `${page}: one step — send the request`);
-    assert.match(html, /e-mail/, `${page}: says the request is e-mailed`);
-    assert.doesNotMatch(html, /Register Request|you register|As the last step you send/i, `${page}: no WhatsApp last step any more`);
+    assert.match(html, /<button type="submit"[^>]*data-wa-request[^>]*>Continue on WhatsApp<\/button>/, `${page}: one step — continue on WhatsApp`);
+    assert.doesNotMatch(html, /e-mailed|by e-mail and you receive|confirmation with a summary|Send Request|Register Request/i, `${page}: no e-mail step, no old wording`);
+    assert.match(html, /nothing is sent until you press Send there/, `${page}: says the customer sends it on WhatsApp`);
     assert.ok(html.indexOf('src="js/whatsapp.js"') >= 0 && html.indexOf('src="js/whatsapp.js"') < html.indexOf(`src="${script}"`), `${page}: whatsapp.js loads first`);
-    assert.match(html, /<div[^>]*class="form-status"[^>]*role="status"/, `${page}: the final step has room for the summary`);
+    assert.match(html, /<div[^>]*class="form-status"[^>]*role="status"/, `${page}: room for the summary`);
     assert.doesNotMatch(html, /<form[^>]*action="https?:/, `${page}: the form is never sent to another site`);
     const js = read(script);
     assert.match(js, /MRKLLWhatsApp/, `${script}: uses js/whatsapp.js`);
-    assert.match(js, /wa\.createRequestFlow\(\{[^}]*form: /, `${script}: the request flow; a change withdraws the result`);
-    assert.match(js, /summary: summary, spec: spec, compose: compose/, `${script}: the summary is shown, the spec is e-mailed`);
-    assert.doesNotMatch(js, /bindPreview/, `${script}: no message preview before registration`);
-    assert.doesNotMatch(js, /create-checkout-session|mix-orders\?op=create|window\.location\.assign|wa\.open\(|createSender/, `${script}: no payment, no redirect, WhatsApp never opened by itself`);
+    assert.match(js, /wa\.createWhatsAppFlow\(\{[^}]*form: /, `${script}: the WhatsApp flow; a change withdraws the summary`);
+    assert.doesNotMatch(js, /createRequestFlow|\/api\/contact|fetch\([^)]*contact/, `${script}: no server request, no e-mail`);
+    assert.match(js, /summary: summary, spec: spec, compose: compose/, `${script}: the summary is shown, the message is composed`);
+    assert.doesNotMatch(js, /bindPreview|create-checkout-session|mix-orders\?op=create|window\.location\.assign|createSender/, `${script}: no payment, no redirect`);
   }
+  const inquiry = read("js/inquiry-form.js");
+  assert.match(inquiry, /wa\.createWhatsAppFlow\(/, "Contact and Records: the WhatsApp flow");
+  assert.doesNotMatch(inquiry, /fetch\(|\/api\/|XMLHttpRequest|sendBeacon/, "Contact and Records: nothing sent to our server");
+  // Project Request: the only public form sent by e-mail.
+  const booking = read("booking.html");
+  assert.match(booking, /<button type="submit"[^>]*data-wa-request[^>]*>Send Request<\/button>/, "booking.html: send the request");
+  assert.match(booking, /e-mail/, "booking.html: says the request is e-mailed");
+  assert.ok(booking.indexOf('src="js/whatsapp.js"') < booking.indexOf('src="js/booking-form.js"'));
+  assert.match(read("js/booking-form.js"), /wa\.createRequestFlow\(\{[^}]*form: /);
+  const callers = ["js/booking.js", "js/rental.js", "js/order.js", "js/inquiry-form.js", "js/booking-form.js", "js/main.js"]
+    .filter((f) => /createRequestFlow\(|\/api\/contact/.test(read(f)));
+  assert.deepEqual(callers, ["js/booking-form.js"], "only the Project Request reaches the e-mail endpoint");
+  assert.ok(!fs.existsSync(path.join(ROOT, "js/request-form.js")), "the old e-mail contact script is gone");
   // No public page offers or describes an online payment any more (the
   // internal payment status pages and the staff/upload pages aside).
   const INTERNAL = new Set(["booking-success.html", "order-success.html", "studio-admin.html"]);
@@ -485,7 +512,7 @@ test("live: a short, visual page — image, intro, Human + machine early, concep
   // Final section: the events and the CTA; nothing invented.
   assert.match(s, /More than<\/span> a moment/);
   assert.match(s, /No dates are announced yet/);
-  assert.match(s.slice(at("bring")), /href="booking\.html\?service=other#bookingRequestForm"/);
+  assert.match(s.slice(at("bring")), /href="contact\.html\?service=live#contactForm"/, "LIVE and venue enquiries go to the Contact form (WhatsApp)");
 });
 
 test("audio lab: RAW / MRKLL is the primary control; Full Track and Vocals are secondary; descriptions, no loudness claims", () => {
@@ -628,9 +655,8 @@ test("Records: artists, Serious Work (text only), Are you a beatmaker?, one intr
   const sub = section(/<section[^>]*id="submit"[\s\S]*?<\/section>/);
   assert.match(sub, /Introduce yourself\./);
   const form = (sub.match(/<form[^>]*>/) || [])[0];
-  assert.match(form, /action="\/api\/contact\?op=inquiry"/);
-  assert.match(form, /data-inquiry-form/);
-  assert.match(form, /data-service-field="role"/);
+  assert.doesNotMatch(form, /action=/, "nothing sent to our server");
+  assert.match(form, /data-inquiry-form data-kind="records"/);
   assert.ok(!/ data-service="/.test(form), "the service follows the chosen role");
   const role = (sub.match(/<select id="rf-role"[\s\S]*?<\/select>/) || [])[0];
   assert.match(role, /required/);

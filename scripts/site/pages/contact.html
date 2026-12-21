@@ -1,7 +1,7 @@
 <!--{
   "title": "Contact | MRKLL",
   "description": "Contact MRKLL in Barcelona about recording sessions, studio rental, mixing and mastering, MRKLL Records, live performance, clothing and press.",
-  "scripts": ["js/inquiry-form.js"]
+  "scripts": ["js/whatsapp.js", "js/inquiry-form.js"]
 }-->
 <section class="hero hero--compact hero--contact">
   <div class="container hero-content">
@@ -54,7 +54,7 @@
       </dl>
     </div>
 
-    <form class="panel request-form contact-form" id="contactForm" action="/api/contact?op=inquiry" method="post" data-inquiry-form novalidate aria-labelledby="inquiry-title">
+    <form class="panel request-form contact-form" id="contactForm" data-inquiry-form data-kind="contact" novalidate aria-labelledby="inquiry-title">
       <h2 id="inquiry-title" class="title-s">LET'S CREATE SOMETHING MEANINGFUL.</h2>
       <p class="form-intro">Tell us about your project. Our team will review your inquiry and get back to you.</p>
       <div class="form-grid">
@@ -105,7 +105,7 @@
         </div>
         <div class="field span-2">
           <label for="cf-links">Reference links <span class="optional">(optional — one per line, up to 5)</span></label>
-          <textarea id="cf-links" name="links" class="textarea-s" maxlength="2600" placeholder="https://" spellcheck="false"></textarea>
+          <textarea id="cf-links" name="links" class="textarea-s" autocomplete="off" maxlength="2600" placeholder="https://" spellcheck="false"></textarea>
         </div>
         <div class="field span-2">
           <label for="cf-budget">Budget range <span class="optional">(optional)</span></label>
@@ -124,7 +124,7 @@
           <textarea id="cf-notes" name="notes" class="textarea-s" maxlength="2000"></textarea>
         </div>
         <div class="field span-2">
-          <label class="check" for="cf-consent"><input type="checkbox" id="cf-consent" name="consent" required> <span>I have read the <a class="text-link" href="privacy.html">privacy notice</a> and agree that MRKLL stores and uses these details to review and answer my inquiry. <span class="req" aria-hidden="true">*</span></span></label>
+          <label class="check" for="cf-consent"><input type="checkbox" id="cf-consent" name="consent" required> <span>I have read the <a class="text-link" href="privacy.html">privacy notice</a> and agree to send these details to MRKLL on WhatsApp so that MRKLL can review and answer my inquiry. <span class="req" aria-hidden="true">*</span></span></label>
         </div>
         <div class="form-trap" aria-hidden="true">
           <label for="cf-website">Website</label>
@@ -132,10 +132,10 @@
         </div>
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn btn--primary">Send inquiry</button>
+        <button type="submit" class="btn btn--primary">Continue on WhatsApp</button>
         <p class="form-status" role="status" aria-live="polite" data-form-status></p>
       </div>
-      <p class="summary-trust"><span aria-hidden="true">*</span> Required. Sending an inquiry books nothing: any booking, session or project is confirmed separately by our team.</p>
+      <p class="summary-trust"><span aria-hidden="true">*</span> Required. “Continue on WhatsApp” opens WhatsApp with your inquiry written out: you send it there. Sending an inquiry books nothing: any booking, session or project is confirmed separately by our team.</p>
     </form>
   </div>
 </section>

@@ -53,15 +53,34 @@ or mix_orders.
 
 ## 2. Vercel Production variables (set by MRKLL in Vercel, never in chat)
 
+Submission channels of the public site (since the WhatsApp-only
+correction):
+
+| Form | Channel | Needs Brevo? |
+|---|---|---|
+| Recording session (`checkout.html`) | WhatsApp, sent by the customer | no |
+| Studio Rental (`studio-rental.html`) | WhatsApp, sent by the customer | no |
+| Mixing & Mastering (`order.html`) | WhatsApp, sent by the customer | no |
+| Contact, MRKLL LIVE and venues (`contact.html`) | WhatsApp, sent by the customer | no |
+| Records — artists, producers, beatmakers (`records.html`) | WhatsApp, sent by the customer | no |
+| Clothing reservations (`clothing.html`) | WhatsApp links | no |
+| **Project Request (`booking.html`)** | **e-mail** (team + customer confirmation) | **yes — the only one** |
+
+The calendars of Recording and Studio Rental read `/api/availability`, so
+the database (section 1) and the Supabase variables are needed for them.
+
 | Variable | Value |
 |---|---|
 | SUPABASE_URL | the URL of the new Production project |
 | SUPABASE_SECRET_KEY | the secret key of the new Production project (never the Staging key) |
 | SITE_URL | https://mrkll.com |
 | BOOKING_IP_SALT | new random value (32+ characters), not the Preview one |
-| BREVO_API_KEY | Brevo API key — required: every public form (booking requests, Contact, Records) is e-mailed; without it nothing can be sent and the customer is told so |
-| BREVO_SENDER_EMAIL / BREVO_SENDER_NAME | a sender verified in Brevo (default studios@mrkll.com / MRKLL Studios) |
-| STUDIO_NOTIFICATION_EMAIL | the team inbox that receives requests and inquiries (default studios@mrkll.com) |
+| BREVO_API_KEY | Brevo API key — needed **only for the Project Request form** (`booking.html`). Without it that one form says honestly that it could not be sent (and offers WhatsApp); every other form works without it |
+| BREVO_SENDER_EMAIL / BREVO_SENDER_NAME | a sender verified in Brevo (default studios@mrkll.com / MRKLL Studios) — Project Request only |
+| STUDIO_NOTIFICATION_EMAIL | the team inbox that receives Project Requests (default studios@mrkll.com) |
+
+`/api/health` reports `ready: false` while `BREVO_API_KEY` is missing (its
+`email` check): that concerns the Project Request only.
 
 Staff area only (optional for the public site; without them `/admin` stays
 closed):
@@ -78,12 +97,13 @@ Leave **unset** in Production: `ONLINE_PAYMENTS`, all `STRIPE_*`,
 under `mixOrders`, which does not affect `ready`), `GOOGLE_*`,
 `DRIVE_POC_ENABLED`, `AUDIO_WORKER_TOKEN`. Remove
 `ADMIN_ALLOWED_EMAILS` if it is still there (no longer used).
-`INQUIRY_NOTIFICATION_EMAIL` is optional (by default inquiries go to
-`STUDIO_NOTIFICATION_EMAIL`).
+`INQUIRY_NOTIFICATION_EMAIL` is no longer used by the public site (the
+Contact and Records forms go to WhatsApp); it can stay unset.
 
 ## 3. Order of the remaining phases
 
-D. Preview variables → E. real tests on the authenticated Preview (Brevo
-send, request registration, admin) → F. Production database (section 1) →
+D. Preview variables → E. real tests on the authenticated Preview (one real
+Project Request e-mail through Brevo; each WhatsApp form opened on a phone
+and sent to the official number; admin) → F. Production database (section 1) →
 G. Production variables (section 2) → H. merge into master and Production
 deploy (separate authorization) → I. final checks on mrkll.com.

@@ -9,17 +9,20 @@
 //   Mix B+V / Mix Stems / Mastering / Mix+Master B+V / Mix+Master Stems   order.html?service=…
 //
 // For each one: page opens → package selected → price shown (catalogue,
-// VAT included) → date → live availability → time → form → "Send
-// Request" → team e-mail + customer confirmation → row in booking_requests (kind, service, price snapshot,
-// duration) → reference shown → listed in the staff area (real login,
-// session and CSRF) → confirmed (availability checked again at that moment)
-// or declined. It also checks the rules that tie the journeys together:
+// VAT included) → date → live availability → time → form → "Continue on
+// WhatsApp" → the whole request written out for the official number
+// (nothing sent to our server, no e-mail). The staff side is then checked
+// with the same request registered through the request API (unchanged; the
+// public pages no longer call it for these services): row in
+// booking_requests (kind, service, price snapshot, duration) → listed in
+// the staff area (real login, session and CSRF) → confirmed (availability
+// checked again at that moment) or declined. It also checks the rules that tie the journeys together:
 // a request never blocks the calendar, a confirmed booking blocks the
 // shared room for Recording AND Rental (with the 30-minute buffer), an
 // overlapping request cannot be confirmed, and the Staging price drift
 // (migration 13 not applied: pro €129.89 stored) keeps the calendar open
-// with the catalogue price. WhatsApp is never contacted; no e-mail leaves
-// (fake Brevo); Google Drive is simulated.
+// with the catalogue price. WhatsApp is never contacted (window.open is
+// recorded); no e-mail leaves (fake Brevo); Google Drive is simulated.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -133,6 +136,33 @@ test("booking matrix: every service and package, browser → database → staff"
   };
   const requestRow = async (reference) => (await owner.query("select * from booking_requests where reference = $1", [reference])).rows[0];
 
+  // The page's last WhatsApp message (recorded, never followed), checked
+  // for the official number; then nothing sent to our server or e-mailed.
+  async function whatsappMessage(page, statusSel, apiCalls, mailsBefore) {
+    await page.waitForSelector(`${statusSel} [data-request-final=whatsapp]`);
+    const opened = await page.evaluate(() => window.__opened);
+    assert.equal(opened.length, 1, "WhatsApp opened once, from the customer's press");
+    const u = new URL(opened[0]);
+    assert.equal(u.origin + u.pathname, "https://wa.me/34644136936");
+    assert.deepEqual(apiCalls.filter((c) => !/\/api\/availability/.test(c)), [], "nothing sent to our server");
+    assert.equal(server.log.requestMail.length, mailsBefore, "no e-mail");
+    return u.searchParams.get("text");
+  }
+  const watch = (page) => { const calls = []; page.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/api/")) calls.push(r.url()); }); return calls; };
+  // The same request registered through the request API, for the staff checks.
+  let apiIp = 0;
+  async function register(body) {
+    apiIp += 1;
+    const r = await fetch(`${base}/api/contact?op=request`, {
+      method: "POST", headers: { "content-type": "application/json", origin: base, "x-real-ip": `198.18.42.${apiIp}` },
+      body: JSON.stringify({ people: "2", clientRef: `Wmatrix${Date.now()}x${apiIp}`, website: "", elapsedMs: 6000, name: "Matrix Test", email: "matrix@example.com", ...body }),
+    });
+    const json = await r.json();
+    assert.equal(r.status, 200, JSON.stringify(json));
+    assert.match(json.reference, REF);
+    return json.reference;
+  }
+
   // ---- staff: real login through the page, then the real staff API with the session and CSRF cookies ----
   let staff = null;
   const staffApi = (path, body) => staff.evaluate(async ({ path, body }) => {
@@ -201,19 +231,17 @@ test("booking matrix: every service and package, browser → database → staff"
       await page.fill("#rq-email", "matrix@example.com");
       await page.fill("#rq-phone", "+34 600 000 000");
       await page.fill("#rq-notes", `Matrix ${p.id}`);
+      const calls = watch(page);
+      const mailsBefore = server.log.requestMail.length;
       await page.click("#continueBtn");
-      await page.waitForSelector("#requestStatus [data-request-final=sent]");
-      const status = await page.textContent("#requestStatus");
-      const reference = REF.exec(status)[0];
-      assert.match(status, /It is not a booking/);
-      assert.equal((await page.evaluate(() => window.__opened)).length, 0, "no WhatsApp: the request is e-mailed");
-      const mails = server.log.requestMail.filter((m) => m.subject.includes(reference) || m.text.includes(`Reference: ${reference}`));
-      assert.deepEqual(mails.map((m) => m.to.email), ["studios@mrkll.test", "matrix@example.com"], "team e-mail, then the confirmation");
-      assert.match(mails[0].subject, new RegExp(`^New request ${reference} — Recording session — ${p.name.replace("Recording ", "")} — `));
-      assert.equal(mails[0].replyTo.email, "matrix@example.com");
-      assert.match(mails[0].text, new RegExp(`Matrix ${p.id}`), "the notes reach the team");
+      const text = await whatsappMessage(page, "#requestStatus", calls, mailsBefore);
+      for (const line of [`Package: ${p.name}`, `Time: ${p.start} – `, euro(p.gross), "Name: Matrix Test", "Email: matrix@example.com", "Phone: +34 600 000 000", `Matrix ${p.id}`]) {
+        assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
+      }
+      assert.match(await page.textContent("#requestStatus"), /It is not a booking/);
       assert.deepEqual(page.errors, []);
       await page.context().close();
+      const reference = await register({ kind: "recording", serviceId: p.id, date, time: p.start });
 
       const row = await requestRow(reference);
       assert.deepEqual([row.kind, row.service_id, row.gross_cents, row.duration_minutes, row.status],
@@ -271,12 +299,16 @@ test("booking matrix: every service and package, browser → database → staff"
       await page.selectOption("#rt-people", "4");
       await page.fill("#rt-message", `Matrix rental ${p.id}, four people.`);
       await page.check("#rt-ack");
+      const calls = watch(page);
+      const mailsBefore = server.log.requestMail.length;
       await page.click("#rentalForm button[type=submit]");
-      await page.waitForSelector("#rtFormStatus [data-request-final=sent]");
-      const reference = REF.exec(await page.textContent("#rtFormStatus"))[0];
-      assert.equal((await page.evaluate(() => window.__opened)).length, 0);
+      const text = await whatsappMessage(page, "#rtFormStatus", calls, mailsBefore);
+      for (const line of [euro(p.gross), `${p.start} – `, "Name: Matrix Test", `Matrix rental ${p.id}, four people.`]) {
+        assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
+      }
       assert.deepEqual(page.errors, []);
       await page.context().close();
+      const reference = await register({ kind: "rental", serviceId: p.id, date, time: p.start, people: "4" });
 
       const row = await requestRow(reference);
       assert.deepEqual([row.kind, row.service_id, row.gross_cents, row.duration_minutes, row.status],
@@ -339,12 +371,17 @@ test("booking matrix: every service and package, browser → database → staff"
       await page.fill("#of-track", `Matrix ${p.id}`);
       await page.fill("#of-artist", "Matrix");
       await page.check("#of-terms");
+      const calls = watch(page);
+      const mailsBefore = server.log.requestMail.length;
       await page.click("#orderPay");
-      await page.waitForSelector("#orderStatus [data-request-final=sent]");
-      const reference = REF.exec(await page.textContent("#orderStatus"))[0];
+      const text = await whatsappMessage(page, "#orderStatus", calls, mailsBefore);
+      for (const line of [euro(p.gross), `Track title: Matrix ${p.id}`, "Artist: Matrix", "Name: Matrix Test"]) {
+        assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
+      }
       assert.doesNotMatch(await page.textContent("#orderStatus"), /\bpaid\b|payment (received|confirmed)/i);
       assert.deepEqual(page.errors, []);
       await page.context().close();
+      const reference = await register({ kind: "mix", serviceId: p.id, variant: `matrix ${p.id}` });
 
       const row = await requestRow(reference);
       assert.deepEqual([row.kind, row.service_id, row.gross_cents, row.starts_at, row.status], ["mix", p.id, p.gross, null, "prepared"]);
@@ -384,11 +421,14 @@ test("booking matrix: every service and package, browser → database → staff"
       await page.click('#timeSlots [data-start="10:00"]');
       await page.fill("#rq-name", "Matrix Drift");
       await page.fill("#rq-email", "matrix@example.com");
+      const calls = watch(page);
+      const mailsBefore = server.log.requestMail.length;
       await page.click("#continueBtn");
-      await page.waitForSelector("#requestStatus [data-request-final=sent]");
-      const reference = REF.exec(await page.textContent("#requestStatus"))[0];
+      const text = await whatsappMessage(page, "#requestStatus", calls, mailsBefore);
+      assert.ok(text.includes("€119.89") && !text.includes("€129.89"), "the catalogue price in the message");
       assert.deepEqual(page.errors, []);
       await page.context().close();
+      const reference = await register({ kind: "recording", serviceId: "pro", date, time: "10:00" });
       const row = await requestRow(reference);
       assert.equal(row.gross_cents, 11989, "the catalogue price, never the stale stored one");
       const ok = await staffApi("/api/admin/agenda", { action: "request_confirm", id: row.id, name: "Matrix Drift", shortNotice: false });
