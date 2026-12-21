@@ -1,9 +1,9 @@
 {
   "version": 1,
   "target": "staging",
-  "file": "supabase/migrations/20261222000000_recording_progressive_prices.sql",
-  "sha256": "ba06346a03f69656b76cd6d0c158f0a12c61b247d9beb7569ddc84faab751639",
-  "request_id": "staging-2026-12-20-m13",
-  "reason": "Apply migration 13 (20261222000000_recording_progressive_prices) to staging",
+  "file": "supabase/inspect/staging_requests.sql",
+  "sha256": "d35f4de25ebc26d46391d583cfe35097ae9678dac33d111a5d4c32fd853215d7",
+  "request_id": "staging-2026-12-21-requests-inspect",
+  "reason": "Read-only inspection of the 7 booking requests on staging (metadata only, no personal data)",
   "post_check": "status"
 }
