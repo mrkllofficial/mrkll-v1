@@ -9,6 +9,8 @@
 // names, "ok" flags and coarse reasons. Read-only: it writes nothing.
 //
 // 200 { environment, ready, checks: { <name>: { ok, variables, detail?, … } } }
+// "ready" covers the public site only (Supabase + database); the other
+// checks are reported for the staff area and the legacy endpoints.
 // GET /api/health?live=1 adds { live: { siteHost, email, stripe } }: read-only
 // calls to Brevo and Stripe and a probe of the Stripe webhook URL.
 //
@@ -27,6 +29,7 @@ const orders = require("./_lib/orders");
 const googleDrive = require("./_lib/google-drive");
 
 const PACKAGES = ["starter", "pro", "legend"];
+const PUBLIC_SITE = ["supabase", "database"];
 
 function check(variables, read) {
   try {
@@ -131,7 +134,12 @@ function createHealthHandler({
     const aliases = presentAliases(env);
     if (aliases.length) checks.supabase.otherSupabaseVariablesPresent = aliases;
 
-    const ready = Object.values(checks).every((c) => c.ok);
+    // "ready" = what the public site needs: the database behind the
+    // availability calendars. Everything on the public pages is sent by the
+    // visitor on WhatsApp or from their own e-mail app, so Brevo, Stripe,
+    // SITE_URL and BOOKING_IP_SALT are only reported (staff area and
+    // legacy endpoints), never required.
+    const ready = PUBLIC_SITE.every((name) => checks[name].ok);
 
     // Mixing & Mastering orders need two more settings. They are reported
     // apart, so the booking readiness above keeps its meaning.
@@ -147,7 +155,7 @@ function createHealthHandler({
       const results = await liveChecks(env, { fetchImpl, makeStripe });
       return sendJson(res, 200, {
         environment: env.VERCEL_ENV || "local",
-        ready: ready && ["siteHost", "email", "stripe"].every((k) => !results[k] || results[k].ok),
+        ready,
         checks,
         mixOrders,
         live: results,

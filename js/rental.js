@@ -476,39 +476,37 @@
     ];
   }
 
-  // The complete request, written out for WhatsApp, with its reference.
-  function spec(ref) {
+  // The request as a WhatsApp message, written in plain sentences, with
+  // every selection exactly as chosen (also used for the change check).
+  var USE_PHRASE = { Recording: "for recording", Production: "for production", Mixing: "for mixing", Other: "for something else (see below)" };
+  function compose() {
     var when = chosenDateTime();
     var r = rates();
     var amount = r && Number(r[state.duration]);
     var f = form.elements;
-    var name = f.name.value, email = f.email.value, phone = f.phone.value, notes = f.message.value;
-    var timeText = when.time ? when.time + " – " + when.end + " (Barcelona time)" +
-      (state.duration === "day" || when.other ? " — start time to confirm" : "") : "";
-    var availability = !state.live ? "Not checked (the calendar could not be loaded)" :
-      when.other ? "Start time typed by me, not one of the free times shown — please check" :
-      state.duration === "day" ? "Full day — please confirm" : "Shown as free on the website when I prepared this request";
-    return {
-      title: "Studio rental",
-      reference: ref || wa.PENDING_REF,
-      details: [
-        ["Service", "Studio rental (self-operated, no engineer)"],
-        ["Date", when.date ? longDate(when.date) : ""],
-        ["Time", timeText],
-        ["Duration", LABEL_FOR[state.duration]],
-        ["People", f.people.value],
-        ["Use", f.use.value],
-        ["Availability", when.date ? availability : ""],
-      ],
-      price: amount > 0 ? wa.priceLines(amount) : [["Price", "To be confirmed"]],
-      contact: [["Name", name], ["Email", email], ["Phone", phone]],
-      notes: notes,
-    };
-  }
-
-  // The same request as the WhatsApp message (also used for the change check).
-  function compose(ref) {
-    return wa.message(spec(ref));
+    var people = Number(f.people.value);
+    var day = when.date ? wa.longDate(when.date) : "";
+    var at = day && when.time ? "on " + day + ", from " + when.time + " to " + when.end + " (Barcelona time)" :
+      day ? "on " + day : "";
+    var length = state.duration === "day" ? "the full-day rental (" + FULL_DAY_HOURS + " hours)" : "the " + hoursOf(state.duration) + "-hour rental";
+    var who = people === 1 ? "for 1 person" : people > 1 ? "for " + people + " people" : "";
+    var use = USE_PHRASE[f.use.value] || (f.use.value ? "for " + f.use.value.toLowerCase() : "");
+    var first = (at ? "Would it be possible " + at + "? " : "") +
+      "That's " + length + [who, use].filter(Boolean).map(function (t) { return ", " + t; }).join("") + ".";
+    var check = !when.date ? "" :
+      !state.live ? "I couldn't see the availability calendar, so please check whether this time is free." :
+      state.duration === "day" ? "Please confirm the start time and that the whole day is free." :
+      when.other ? "I typed this start time myself, so please check that it's free." :
+      "It showed as free on the website calendar.";
+    var price = amount > 0 ? "The price on the website is " + wa.priceSentence(amount) + "." : "The price still needs to be confirmed.";
+    return wa.letter({
+      opening: "Hi MRKLL! I'd like to rent the studio on my own, without an engineer.",
+      paragraphs: [first, check + (check ? " " : "") + price],
+      texts: [["About my session", f.message.value, wa.MAX_NOTES]],
+      closing: "I understand this is a request and the time is only held once you confirm it. Thanks!",
+      name: f.name.value,
+      contact: [f.email.value, f.phone.value],
+    });
   }
 
   form.addEventListener("submit", function (event) {
@@ -537,7 +535,7 @@
     }
     mark([]);
 
-    register({ kind: "rental", serviceId: state.duration, date: when.date, time: when.time, people: form.elements.people.value, summary: summary, spec: spec, compose: compose }).then(function (r) {
+    register({ kind: "rental", serviceId: state.duration, date: when.date, time: when.time, people: form.elements.people.value, summary: summary, compose: compose }).then(function (r) {
       if (!r || !r.opened) return; // a second press within a few seconds: ignored
       rememberRequest({ date: when.date, start: when.time || "", duration: state.duration });
       renderDays();

@@ -189,8 +189,8 @@
 </section>
 
 <!-- 03 — Beatmakers, producers and sound designers: an invitation to
-     introduce themselves through the single form below (sent on
-     WhatsApp); nothing is promised. -->
+     introduce themselves through Request a Project (booking.html, the one
+     proposal form); nothing is promised. -->
 <section class="section section--line" id="producers" aria-labelledby="producers-title">
   <div class="container split split--reverse">
     <div class="split-media" data-reveal><figure class="media ratio-3x2 m-ratio-3x2" data-img="IMG-39" style="--pos:50% 50%;--pos-m:50% 50%"><picture><source type="image/webp" srcset="images/opt/img-39-records-producer.webp"><img src="images/opt/img-39-records-producer.jpg" alt="A producer playing a MIDI keyboard at MRKLL Studios" width="2000" height="1333" loading="lazy" decoding="async"></picture></figure></div>
@@ -204,15 +204,15 @@
         <li>Explore possible collaborations with MRKLL</li>
       </ul>
       <p class="note">Every introduction is listened to, but sending your work does not create a contract, a signing, a placement or a commitment to use it. Anything beyond a conversation is agreed separately, in writing.</p>
-      <p><a class="inline-link" href="#submit">Introduce yourself below</a></p>
+      <p><a class="inline-link" href="booking.html?category=producer#projectForm">Introduce yourself</a></p>
     </div>
   </div>
 </section>
 
-<!-- 04 — The one contact form of the page, for artists and producers
-     (rappers, singers, bands, producers, beatmakers, sound designers).
-     Sent by the customer on WhatsApp (js/inquiry-form.js): nothing is sent
-     to our server, no e-mail, no files uploaded. -->
+<!-- 04 — Artists and producers introduce themselves through Request a
+     Project (booking.html): the one proposal form of the site, which
+     prepares an e-mail in their own e-mail app. Questions about the
+     Records services go on WhatsApp (contact.html). -->
 <section class="section section--line" id="submit" aria-labelledby="submit-title">
   <div class="container">
     <div class="submit-layout">
@@ -222,82 +222,21 @@
         <p class="body-l">Tell us who you are, what you make and where we can listen. Links to private streams, cloud folders, beats or released music are all welcome.</p>
         <ul class="checklist">
           <li>No files to upload: share links only</li>
-          <li>You send it to us on WhatsApp; we reply when there is a fit</li>
+          <li>You send it from your own e-mail app; we reply when there is a fit</li>
           <li>Your details are used only to review and answer your submission</li>
         </ul>
       </div>
 
-      <form class="panel request-form" id="recordsForm" data-inquiry-form data-kind="records" novalidate>
-        <div class="form-grid">
-          <div class="field">
-            <label for="rf-name">Name, artist or producer name</label>
-            <input type="text" id="rf-name" name="name" autocomplete="name" required minlength="2" maxlength="100">
-          </div>
-          <div class="field">
-            <label for="rf-email">Email</label>
-            <input type="email" id="rf-email" name="email" autocomplete="email" required maxlength="254">
-          </div>
-          <div class="field">
-            <label for="rf-role">You are</label>
-            <select id="rf-role" name="role" data-line="Role" required>
-              <option value="">Choose…</option>
-              <option value="Rapper" data-service="records">Rapper</option>
-              <option value="Singer" data-service="records">Singer</option>
-              <option value="Artist or band" data-service="records">Artist or band</option>
-              <option value="Producer" data-service="producer">Producer</option>
-              <option value="Beatmaker" data-service="producer">Beatmaker</option>
-              <option value="Sound designer" data-service="producer">Sound designer</option>
-              <option value="Other" data-service="records">Other</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="rf-genre">Genre or sound</label>
-            <input type="text" id="rf-genre" name="genre" data-line="Genre" required minlength="2" maxlength="80">
-          </div>
-          <div class="field">
-            <label for="rf-phone">Phone <span class="optional">(optional)</span></label>
-            <input type="tel" id="rf-phone" name="phone" data-line="Phone" autocomplete="tel" pattern="[0-9\+\(\)\. \-]{6,30}" maxlength="30">
-          </div>
-          <div class="field">
-            <label for="rf-city">City and country <span class="optional">(optional)</span></label>
-            <input type="text" id="rf-city" name="city" data-line="City" autocomplete="address-level2" maxlength="80">
-          </div>
-          <div class="field span-2">
-            <label for="rf-stage">Where is your music now? <span class="optional">(optional)</span></label>
-            <select id="rf-stage" name="stage" data-line="Stage">
-              <option value="">Choose…</option>
-              <option value="Ideas and demos">Ideas and demos</option>
-              <option value="Songs or beats ready, not recorded or released">Songs or beats ready, not recorded or released</option>
-              <option value="Recorded, not released">Recorded, not released</option>
-              <option value="Already releasing music">Already releasing music</option>
-            </select>
-          </div>
-          <div class="field span-2">
-            <label for="rf-link1">Music link — demo, beats or productions</label>
-            <input type="url" id="rf-link1" name="link1" inputmode="url" autocomplete="off" placeholder="https://" required maxlength="300">
-          </div>
-          <div class="field span-2">
-            <label for="rf-link2">Another link <span class="optional">(optional — Instagram, portfolio, streaming profile, samples or drum kits)</span></label>
-            <input type="url" id="rf-link2" name="link2" inputmode="url" autocomplete="off" placeholder="https://" maxlength="300">
-          </div>
-          <div class="field span-2">
-            <label for="rf-message">About you and your music</label>
-            <textarea id="rf-message" name="message" required minlength="10" maxlength="2000" placeholder="Who you are, what you make and what you would like to do with MRKLL."></textarea>
-          </div>
-          <div class="field span-2">
-            <label class="check" for="rf-consent"><input type="checkbox" id="rf-consent" name="consent" required> <span>I have read the <a class="text-link" href="privacy.html">privacy notice</a> and agree to send these details to MRKLL on WhatsApp so that MRKLL can review and answer my submission.</span></label>
-          </div>
-          <div class="form-trap" aria-hidden="true">
-            <label for="rf-website">Website</label>
-            <input type="text" id="rf-website" name="website" tabindex="-1" autocomplete="off">
-          </div>
+      <div class="panel submit-panel stack-m">
+        <h3>Send your proposal</h3>
+        <p>One form for artists and producers. Request a Project prepares the e-mail for you — your details, your music and your links — and you send it from your own e-mail app.</p>
+        <div class="actions">
+          <a class="btn btn--primary" href="booking.html?category=records#projectForm">Submit your project</a>
+          <a class="btn btn--secondary" href="booking.html?category=producer#projectForm">I'm a producer or beatmaker</a>
         </div>
-        <div class="form-actions">
-          <button type="submit" class="btn btn--primary">Continue on WhatsApp</button>
-          <p class="form-status" role="status" aria-live="polite" data-form-status></p>
-        </div>
+        <p class="small">A question about our Records services? <a class="inline-link" href="contact.html?service=records#contactForm">Ask us through the Contact form</a>.</p>
         <p class="summary-trust">Without obligation for you or for MRKLL. Sending your music does not create a contract, a signing or a commitment.</p>
-      </form>
+      </div>
     </div>
   </div>
 </section>
@@ -384,7 +323,5 @@
 
 <script src="js/site-config.js"></script>
 <script src="js/main.js"></script>
-<script src="js/whatsapp.js"></script>
-<script src="js/inquiry-form.js"></script>
 </body>
 </html>

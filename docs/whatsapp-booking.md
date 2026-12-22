@@ -1,18 +1,26 @@
 # WhatsApp-first booking requests
 
-> **Current state (21 December 2026) — this section replaces anything older
-> below.** Recording (`checkout.html`), Studio Rental, Mixing & Mastering
-> (`order.html`), Contact (with MRKLL LIVE and venue enquiries) and Records
-> (artists, producers, beatmakers) are sent by the customer **on
-> WhatsApp**: “Continue on WhatsApp” checks the form and opens the official
-> conversation with the request written out (`createWhatsAppFlow` in
-> `js/whatsapp.js`; `js/inquiry-form.js` for Contact and Records). Nothing
-> is sent to our server and no e-mail is involved; the page shows the
-> summary with “Not sent yet — press Send in WhatsApp” and an “Open
-> WhatsApp” button, and never claims the request was sent. Only the
-> **Project Request** form (`booking.html`, `createRequestFlow`) is
-> e-mailed through Brevo (team + customer confirmation); if that fails it
-> says so and offers WhatsApp as an optional way.
+> **Current state (22 December 2026) — this replaces anything older below.**
+> Recording (`checkout.html`), Studio Rental, Mixing & Mastering
+> (`order.html`), the Contact form (studio questions, custom sessions,
+> content creation, Records services, press) and Clothing are sent by the
+> customer **on WhatsApp**: “Continue on WhatsApp” checks the form and
+> opens the official conversation with the request written as a normal
+> message, every selection included (`createWhatsAppFlow` and `letter` in
+> `js/whatsapp.js`; `js/inquiry-form.js` for Contact). No reference code is
+> written into the message. Nothing is sent to our server; the page shows
+> “Not sent yet — press Send in WhatsApp” and an “Open WhatsApp” button.
+> Proposals (Records, artists, producers, MRKLL LIVE, venues,
+> collaborations) go to **Request a Project** (`booking.html`,
+> `js/project-request.js`), which prepares an e-mail in the customer's own
+> e-mail app. The website sends no e-mail.
+> Questions about a service (another date or package for Recording,
+> Rental, Mixing, Records services) go to the Contact form with the
+> service preselected — `contact.html?service=recording&package=pro`
+> keeps the package chosen on the calendar in the message. The journey
+> table and the two-step description below are kept for history: the
+> “Other projects” row (`js/booking-form.js`) and the server registration
+> step no longer exist on the public site.
 
 Since December 2026 every public booking journey ends in a **request on
 WhatsApp Business**, not in an online payment.

@@ -15,6 +15,7 @@ const { createPool, createPgRepository } = require("../helpers/pg-repository");
 const { startTestServer } = require("../helpers/test-server");
 const time = require("../../api/_lib/time");
 const core = require("../../js/booking-core");
+const waLib = require("../../js/whatsapp.js");
 
 const DB_URL = process.env.TEST_DATABASE_URL;
 let chromium = null;
@@ -234,7 +235,6 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     return { state: await page.getAttribute("#requestStatus", "data-state"), status: await page.textContent("#requestStatus"), opened };
   }
   const lastText = async (page) => decodeWa((await page.evaluate(() => window.__opened[window.__opened.length - 1])).url).text;
-  const refOf = (status) => (/Reference(MRK-REC-[0-9A-HJKMNP-TV-Z]{8})/.exec(status) || [])[1];
   const requestCount = async () => (await pool.query("select count(*)::int as c from booking_requests where created_at >= $1", [startedAt])).rows[0].c;
 
   await t.test("request: written out for WhatsApp on the official number with the whole request; no server request, no e-mail; nothing held or paid", async () => {
@@ -247,8 +247,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     const r = await send(page);
     assert.equal(r.state, "whatsapp");
     assert.equal(r.opened.length, 1, "WhatsApp opened once, from the customer's press");
-    const ref = refOf(r.status);
-    assert.ok(ref, r.status);
+    assert.doesNotMatch(r.status, /MRK-|Reference/, "no internal reference on the page");
     assert.match(r.status, /Continue on WhatsApp to send your request\. WhatsApp opens with your request written out: press Send there to send it to MRKLL\. Nothing reaches us until you do\./);
     assert.doesNotMatch(r.status, /Request sent|has been sent|received|e-mail|(booking|session|time) (is|has been) (confirmed|reserved|booked)|payment (received|made)|has been paid/i, "never says it was sent, confirmed or paid");
     const endTime = (await page.textContent("#session-time")).split("—")[1].trim();
@@ -256,15 +255,25 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     assert.deepEqual(rows, [
       ["Service", "Recording session with engineer"], ["Package", "Recording Legend"],
       ["Date and time", `${core.dateLabel(date)} · ${start} – ${endTime} (Barcelona time)`], ["Duration", "6 hours"],
-      ["Total", "€169.89 (VAT included: €140.40 net + €29.49 VAT 21 %)"], ["Reference", ref], ["Status", "Not sent yet — press Send in WhatsApp"],
+      ["Total", "€169.89 (VAT included: €140.40 net + €29.49 VAT 21 %)"], ["Status", "Not sent yet — press Send in WhatsApp"],
     ]);
     // The message: the official number, only the text, the whole request.
     const wa = decodeWa(r.opened[0]);
     assert.deepEqual([wa.origin, wa.path, wa.keys], ["https://wa.me", "/34644136936", ["text"]]);
-    for (const line of ["*BOOKING REQUEST — RECORDING SESSION*", `Reference: ${ref}`, "Service: Recording session with engineer", "Package: Recording Legend",
-      `Date: ${core.dateLabel(date)}`, `Time: ${start} – ${endTime} (Barcelona time)`, "Duration: 6 hours", "€169.89",
-      "Name: Ana López", "Email: ana@example.com", "Phone: +34 600 000 000", "*Notes*\nTwo vocalists.\nReference: an old soul track.",
-      "No payment has been made."]) assert.ok(wa.text.includes(line), `message has: ${line}\n---\n${wa.text}`);
+    // A normal message, every selection exactly as chosen, nothing else.
+    assert.equal(wa.text, [
+      "Hi MRKLL! I'd like to book a recording session at MRKLL Studios, with your engineer.",
+      "",
+      `I've chosen Recording Legend: 6 hours on ${waLib.longDate(date)}, from ${start} to ${endTime} (Barcelona time), for 1 person.`,
+      "",
+      "It showed as free on the website calendar. The price is €169.89, VAT included (€140.40 + €29.49 VAT at 21 %).",
+      "",
+      "Notes:\nTwo vocalists.\nReference: an old soul track.",
+      "",
+      "Could you confirm it for me? I know nothing is booked until you do. Thanks!",
+      "",
+      "Ana López\nana@example.com · +34 600 000 000",
+    ].join("\n"));
     assert.equal(await page.getAttribute("#requestStatus [data-wa-open]", "href"), r.opened[0], "the button opens the same message again");
     assert.equal((await page.textContent("#requestStatus [data-wa-open]")).trim(), "Open WhatsApp");
     // Nothing sent, held, paid or e-mailed.
@@ -288,7 +297,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await page.context().close();
   });
 
-  await t.test("duplicates: a double click opens WhatsApp once; pressing again keeps the reference and says so; a change withdraws the summary", async () => {
+  await t.test("duplicates: a double click opens WhatsApp once; pressing again says it is the same request; a change withdraws the summary", async () => {
     const page = await openPage();
     await pickSlot(page);
     await fillContact(page);
@@ -296,11 +305,9 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await page.click("#continueBtn", { force: true, timeout: 1000 }).catch(() => {});
     await page.waitForSelector("#requestStatus[data-state=whatsapp]");
     assert.equal(await page.evaluate(() => window.__opened.length), 1, "opened once");
-    const ref = refOf(await page.textContent("#requestStatus"));
     await page.waitForFunction(() => !document.getElementById("continueBtn").disabled, null, { timeout: 5000 });
     const same = await send(page);
     assert.equal(same.opened.length, 2);
-    assert.equal(refOf(same.status), ref, "same request, same reference");
     assert.match(same.status, /This is the same request as before — if you already sent it on WhatsApp, there is no need to send it again\./);
     await page.fill("#rq-notes", "Changed my mind: bring a guitarist.");
     assert.equal(await page.getAttribute("#requestStatus", "data-state"), "changed", "a changed request withdraws the summary");
@@ -364,8 +371,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     const r = await send(page);
     assert.equal(r.state, "whatsapp");
     const text = decodeWa(r.opened[0]).text;
-    assert.ok(text.includes(`Name: ${name}`), "name kept, characters intact");
-    assert.ok(text.includes("Email: jose+studio@example.co.uk"), "a + in the e-mail is kept");
+    assert.ok(text.endsWith(`\n\n${name}\njose+studio@example.co.uk`), "name kept, characters intact; a + in the e-mail is kept");
     assert.ok(text.includes(notes), "notes kept exactly, line breaks included");
     assert.equal(await page.locator("#requestStatus b").count(), 0, "nothing typed becomes HTML on the page");
     assert.deepEqual(notCalled(page), []);
@@ -514,7 +520,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await page.waitForSelector('.calendar-panel[data-state="empty"]');
     assert.match(await page.textContent("#calendarStatusText"), /^No available dates in .+\. Please try the next month, or send us a request for the date you need\.$/);
     assert.equal(await visible(page, "#calendarContact"), true, "a request is offered instead of a dead end");
-    assert.equal(await page.getAttribute("#calendarContact", "href"), "booking.html?service=recording&offer=pro#bookingRequestForm");
+    assert.equal(await page.getAttribute("#calendarContact", "href"), "contact.html?service=recording&package=pro#contactForm");
     assert.equal(await page.$$eval("#calendarDays [data-date]:not([disabled])", (e) => e.length), 0);
     assert.equal(await visible(page, "#calendarDays"), true, "the (closed) month is still shown");
     await page.context().close();
@@ -543,15 +549,15 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     assert.match(await page.textContent("#calendarStatusText"), /paused while we update our prices/);
     assert.equal(await page.isVisible("#calendarContact"), true);
     assert.equal((await page.textContent("#calendarContact")).trim(), "REQUEST A SESSION");
-    assert.match(await page.getAttribute("#calendarContact", "href"), /booking\.html\?service=recording&offer=pro#bookingRequestForm/);
+    assert.equal(await page.getAttribute("#calendarContact", "href"), "contact.html?service=recording&package=pro#contactForm");
     assert.equal(await page.isDisabled("#continueBtn"), true, "no request with an unconfirmed price");
     assert.equal((await page.textContent("#package-price")).trim(), "—", "no price the server has not confirmed");
     assert.equal(server.log.create.length, created, "no Stripe session");
-    // No dead end: the project request form takes the request instead.
+    // No dead end: the Contact form takes the request, on WhatsApp.
     await page.click("#calendarContact");
-    await page.waitForURL(/\/booking\.html\?service=recording&offer=pro/);
-    assert.equal(await page.inputValue("#bf-offer"), "pro");
-    assert.equal((await page.textContent("#bookingRequestForm button[type=submit]")).trim(), "Send Request");
+    await page.waitForURL(/\/contact\.html\?service=recording&package=pro#contactForm$/);
+    assert.equal(await page.inputValue("#cf-service"), "recording");
+    assert.equal((await page.textContent("#contactForm button[type=submit]")).trim(), "Continue on WhatsApp");
     await context.close();
   });
 
@@ -609,7 +615,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     assert.equal(r.state, "whatsapp");
     const text = decodeWa(r.opened[0]).text;
     assert.ok(text.includes("€119.89") && text.includes("€20.81"), "price from the server");
-    assert.ok(text.includes("Package: Recording Pro") && text.includes(`${start} – `));
+    assert.ok(text.includes("I've chosen Recording Pro: 4 hours on ") && text.includes(`, from ${start} to `), text);
     assert.equal((await bookingFor(date, start)).length, 0, "nothing held");
     assert.ok(page.url().endsWith("/checkout.html?package=pro"), "no redirect, no data in the URL");
     assert.deepEqual(page.errors, []);
@@ -624,11 +630,20 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
       const starts = await page.$$eval("#timeSlots .slot", (els) => els.map((e) => e.dataset.start));
       assert.deepEqual(starts, GRID[pkg], `${pkg}: all real start times, none hidden`);
       assert.doesNotMatch(await page.textContent("body"), /19:00 and|start from 19|evening/i, `${pkg}: no public hours limit`);
-      assert.equal(await page.getAttribute("#requestSessionLink", "href"), `booking.html?service=recording&offer=${pkg}#bookingRequestForm`);
+      assert.equal(await page.getAttribute("#requestSessionLink", "href"), `contact.html?service=recording&package=${pkg}#contactForm`);
       await page.click("#requestSessionLink");
-      await page.waitForURL(/\/booking\.html\?service=recording/);
-      assert.equal(await page.inputValue("#bf-service"), "recording");
-      assert.equal(await page.inputValue("#bf-offer"), pkg, `${pkg} preselected in the request`);
+      await page.waitForURL(/\/contact\.html\?service=recording/);
+      assert.equal(await page.inputValue("#cf-service"), "recording");
+      // The package chosen on the calendar is kept in the WhatsApp message.
+      await page.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push({ url: String(u) }); return null; }; });
+      await page.fill("#cf-name", "Ana López");
+      await page.fill("#cf-email", "ana@example.com");
+      await page.fill("#cf-description", "Another date for this package, please.");
+      await page.check("#cf-consent");
+      await page.click("#contactForm button[type=submit]");
+      await page.waitForSelector("#contactForm [data-form-status][data-state=whatsapp]");
+      const text = decodeWa((await page.evaluate(() => window.__opened[0])).url).text;
+      assert.ok(text.includes(`Package: Recording ${pkg[0].toUpperCase()}${pkg.slice(1)}`), `${pkg} kept in the message`);
       assert.deepEqual(page.errors, []);
       await page.context().close();
     }

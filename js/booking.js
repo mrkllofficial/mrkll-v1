@@ -301,10 +301,10 @@
     if (el.requestLink) el.requestLink.href = requestHref();
   }
 
-  // The request form, with the package chosen here preselected: for a date
-  // or time not offered online. A request is never a booking until confirmed.
+  // Another date or time than those offered online: asked on WhatsApp
+  // through the Contact form. A request is never a booking until confirmed.
   function requestHref() {
-    return "booking.html?service=recording&offer=" + encodeURIComponent(state.packageId) + "#bookingRequestForm";
+    return "contact.html?service=recording&package=" + encodeURIComponent(state.packageId) + "#contactForm";
   }
 
   function render() {
@@ -460,37 +460,29 @@
     ];
   }
 
-  // The complete request, written out for WhatsApp, with its reference.
-  function spec(ref) {
+  // The request as a WhatsApp message, written in plain sentences, with
+  // every selection exactly as chosen (also used for the change check).
+  function compose() {
     var f = el.form.elements;
     var pkg = state.pkg;
     var slot = state.selectedSlot;
-    var name = f.name.value, email = f.email.value, phone = f.phone.value, notes = f.notes.value;
-    // The final price (VAT included, from the server) and the VAT in it.
-    var price = pkg ? wa.priceLines(pkg.priceCents, pkg.taxCents, pkg.taxBps) : [];
-    return {
-      title: "Recording session",
-      reference: ref || wa.PENDING_REF,
-      details: [
-        ["Service", "Recording session with engineer"],
-        ["Package", pkg ? pkg.name : state.packageId],
-        ["Date", state.selectedDate ? core.dateLabel(state.selectedDate) : ""],
-        ["Time", slot ? slot.start + " – " + slot.end + " (Barcelona time)" : ""],
-        ["Duration", pkg ? core.formatDuration(pkg.durationMinutes).toLowerCase() : ""],
-        ["People", f.people ? f.people.value : ""],
-        ["Recording engineer", "Included"],
-        ["Location", "MRKLL Studios, Barcelona"],
-        ["Availability", slot ? "Shown as free on the website when I prepared this request" : ""],
-      ],
-      price: price,
-      contact: [["Name", name], ["Email", email], ["Phone", phone]],
-      notes: notes,
-    };
-  }
-
-  // The same request as the WhatsApp message (also used for the change check).
-  function compose(ref) {
-    return wa.message(spec(ref));
+    var people = f.people ? Number(f.people.value) : 0;
+    var length = pkg ? core.formatDuration(pkg.durationMinutes).toLowerCase() : "";
+    var at = state.selectedDate ? "on " + wa.longDate(state.selectedDate) +
+      (slot ? ", from " + slot.start + " to " + slot.end + " (Barcelona time)" : "") : "";
+    var first = "I've chosen " + (pkg ? pkg.name : "the " + state.packageId + " package") +
+      (length ? ": " + length : "") + (at ? " " + at : "") +
+      (people === 1 ? ", for 1 person" : people > 1 ? ", for " + people + " people" : "") + ".";
+    var second = (slot ? "It showed as free on the website calendar. " : "") +
+      (pkg ? "The price is " + wa.priceSentence(pkg.priceCents, pkg.taxCents, pkg.taxBps) + "." : "");
+    return wa.letter({
+      opening: "Hi MRKLL! I'd like to book a recording session at MRKLL Studios, with your engineer.",
+      paragraphs: [first, second],
+      texts: [["Notes", f.notes.value, wa.MAX_NOTES]],
+      closing: "Could you confirm it for me? I know nothing is booked until you do. Thanks!",
+      name: f.name.value,
+      contact: [f.email.value, f.phone.value],
+    });
   }
 
   function requestOnWhatsApp(event) {
@@ -519,7 +511,7 @@
       kind: "recording", serviceId: state.packageId,
       date: state.selectedDate, time: state.selectedSlot.start,
       people: el.form.elements.people ? el.form.elements.people.value : undefined,
-      summary: summary, spec: spec, compose: compose,
+      summary: summary, compose: compose,
     });
   }
 

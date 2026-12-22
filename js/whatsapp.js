@@ -1,21 +1,18 @@
 /* =====================================================================
-   MRKLL — requests from the public pages (and the tests).
+   MRKLL — WhatsApp from the public pages (and the tests).
 
-   WhatsApp (createWhatsAppFlow): Recording, Studio Rental, Mixing &
-   Mastering, Contact, Records (artists and beatmakers) and LIVE / venue
-   enquiries. "Continue on WhatsApp" opens the official MRKLL WhatsApp
-   conversation with the request written out; the customer sends it by
-   pressing Send there. Nothing is sent to our server and no e-mail is
-   involved. The page never says the request was sent: it cannot know.
+   Recording, Studio Rental, Mixing & Mastering, Contact (service
+   enquiries) and Clothing: "Continue on WhatsApp" opens the official
+   MRKLL WhatsApp conversation with the request written out as a normal
+   message; the customer sends it by pressing Send there. Nothing is sent
+   to our server and no e-mail is involved. The page never says the
+   request was sent: it cannot know.
 
-   E-mail (createRequestFlow): the Project Request form only (booking.html).
-   "Send Request" sends it to the server (/api/contact?op=request), which
-   e-mails it to the MRKLL team and a confirmation with a summary to the
-   customer. If it cannot be sent, the page says so plainly.
+   Proposals (Records, LIVE, venues, collaborations) go through the
+   Request a Project page, which prepares an e-mail in the customer's own
+   e-mail app (js/project-request.js). The website sends no e-mail.
 
    Nothing is booked, reserved or charged on this website.
-   WhatsApp is also the reservation channel of the Clothing page
-   (clothingReservation below).
 
    Pure functions plus small DOM helpers. Works in the browser
    (window.MRKLLWhatsApp) and in Node (require) for the unit tests.
@@ -57,7 +54,7 @@
   // in WhatsApp on every device (the encoded link stays well below the
   // length browsers and WhatsApp accept).
   var MAX_NOTES = 1000;
-  var MAX_TEXT = 1500; // a longer text block (Contact, Records)
+  var MAX_TEXT = 2000; // a longer text block (the Contact description)
   var MAX_VALUE = 200;
 
   var PREFIX = { recording: "REC", rental: "RNT", mix: "MIX", project: "REQ" };
@@ -118,18 +115,6 @@
     return p ? euros(p.gross) + " (" + vatBreakdown(grossCents, vatCents, bps) + ")" : "";
   }
 
-  // The price block of a WhatsApp message: the final price, then the VAT in
-  // it and the net amount (never a VAT line to add).
-  function priceLines(grossCents, vatCents, bps) {
-    var p = priceSplit(grossCents, vatCents, bps);
-    if (!p) return [];
-    return [
-      ["Total", euros(p.gross) + " (VAT included)"],
-      ["of which VAT (" + p.rate + " %)", euros(p.vat)],
-      ["Net amount", euros(p.net)],
-    ];
-  }
-
   // Short human reference, the same for the same request content: a request
   // opened twice (double click, re-opened WhatsApp) keeps its reference, so
   // the studio recognises a duplicate. Any change gives a new reference.
@@ -153,52 +138,61 @@
     return "MRK-" + (PREFIX[kind] || "REQ") + "-" + code;
   }
 
-  /* The message, in English, plain text with WhatsApp bold headings.
-     spec = {
-       title: "Recording session",          // what is requested
-       reference: "MRK-REC-…",
-       details: [["Package", "Pro"], …],    // empty values are left out
-       price: priceLines(11989) — Total (VAT included), of which VAT, Net amount,
-       contact: [["Name", "…"], ["Email", "…"], …],
-       notes: "free text" }                 // optional
-     No payment details are ever part of it. */
-  function message(spec) {
-    var lines = [];
-    lines.push(spec.greeting ? clean(spec.greeting, 200) : "Hello MRKLL Studios, I would like to request confirmation of the following:");
-    lines.push("");
-    lines.push("*" + clean(spec.heading || "Booking request", 40).toUpperCase() + " — " + clean(spec.title, 80).toUpperCase() + "*");
-    if (spec.reference) lines.push("Reference: " + clean(spec.reference, 40));
-    function block(heading, rows) {
-      var kept = (rows || []).filter(function (r) { return r && clean(r[1]); });
-      if (!kept.length) return;
-      lines.push("");
-      lines.push("*" + heading + "*");
-      kept.forEach(function (r) { lines.push(clean(r[0], 40) + ": " + clean(r[1], MAX_VALUE)); });
+  /* ---------- The WhatsApp message: written like a person writes ---------- */
+
+  var WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  var MONTHS = ["January", "February", "March", "April", "May", "June", "July",
+    "August", "September", "October", "November", "December"];
+
+  // "2026-12-28" → "Monday 28 December 2026" (the calendar date exactly as
+  // chosen: no time zone can move it). Anything else is returned cleaned.
+  function longDate(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    if (!m) return clean(iso, 60);
+    var y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    var day = new Date(Date.UTC(y, mo - 1, d));
+    if (day.getUTCMonth() !== mo - 1 || day.getUTCDate() !== d) return clean(iso, 60);
+    return WEEKDAYS[day.getUTCDay()] + " " + d + " " + MONTHS[mo - 1] + " " + y;
+  }
+
+  // "€119.89, VAT included (€99.08 + €20.81 VAT at 21 %)"
+  function priceSentence(grossCents, vatCents, bps) {
+    var p = priceSplit(grossCents, vatCents, bps);
+    return p ? euros(p.gross) + ", VAT included (" + euros(p.net) + " + " + euros(p.vat) + " VAT at " + p.rate + " %)" : "";
+  }
+
+  /* letter(spec) → the message text, short paragraphs for a phone:
+       opening:    "Hi MRKLL! I'd like to book a recording session."
+       body:       the customer's own description, line breaks kept
+       paragraphs: ["…", …]                 sentences built from the selections
+       facts:      { heading, rows: [[label, value], …] }   optional list
+       texts:      [["About my session", "…the customer's own words…", max?], …]
+                   (an empty label: the words alone, as their own paragraph)
+       closing:    "Could you let me know …?"
+       name, contact: [email, phone]        signature
+     Empty paragraphs, rows and texts are left out; the customer's own
+     words keep their line breaks. No reference, no internal codes. */
+  function letter(spec) {
+    spec = spec || {};
+    var parts = [];
+    function add(text) { if (text) parts.push(text); }
+    add(clean(spec.opening, 300));
+    add(cleanText(spec.body, MAX_TEXT));
+    (spec.paragraphs || []).forEach(function (p) { add(clean(p, 600)); });
+    if (spec.facts) {
+      var rows = (spec.facts.rows || []).filter(function (r) { return r && clean(r[1]); })
+        .map(function (r) { return clean(r[0], 40) + ": " + clean(r[1], MAX_VALUE); });
+      if (rows.length) add((spec.facts.heading ? "*" + clean(spec.facts.heading, 60) + "*\n" : "") + rows.join("\n"));
     }
-    block("Details", spec.details);
-    block("Price", spec.price);
-    block("Contact", spec.contact);
-    // Longer texts: [["About me and my music", "…"], …], line breaks kept.
     (spec.texts || []).forEach(function (t) {
-      var text = t && cleanText(t[1], MAX_TEXT);
-      if (!text) return;
-      lines.push("");
-      lines.push("*" + clean(t[0], 60) + "*");
-      lines.push(text);
+      var text = t && cleanText(t[1], t[2] || MAX_TEXT);
+      if (text) add((t[0] ? clean(t[0], 60) + ":\n" : "") + text);
     });
-    var notes = cleanNotes(spec.notes);
-    if (notes) {
-      lines.push("");
-      lines.push("*Notes*");
-      lines.push(notes);
-    }
-    var closing = spec.closing !== undefined ? clean(spec.closing, 300) :
-      "I understand this is a request, not a confirmed booking, until MRKLL confirms it. No payment has been made.";
-    if (closing) {
-      lines.push("");
-      lines.push(closing);
-    }
-    return lines.join("\n");
+    add(clean(spec.closing, 300));
+    var sign = [clean(spec.name, 100)].concat((spec.contact || []).map(function (c) { return clean(c, 254); }))
+      .filter(Boolean);
+    if (sign.length) add(sign[0] + (sign.length > 1 ? "\n" + sign.slice(1).join(" · ") : ""));
+    return parts.join("\n\n");
   }
 
   // https://wa.me/34644136936?text=<encoded message>
@@ -248,119 +242,9 @@
     } catch (e) { /* the visible link below still works */ }
   }
 
-  // Writes the "prepared — now press Send in WhatsApp" status, with a link
-  // that opens the same message again (never a dead end).
-  function showPrepared(statusEl, link, ref, repeated) {
-    if (!statusEl) return;
-    statusEl.textContent = "";
-    statusEl.setAttribute("data-tone", "ok");
-    statusEl.setAttribute("data-state", "prepared");
-    var lead = document.createElement("strong");
-    lead.textContent = "Request prepared" + (ref ? " · " + ref : "") + ". ";
-    statusEl.appendChild(lead);
-    statusEl.appendChild(document.createTextNode(
-      (repeated ? "This is the same request you already prepared — if you have sent it, there is no need to send it again. " : "") +
-      "WhatsApp opens with your request written out: press Send there to send it to MRKLL. " +
-      "It is not a booking yet — nothing is reserved or charged until MRKLL confirms it with you on WhatsApp. "));
-    var again = document.createElement("a");
-    again.className = "inline-link";
-    again.href = link;
-    again.target = "_blank";
-    again.rel = "noopener noreferrer";
-    again.setAttribute("data-whatsapp-link", "");
-    again.textContent = "WhatsApp didn't open? Open it here";
-    statusEl.appendChild(again);
-    statusEl.appendChild(document.createTextNode(" (" + DISPLAY_NUMBER + ")."));
-  }
-
-  // Keeps a "Preview your WhatsApp message" <details> up to date.
-  function bindPreview(details, compose, form) {
-    if (!details) return function () {};
-    var pre = details.querySelector("pre");
-    function refresh() {
-      if (details.open && pre) pre.textContent = compose().text;
-    }
-    details.addEventListener("toggle", refresh);
-    if (form) {
-      form.addEventListener("input", refresh);
-      form.addEventListener("change", refresh);
-    }
-    return refresh;
-  }
-
-  // One action = one WhatsApp window: repeated clicks within a few seconds
-  // are ignored (no duplicate requests from a double click), and the same
-  // request opened again keeps its reference and says so.
+  // One action = one WhatsApp window: repeated presses within a few
+  // seconds are ignored (no duplicate messages from a double click).
   var GUARD_MS = 3000;
-  function createSender(button, statusEl) {
-    var lastRef = null;
-    var busyUntil = 0;
-    return function send(composed) {
-      var now = Date.now();
-      if (now < busyUntil) return null;
-      busyUntil = now + GUARD_MS;
-      var link = url(composed.text);
-      open(link);
-      showPrepared(statusEl, link, composed.reference, composed.reference === lastRef);
-      lastRef = composed.reference;
-      if (button) {
-        button.disabled = true;
-        button.setAttribute("aria-busy", "true");
-        setTimeout(function () { button.disabled = false; button.removeAttribute("aria-busy"); }, GUARD_MS);
-      }
-      return link;
-    };
-  }
-
-
-  /* ---------- Two-step request: register, then open WhatsApp ---------- */
-
-  var ENDPOINT = "/api/contact?op=request";
-  var TIMEOUT_MS = 12000;
-  // Written as the reference in a WhatsApp message (no reference: the
-  // request was not sent from the website).
-  var PENDING_REF = "given when you send the request";
-  var UNREGISTERED_REF = "none — not sent from the website";
-  var SERVER_REF = /^MRK-R-[0-9A-HJKMNP-TV-Z]{8}$/;
-
-  // A random key for this browser tab (sessionStorage), so that the same
-  // request pressed again — double click, lost answer, page reloaded —
-  // is recognised by the server and keeps its reference. Never personal.
-  var SESSION_KEY = "mrkll-request-session";
-  var memorySession = null;
-  function randomKey() {
-    var out = "";
-    try {
-      var bytes = new Uint8Array(16);
-      (self.crypto || window.crypto).getRandomValues(bytes);
-      for (var i = 0; i < bytes.length; i++) out += ALPHABET[bytes[i] & 31];
-    } catch (e) {
-      for (var j = 0; j < 16; j++) out += ALPHABET[Math.floor(Math.random() * 32)];
-    }
-    return out;
-  }
-  function sessionKey() {
-    try {
-      var stored = window.sessionStorage.getItem(SESSION_KEY);
-      if (stored && /^[0-9A-Z]{16}$/.test(stored)) return stored;
-      var made = randomKey();
-      window.sessionStorage.setItem(SESSION_KEY, made);
-      return made;
-    } catch (e) {
-      if (!memorySession) memorySession = randomKey();
-      return memorySession;
-    }
-  }
-
-  // The idempotency key sent to the server: the tab's random key plus a
-  // short hash of what the server stores (kind, service, date, time) and,
-  // for an order, the track title (two tracks are two orders). Notes and
-  // contact details never become part of it.
-  function requestKey(session, kind, serviceId, date, time, variant) {
-    var parts = [serviceId, date, time];
-    if (variant) parts.push(variant);
-    return "W" + session + "-" + reference(kind, parts).slice(-8);
-  }
 
   // Clears a status element and marks its state.
   function resetStatus(statusEl, tone, state) {
@@ -380,11 +264,6 @@
     return a;
   }
 
-  // Project Request: the label of the optional WhatsApp action, offered only
-  // when the request could not be sent by e-mail.
-  var CONTINUE_LABEL = "Send it on WhatsApp instead";
-  var RECEIVED = "Received — the MRKLL team will contact you personally";
-
   function block(tag, className, text) {
     var node = document.createElement(tag);
     if (className) node.className = className;
@@ -392,233 +271,20 @@
     return node;
   }
 
-  // The request summary: what the page sent (service, package, date and
-  // time, duration, total with VAT), the reference and the status.
-  function summaryList(rows, refText, statusText) {
+  // The request summary (service, package, date and time, duration, total
+  // with VAT) and its status.
+  function summaryList(rows, statusText) {
     var dl = block("dl", "request-final-list");
     dl.setAttribute("data-request-summary", "");
     var all = (rows || []).filter(function (r) { return r && clean(r[1]); });
-    if (refText) all.push(["Reference", refText]);
     all.push(["Status", statusText]);
     all.forEach(function (r) {
       var row = block("div", "request-final-row");
       row.appendChild(block("dt", "", clean(r[0], 40)));
-      var dd = block("dd", "", clean(r[1], MAX_VALUE));
-      if (r[0] === "Reference") dd.setAttribute("data-request-ref", "");
-      row.appendChild(dd);
+      row.appendChild(block("dd", "", clean(r[1], MAX_VALUE)));
       dl.appendChild(row);
     });
     return dl;
-  }
-
-  // The request was e-mailed to the MRKLL team: the summary, and what
-  // happens next. No further action is needed from the customer.
-  function showSent(statusEl, info, extra) {
-    if (!statusEl) return null;
-    info = info || {};
-    extra = extra || {};
-    resetStatus(statusEl, "ok", "sent");
-    statusEl.appendChild(block("strong", "", "Request sent" + (info.reference ? " · " + info.reference : "") + ". "));
-    statusEl.appendChild(block("span", "request-final-lead",
-      (info.duplicate ? "This request had already reached us — it was not sent twice. If you need to change something, reply to the confirmation e-mail. " :
-        "The MRKLL team has received your request and will review it. We will contact you personally. ") +
-      "It is not a booking: nothing is reserved or charged until we confirm it with you. " +
-      (info.confirmation === "accepted" ? "A confirmation with this summary is on its way to your inbox." :
-        "We could not send you a confirmation e-mail, but our team has your request.")));
-    var box = block("div", "request-final");
-    box.setAttribute("data-request-final", "sent");
-    box.appendChild(summaryList(extra.summary, info.reference || "", RECEIVED));
-    statusEl.appendChild(box);
-    return null;
-  }
-
-  // Project Request only: the request could not be e-mailed. Said plainly,
-  // with a way to try again and, as an optional alternative, the same
-  // request written out for WhatsApp.
-  function showNotSent(statusEl, link, reason, extra) {
-    if (!statusEl) return null;
-    extra = extra || {};
-    resetStatus(statusEl, "error", "not-sent");
-    statusEl.appendChild(block("strong", "", "Not sent. "));
-    statusEl.appendChild(block("span", "request-final-lead",
-      (reason ? reason + " " : "") +
-      "Your request has not reached us and nothing is reserved or charged. Please try again in a moment, or send the same request on WhatsApp."));
-    var box = block("div", "request-final");
-    box.setAttribute("data-request-final", "not-sent");
-    box.appendChild(summaryList(extra.summary, "", "Not sent"));
-    var row = block("div", "wa-open-row");
-    var a = whatsappLink(link, CONTINUE_LABEL, false);
-    a.setAttribute("data-wa-open", "not-sent");
-    row.appendChild(a);
-    box.appendChild(row);
-    box.appendChild(block("p", "request-final-note",
-      "WhatsApp opens with the request written out. Nothing is sent until you press Send there. WhatsApp Business " + DISPLAY_NUMBER + "."));
-    statusEl.appendChild(box);
-    return a;
-  }
-
-  // More people than the studio holds: nothing is sent — a request over the
-  // capacity can never be confirmed.
-  function showOverCapacity(statusEl, max) {
-    if (!statusEl) return;
-    resetStatus(statusEl, "error", "over-capacity");
-    statusEl.textContent = "The studio holds up to " + max + " people at the same time. " +
-      "Please choose " + max + " people or fewer.";
-  }
-
-  // Project Request: the request changed after it was sent.
-  function showChanged(statusEl) {
-    if (!statusEl) return;
-    resetStatus(statusEl, "", "changed");
-    statusEl.textContent = "You changed your request. Press “Send Request” to send the updated request.";
-  }
-
-  // The server's message for a refusal, when it is one a customer can act on.
-  var REASONS = {
-    REQUEST_IN_PAST: "This date or time has already passed.",
-    REQUEST_TOO_FAR: "This date is too far ahead to request online.",
-    RATE_LIMITED: "Too many requests were sent from here just now.",
-    INVALID_INPUT: "Some of the choices could not be read.",
-    // Not the customer's fault: say so plainly.
-    SERVICE_UNAVAILABLE: "Our e-mail service is temporarily unavailable.",
-    REQUEST_IN_PROGRESS: "Your request is still being sent. Please wait a few seconds.",
-    ORIGIN_NOT_ALLOWED: "This page's address is not allowed to send requests.",
-    // REQUEST_NOT_ACCEPTED (automated-submission check) keeps the generic
-    // wording on purpose: it never says why.
-  };
-
-  /* Project Request only (booking.html) — the one public form sent by e-mail.
-     createRequestFlow({ button, status, form?, startedAt, endpoint, fetch })
-     returns submit(req), with
-       req = { kind, serviceId, date, time, variant?, people?,
-               summary: [[label, value], …] (or a function returning it),
-               spec: function (ref) → the request as wa.message() takes it
-                     (title, details, price, contact [["Name", …], ["Email", …],
-                     ["Phone", …]], notes),
-               compose: function (ref) → the same request as text }
-     and submit.check(), which withdraws the result when the request on the
-     page no longer matches it (also run on the form's input).
-     The request is sent to the server, which e-mails it to the MRKLL team
-     and a confirmation to the customer. Resolves to { sent, reference }
-     — or null when ignored (already sending). Opens nothing by itself. */
-  function createRequestFlow(opts) {
-    opts = opts || {};
-    var button = opts.button, statusEl = opts.status;
-    var endpoint = opts.endpoint || ENDPOINT;
-    var startedAt = opts.startedAt || Date.now();
-    var doFetch = opts.fetch || (typeof fetch === "function" ? fetch.bind(typeof window !== "undefined" ? window : self) : null);
-    var busy = false;
-    var shown = null; // { req, text, sent, reference } of the result on screen
-
-    function setBusy(on) {
-      busy = on;
-      if (!button) return;
-      button.disabled = on;
-      if (on) button.setAttribute("aria-busy", "true"); else button.removeAttribute("aria-busy");
-    }
-
-    function post(body) {
-      if (!doFetch) return Promise.resolve({ status: 0, json: null });
-      var ctrl = typeof AbortController === "function" ? new AbortController() : null;
-      var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, opts.timeoutMs || TIMEOUT_MS);
-      return doFetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        credentials: "same-origin",
-        signal: ctrl ? ctrl.signal : undefined,
-      }).then(function (res) {
-        return res.json().catch(function () { return null; }).then(function (json) { return { status: res.status, json: json }; });
-      }).catch(function () { return { status: 0, json: null }; })
-        .then(function (r) { clearTimeout(timer); return r; });
-    }
-
-    // The result is withdrawn as soon as the request on the page no longer
-    // matches what was sent (another date, time, package, detail or note).
-    function check() {
-      if (!shown || !statusEl) return;
-      var state = statusEl.getAttribute("data-state");
-      if (state !== "sent" && state !== "not-sent") { shown = null; return; }
-      if (shown.req.compose(UNREGISTERED_REF) !== shown.text) {
-        shown = null;
-        showChanged(statusEl);
-      }
-    }
-    if (opts.form) {
-      opts.form.addEventListener("input", check);
-      opts.form.addEventListener("change", check);
-    }
-
-    // Name, e-mail, phone, notes and the extra lines the page shows, from
-    // the request spec (what the e-mail to the team is made of).
-    function contactOf(req) {
-      var spec = null;
-      try { spec = typeof req.spec === "function" ? req.spec(null) : null; } catch (e) { spec = null; }
-      if (!spec) return {};
-      var pick = function (label) {
-        var row = (spec.contact || []).filter(function (r) { return r && r[0] === label; })[0];
-        return row ? clean(row[1], 254) : "";
-      };
-      return {
-        name: pick("Name"), email: pick("Email"), phone: pick("Phone"),
-        notes: cleanNotes(spec.notes || ""),
-        details: (spec.details || []).filter(function (r) { return r && clean(r[1]); })
-          .map(function (r) { return [clean(r[0], 40), clean(r[1], 300)]; }),
-      };
-    }
-
-    function submit(req) {
-      if (busy) return Promise.resolve(null);
-      // Already sent, and nothing changed since (e.g. a second click): the
-      // confirmation stays as it is and nothing is sent again.
-      if (shown && shown.sent && req.compose(UNREGISTERED_REF) === shown.text) {
-        if (statusEl && statusEl.focus) statusEl.focus();
-        return Promise.resolve({ sent: true, reference: shown.reference, duplicate: true });
-      }
-      setBusy(true);
-      shown = null;
-      var key = requestKey(sessionKey(), req.kind, req.serviceId || "", req.date || "", req.time || "", req.variant || "");
-      if (statusEl) {
-        resetStatus(statusEl, "", "sending");
-        statusEl.textContent = "Sending your request…";
-      }
-      var who = contactOf(req);
-      var body = {
-        clientRef: key, kind: req.kind, serviceId: req.serviceId || "",
-        date: req.date || "", time: req.time || "",
-        name: who.name || "", email: who.email || "", phone: who.phone || "", notes: who.notes || "",
-        details: who.details || [],
-        website: req.website || "", elapsedMs: Date.now() - startedAt,
-      };
-      if (req.people !== undefined) body.people = req.people;
-      return post(body).then(function (r) {
-        var ok = r.status === 200 && r.json && r.json.sent === true;
-        var text = req.compose(UNREGISTERED_REF);
-        if (ok) {
-          var ref = SERVER_REF.test(String(r.json.reference || "")) ? r.json.reference : null;
-          showSent(statusEl, { reference: ref, duplicate: Boolean(r.json.duplicate), confirmation: r.json.confirmation }, { summary: summaryOf(req) });
-          shown = { req: req, text: text, sent: true, reference: ref };
-          setBusy(false);
-          if (statusEl && statusEl.focus) { statusEl.setAttribute("tabindex", "-1"); statusEl.focus(); }
-          return { sent: true, reference: ref, duplicate: Boolean(r.json.duplicate) };
-        }
-        var code = r.json && r.json.error && r.json.error.code;
-        if (code === "CAPACITY_EXCEEDED") {
-          showOverCapacity(statusEl, Number(r.json.error.maxPeople) || MAX_PEOPLE);
-          setBusy(false);
-          return { sent: false, reference: null, link: null, code: code };
-        }
-        var link = url(text);
-        var anchor = showNotSent(statusEl, link, REASONS[code] || (r.status === 0 ? "We could not reach our server." : "Our server could not send it right now."),
-          { summary: summaryOf(req) });
-        shown = { req: req, text: text };
-        setBusy(false);
-        if (anchor && anchor.focus) anchor.focus();
-        return { sent: false, reference: null, link: link, code: code || null, fields: r.json && r.json.error && r.json.error.fields };
-      });
-    }
-    submit.check = check;
-    return submit;
   }
 
   /* ---------- WhatsApp: the request written out, sent by the customer ---------- */
@@ -642,7 +308,7 @@
       (info.lead || "It is not a booking: nothing is reserved or charged until MRKLL confirms it with you.")));
     var box = block("div", "request-final");
     box.setAttribute("data-request-final", "whatsapp");
-    box.appendChild(summaryList(info.summary, info.reference || "", NOT_SENT_YET));
+    box.appendChild(summaryList(info.summary, NOT_SENT_YET));
     var row = block("div", "wa-open-row");
     var a = whatsappLink(link, OPEN_AGAIN_LABEL, true);
     a.setAttribute("data-wa-open", "");
@@ -728,42 +394,28 @@
     DISPLAY_NUMBER: DISPLAY_NUMBER,
     BASE_URL: BASE_URL,
     MAX_NOTES: MAX_NOTES,
+    MAX_TEXT: MAX_TEXT,
+    MAX_PEOPLE: MAX_PEOPLE,
+    peopleProblem: peopleProblem,
     clean: clean,
+    cleanText: cleanText,
     cleanNotes: cleanNotes,
     euros: euros,
     priceSplit: priceSplit,
     vatBreakdown: vatBreakdown,
     priceSummary: priceSummary,
-    priceLines: priceLines,
+    priceSentence: priceSentence,
+    longDate: longDate,
     reference: reference,
-    message: message,
+    letter: letter,
     url: url,
     clothingReservation: clothingReservation,
     clothingReservationUrl: clothingReservationUrl,
     open: open,
-    showPrepared: showPrepared,
-    bindPreview: bindPreview,
-    createSender: createSender,
     GUARD_MS: GUARD_MS,
-    ENDPOINT: ENDPOINT,
-    PENDING_REF: PENDING_REF,
-    UNREGISTERED_REF: UNREGISTERED_REF,
-    SERVER_REF: SERVER_REF,
-    sessionKey: sessionKey,
-    requestKey: requestKey,
-    showSent: showSent,
-    showNotSent: showNotSent,
-    showChanged: showChanged,
-    showOverCapacity: showOverCapacity,
-    MAX_PEOPLE: MAX_PEOPLE,
-    peopleProblem: peopleProblem,
-    CONTINUE_LABEL: CONTINUE_LABEL,
-    createRequestFlow: createRequestFlow,
     createWhatsAppFlow: createWhatsAppFlow,
     showWhatsApp: showWhatsApp,
     WHATSAPP_LABEL: WHATSAPP_LABEL,
     NOT_SENT_YET: NOT_SENT_YET,
-    cleanText: cleanText,
-    MAX_TEXT: MAX_TEXT,
   };
 });

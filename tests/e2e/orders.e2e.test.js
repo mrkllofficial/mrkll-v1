@@ -155,19 +155,28 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
       const u = new URL(opened[0]);
       assert.equal(u.origin + u.pathname, "https://wa.me/34644136936");
       const text = u.searchParams.get("text");
-      for (const line of ["*BOOKING REQUEST — MIXING & MASTERING*", "Service: Mix — Beat + Vocals", "Ana García", "ana@example.com", "Lil Test", "Night Drive — «Remix» & más #2", "€89.89",
-        "Stems: 24 tracks.\nReference: 100% analog vibe + punchy kick?", "No payment has been made."]) {
-        assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
-      }
+      assert.equal(text, [
+        "Hi MRKLL! I'd like to order Mix — Beat + Vocals for one track.",
+        "",
+        "*My order*",
+        "Artist: Lil Test",
+        "Track title: Night Drive — «Remix» & más #2",
+        `Estimated time: ${text.match(/Estimated time: ([^\n]+)/)[1]}`,
+        "Price: €89.89, VAT included (€74.29 + €15.60 VAT at 21 %)",
+        "",
+        "Notes:\nStems: 24 tracks.\nReference: 100% analog vibe + punchy kick?",
+        "",
+        "I understand the order is confirmed by you personally before any work starts. How would you like me to send the files? Thanks!",
+        "",
+        "Ana García\nana@example.com",
+      ].join("\n"));
       const status = await page.textContent("#orderStatus");
       assert.match(status, /Continue on WhatsApp to send your request\.[\s\S]*Nothing reaches us until you do\./);
       assert.doesNotMatch(status, /Request sent|has been sent|e-mail|\bpaid\b|payment (received|confirmed)/i);
       const rows = await page.$$eval("#orderStatus [data-request-summary] .request-final-row", (rs) => rs.map((x) => [x.querySelector("dt").textContent, x.querySelector("dd").textContent]));
       assert.deepEqual(rows[0], ["Service", "Mix — Beat + Vocals"]);
-      assert.equal(rows[rows.length - 2][0], "Reference");
-      assert.match(rows[rows.length - 2][1], /^MRK-MIX-[0-9A-Z]{8}$/);
+      assert.ok(!rows.some((r) => r[0] === "Reference"), "no internal reference");
       assert.deepEqual(rows[rows.length - 1], ["Status", "Not sent yet — press Send in WhatsApp"]);
-      assert.ok(text.includes(`Reference: ${rows[rows.length - 2][1]}`));
       assert.deepEqual(apiCalls, [], "nothing sent to our server");
       assert.equal(server.log.requestMail.length, mailsBefore, "no e-mail");
       assert.equal((await pool.query("select count(*)::int as n from booking_requests where created_at >= $1", [iterationStart])).rows[0].n, 0, "nothing registered");

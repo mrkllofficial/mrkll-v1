@@ -1556,7 +1556,7 @@ a.route:hover, a.route:focus-visible { border-color: var(--line-strong); backgro
 .wa-preview { margin-top: 12px; font-size: 13px; color: var(--text-2); }
 .wa-preview summary { cursor: pointer; color: var(--text); }
 .wa-preview-text { margin: 10px 0 0; padding: 14px 16px; max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface-1); font: 13px/1.55 var(--font-text); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); }
-.form-status[data-state="prepared"] strong, .form-status[data-state="registered"] strong, .form-status[data-state="whatsapp"] strong { color: var(--text); }
+.form-status[data-state="prepared"] strong, .form-status[data-state="registered"] strong, .form-status[data-state="whatsapp"] strong, .form-status[data-state="email"] strong { color: var(--text); }
 /* The final step, shown only once the request is registered (or, when
    registration failed, to send it without a reference): the request
    summary with its reference, then the one WhatsApp action. */
@@ -1569,6 +1569,13 @@ a.route:hover, a.route:focus-visible { border-color: var(--line-strong); backgro
 .request-final-row dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 .request-final-row dd[data-request-ref] { font-weight: 600; letter-spacing: .04em; }
 .request-final-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+/* Request a Project: the prepared e-mail, to copy when no e-mail app opens. */
+.mail-copy { display: flex; flex-wrap: wrap; gap: 8px; }
+.mail-body-label { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+.mail-body { width: 100%; min-height: 220px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface-2); color: var(--text); font: 14px/1.55 var(--font-text); white-space: pre-wrap; overflow-wrap: anywhere; resize: vertical; }
+.mail-body:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.submit-panel .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.submit-panel .actions .btn { white-space: normal; max-width: 100%; text-align: center; }
 .request-final .wa-preview { margin-top: 0; }
 .wa-open-row { display: flex; }
 .wa-open-row .btn { white-space: normal; text-decoration: none; }
@@ -1631,7 +1638,7 @@ h2.title-s, .title-s { font-size: clamp(30px, 2.8vw, 40px); line-height: 1; -web
 .request-form .summary-trust { margin-top: -8px; }
 
 /* Records: submission. */
-.submit-layout { display: grid; gap: 40px; }
+.submit-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
 @media (min-width: 1000px) { .submit-layout { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 72px; align-items: start; } }
 
 /* Records — "Serious work. No empty promises.": text only, on purpose.

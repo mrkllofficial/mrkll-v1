@@ -36,52 +36,62 @@ test("the link carries only the message, correctly encoded, and decodes back to 
 
 function sample(overrides) {
   return Object.assign({
-    title: "Recording session",
-    reference: wa.reference("recording", ["pro", "2026-12-19", "14:00", "Ana López", "ana@example.com", "", ""]),
-    details: [["Service", "Recording session with engineer"], ["Package", "Pro"], ["Date", "19 December 2026"],
-      ["Time", "14:00 – 18:00 (Barcelona time)"], ["Duration", "4 hours"], ["Empty", ""]],
-    price: wa.priceLines(11989),
-    contact: [["Name", "Ana López"], ["Email", "ana@example.com"], ["Phone", ""]],
-    notes: "",
+    opening: "Hi MRKLL! I'd like to book a recording session at MRKLL Studios, with your engineer.",
+    paragraphs: ["I've chosen Recording Pro: 4 hours on " + wa.longDate("2026-12-28") + ", from 15:30 to 19:30 (Barcelona time), for 2 people.",
+      "The price is " + wa.priceSentence(11989) + "."],
+    texts: [["Notes", ""]],
+    closing: "Could you confirm it for me? Thanks!",
+    name: "Ana López",
+    contact: ["ana@example.com", ""],
   }, overrides || {});
 }
 
-test("the message: professional, complete, in English, no empty rows, no payment details", () => {
-  const text = wa.message(sample());
-  assert.match(text, /^Hello MRKLL Studios, I would like to request confirmation of the following:/);
-  assert.match(text, /\*BOOKING REQUEST — RECORDING SESSION\*/);
-  assert.match(text, /\nReference: MRK-REC-[0-9A-Z]{8}\n/);
-  for (const line of ["Service: Recording session with engineer", "Package: Pro", "Date: 19 December 2026", "Time: 14:00 – 18:00 (Barcelona time)",
-    "Duration: 4 hours", "Total: €119.89 (VAT included)", "of which VAT (21 %): €20.81", "Net amount: €99.08", "Name: Ana López", "Email: ana@example.com"]) {
-    assert.ok(text.includes(line), line);
-  }
-  assert.doesNotMatch(text, /Empty:|Phone:/, "empty values are left out");
-  assert.doesNotMatch(text, /\*Notes\*/, "no notes heading without notes");
-  assert.match(text, /request, not a confirmed booking, until MRKLL confirms it\. No payment has been made\.$/);
+test("the message: natural sentences, every selection exactly, no empty fields, no reference, no payment details", () => {
+  const text = wa.letter(sample());
+  assert.equal(text, [
+    "Hi MRKLL! I'd like to book a recording session at MRKLL Studios, with your engineer.",
+    "",
+    "I've chosen Recording Pro: 4 hours on Monday 28 December 2026, from 15:30 to 19:30 (Barcelona time), for 2 people.",
+    "",
+    "The price is €119.89, VAT included (€99.08 + €20.81 VAT at 21 %).",
+    "",
+    "Could you confirm it for me? Thanks!",
+    "",
+    "Ana López",
+    "ana@example.com",
+  ].join("\n"));
+  assert.doesNotMatch(text, /Notes|MRK-|Reference|\*/, "no empty notes, no internal reference, no headings");
   assert.doesNotMatch(text, /card|iban|cvc|stripe|paid\b/i);
+  // A list for commercial details, the customer's words kept as written.
+  const order = wa.letter({ opening: "Hi MRKLL!", body: "My own words,\nkept.", facts: { heading: "My order", rows: [["Service", "Mastering"], ["Artist", ""], ["Price", "€49.89"]] },
+    texts: [["Notes", "Line 1\nLine 2"]], name: "Leo", contact: ["leo@example.com", "+34 600 000 000"] });
+  assert.equal(order, "Hi MRKLL!\n\nMy own words,\nkept.\n\n*My order*\nService: Mastering\nPrice: €49.89\n\nNotes:\nLine 1\nLine 2\n\nLeo\nleo@example.com · +34 600 000 000");
+});
+
+test("dates: the chosen calendar day, whatever the time zone", () => {
+  assert.equal(wa.longDate("2026-12-28"), "Monday 28 December 2026");
+  assert.equal(wa.longDate("2027-01-01"), "Friday 1 January 2027");
+  assert.equal(wa.longDate("2028-02-29"), "Tuesday 29 February 2028");
+  assert.equal(wa.longDate("2027-03-28"), "Sunday 28 March 2027", "the clock change does not move the day");
+  assert.equal(wa.longDate("2027-02-30"), "2027-02-30", "an impossible date is never turned into another one");
 });
 
 test("customer text cannot break the layout or hide characters", () => {
-  const text = wa.message(sample({
-    contact: [["Name", "Ana\nLópez‮\u0000​  Jr"], ["Email", "a@b.co"]],
-    notes: "Line 1\r\nLine 2\n\n\n\n\nLine 3\u0007",
-  }));
-  assert.ok(text.includes("Name: Ana López Jr"), "single-line values stay on one line, control and direction marks removed");
-  assert.ok(text.includes("*Notes*\nLine 1\nLine 2\n\nLine 3\n"), "notes keep at most one empty line");
+  const text = wa.letter(sample({ name: "Ana\nLópez‮\u0000​  Jr", texts: [["Notes", "Line 1\r\nLine 2\n\n\n\n\nLine 3\u0007"]] }));
+  assert.ok(text.includes("\nAna López Jr\n"), "single-line values stay on one line, control and direction marks removed");
+  assert.ok(text.includes("Notes:\nLine 1\nLine 2\n\nLine 3\n"), "notes keep at most one empty line");
   assert.doesNotMatch(text, /[\u0000-\u0009\u000B-\u001F‮​]/);
 });
 
-test("long messages: notes are capped, the whole link stays a safe length and round-trips", () => {
-  const long = ("Señal & ruido #" + "ñ€🎤".repeat(3) + " ").repeat(200);
-  const text = wa.message(sample({ notes: long }));
-  const notes = text.split("*Notes*\n")[1].split("\n\nI understand")[0];
-  assert.ok(notes.length <= wa.MAX_NOTES, `notes capped at ${wa.MAX_NOTES} (got ${notes.length})`);
-  assert.ok(notes.endsWith("…"));
+test("long messages: the notes field limit is kept in full, the link round-trips", () => {
+  const notes = ("Señal & ruido #" + "ñ€🎤".repeat(3) + " ").repeat(40).slice(0, wa.MAX_NOTES).trim();
+  const text = wa.letter(sample({ texts: [["Notes", notes, wa.MAX_NOTES]] }));
+  assert.ok(text.includes(notes), "notes up to the field limit are never shortened");
   const link = wa.url(text);
   assert.equal(decode(link).text, text);
-  assert.ok(link.length < 8000, `encoded link length ${link.length}`);
-  const value = wa.message(sample({ contact: [["Name", "x".repeat(500)]] }));
-  assert.ok(/Name: x{199}…/.test(value) && !/x{200}/.test(value), "single values are capped too");
+  assert.ok(link.length < 16000, `encoded link length ${link.length}`);
+  const body = "y".repeat(wa.MAX_TEXT);
+  assert.ok(wa.letter({ body }).includes(body), "a description up to its field limit is kept in full");
 });
 
 test("reference: stable for the same request (duplicates are recognisable), new for any change", () => {
@@ -162,12 +172,12 @@ test("prices: final and VAT included — the breakdown is worked out backwards, 
   }
   assert.equal(wa.priceSummary(14989), "€149.89 (VAT included: €123.88 net + €26.01 VAT 21 %)");
   assert.equal(wa.vatBreakdown(3989), "VAT included: €32.97 net + €6.92 VAT 21 %");
-  assert.deepEqual(wa.priceLines(11989, 2081, 2100), [["Total", "€119.89 (VAT included)"], ["of which VAT (21 %)", "€20.81"], ["Net amount", "€99.08"]]);
-  assert.deepEqual(wa.priceLines(11989, 99999), wa.priceLines(11989), "an impossible VAT from outside is recomputed");
-  assert.deepEqual(wa.priceLines(0), [], "no price, no price lines");
+  assert.equal(wa.priceSentence(11989, 2081, 2100), "€119.89, VAT included (€99.08 + €20.81 VAT at 21 %)");
+  assert.equal(wa.priceSentence(11989, 99999), wa.priceSentence(11989), "an impossible VAT from outside is recomputed");
+  assert.equal(wa.priceSentence(0), "", "no price, no price sentence");
   assert.equal(wa.priceSummary(null), "");
-  const text = wa.message(sample({ price: wa.priceLines(16989) }));
-  assert.match(text, /Total: €169\.89 \(VAT included\)\nof which VAT \(21 %\): €29\.49\nNet amount: €140\.40/);
+  const text = wa.letter(sample({ paragraphs: ["The price is " + wa.priceSentence(16989) + "."] }));
+  assert.match(text, /The price is €169\.89, VAT included \(€140\.40 \+ €29\.49 VAT at 21 %\)\./);
   assert.doesNotMatch(text, /\+ VAT|excl\. VAT|plus VAT/i);
 });
 
@@ -191,27 +201,6 @@ test("clothing reservation message: product, optional size, image link, not a pu
   assert.equal(decodeURIComponent(link.split("?text=")[1]), wa.clothingReservation({ product: "MRKLL Bandana" }));
   assert.ok(!/€|pay|deposit/i.test(text.replace("not a purchase or confirmed order", "")), "nothing about payment");
   assert.throws(() => wa.clothingReservation({}), /product required/);
-});
-
-test("message: a Contact or Records message has its own greeting, heading, long texts with line breaks and closing", () => {
-  const text = wa.message({
-    greeting: "Hello MRKLL Records, I would like to introduce myself and my music:",
-    heading: "Records submission",
-    title: "Beatmaker",
-    details: [["Name", "Leo"], ["Email", "leo@example.com"], ["Phone", ""]],
-    texts: [["About me and my music", "Line one\r\nLine two\n\n\n\nLine three"], ["Link", "https://example.com/beat"], ["Empty", "  "]],
-    notes: "",
-    closing: "Sent from the Records page of the MRKLL website.",
-  });
-  assert.match(text, /^Hello MRKLL Records, I would like to introduce myself and my music:\n\n\*RECORDS SUBMISSION — BEATMAKER\*/);
-  assert.match(text, /\*About me and my music\*\nLine one\nLine two\n\nLine three/);
-  assert.match(text, /\*Link\*\nhttps:\/\/example\.com\/beat/);
-  assert.doesNotMatch(text, /Phone|Empty|\*Notes\*|not a confirmed booking|payment/, "empty values and the booking closing are left out");
-  assert.ok(text.endsWith("Sent from the Records page of the MRKLL website."));
-  const long = wa.message({ title: "x", texts: [["About", "y".repeat(5000)]], closing: "" });
-  assert.ok(/y{1400}/.test(long) && !/y{1500}/.test(long) && long.endsWith("…"), "a long text is capped");
-  // The booking default stays as it was.
-  assert.match(wa.message({ title: "Recording session" }), /^Hello MRKLL Studios[\s\S]*\*BOOKING REQUEST — RECORDING SESSION\*[\s\S]*No payment has been made\.$/);
 });
 
 test("WhatsApp flow: opens the official conversation at once with the message, no server and no e-mail; double press ignored", async () => {

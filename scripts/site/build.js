@@ -18,6 +18,7 @@
  *   {{root}}                     "" (or "/" on pages served at any depth: 404)
  *   {{img IMG-07 class="x" eager}}  picture / placeholder for a manifest slot
  *   {{email}}                    the public e-mail address
+ *   {{project-mail-to}} {{project-mail-cc}}  recipients of Request a Project
  *   {{whatsapp}} {{whatsapp-url}}  official WhatsApp Business number / wa.me link
  *   {{clothing-reserve-url IMG-25 "MRKLL Bandana"}}  wa.me link with the Clothing
  *                                reservation message for that product and the
@@ -40,6 +41,12 @@ const MANIFEST_PATH = path.join(ROOT, "images", "manifest.json");
 const INVENTORY_PATH = path.join(ROOT, "docs", "image-inventory.md");
 const SITE = "https://mrkll.com";
 const EMAIL = "contact@mrkll.com";
+// Request a Project (booking.html) prepares an e-mail in the visitor's own
+// e-mail app, addressed to these public MRKLL addresses. Several addresses:
+// separate them with commas. CC may stay empty. Change them here, then run
+// `npm run site`. See docs/production-setup.md.
+const PROJECT_MAIL_TO = EMAIL;
+const PROJECT_MAIL_CC = "";
 // The WhatsApp number comes from the same module the pages use.
 const WA = require("../../js/whatsapp.js");
 // The official MRKLL motto: keep it exactly as written (approved wording).
@@ -375,6 +382,7 @@ function render(name) {
   body = body.replace(/\{\{capacity\}\}/g, String(catalog.STUDIO_MAX_PEOPLE));
   body = body.replace(/\{\{rental-rates\}\}/g, esc(JSON.stringify(RENTAL_RATES)));
   body = body.replace(/\{\{root\}\}/g, r).replace(/\{\{email\}\}/g, EMAIL);
+  body = body.replace(/\{\{project-mail-to\}\}/g, PROJECT_MAIL_TO).replace(/\{\{project-mail-cc\}\}/g, PROJECT_MAIL_CC);
   body = body.replace(/\{\{clothing-reserve-url (IMG-\d+) "([^"]+)"(?: size="([^"]+)")?\}\}/g, (_, id, product, size) => {
     const src = sources(id);
     if (!src) throw new Error(`${name}: ${id} has no approved image for the reservation message`);

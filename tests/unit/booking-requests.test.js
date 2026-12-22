@@ -159,13 +159,6 @@ test("send: over capacity answers CAPACITY_EXCEEDED before the database and befo
   assert.match(wa.peopleProblem(""), /how many people/);
   assert.match(wa.peopleProblem("0"), /how many people/);
   assert.match(wa.peopleProblem("5+"), /how many people/);
-
-  const sent = [];
-  const fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return { status: 400, json: async () => ({ error: { code: "CAPACITY_EXCEEDED", maxPeople: 4 } }) }; };
-  const submit = wa.createRequestFlow({ fetch, startedAt: Date.now() - 9000 });
-  const out = await submit({ kind: "rental", serviceId: "4", date: "2027-03-10", time: "12:00", people: "5", summary: [], compose: () => "text" });
-  assert.equal(sent[0].people, "5", "the count is sent for the server check");
-  assert.deepEqual(out, { sent: false, reference: null, link: null, code: "CAPACITY_EXCEEDED" }, "no WhatsApp link over the capacity");
 });
 
 // ---------------------------------------------------------------------
@@ -355,93 +348,8 @@ test("/api/contact router: op=request sends requests, the contact form is unchan
 // js/whatsapp.js — the browser flow
 // ---------------------------------------------------------------------
 
-test("request key: the same request keeps its key; any change of service, date or time gives a new one; notes never enter it", () => {
-  const s = "ABCDEFGHJKMNPQRS";
-  const k = wa.requestKey(s, "rental", "4", "2027-03-10", "12:00");
-  assert.match(k, /^[A-Za-z0-9-]{16,80}$/);
-  assert.equal(wa.requestKey(s, "rental", "4", "2027-03-10", "12:00"), k);
-  assert.notEqual(wa.requestKey(s, "rental", "4", "2027-03-10", "13:00"), k);
-  assert.notEqual(wa.requestKey(s, "rental", "6", "2027-03-10", "12:00"), k);
-  assert.notEqual(wa.requestKey("ZZZZZZZZZZZZZZZZ", "rental", "4", "2027-03-10", "12:00"), k, "another browser session, another key");
-  assert.notEqual(wa.requestKey(s, "mix", "mix-bv", "", "", "track a"), wa.requestKey(s, "mix", "mix-bv", "", "", "track b"), "two tracks are two orders");
-  assert.equal(wa.requestKey.length, 6, "no parameter for notes or contact details");
-});
-
-function flowWith(respond) {
-  const posts = [];
-  const button = { disabled: false, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; } };
-  const submit = wa.createRequestFlow({
-    button, status: null, startedAt: Date.now() - 5000,
-    fetch: (url, init) => { posts.push({ url, body: JSON.parse(init.body) }); return respond(posts.length); },
-  });
-  return { submit, posts, button };
-}
-const reply = (status, json) => Promise.resolve({ status, json: () => Promise.resolve(json) });
-const spec = (ref) => ({
-  title: "Recording session", reference: ref,
-  details: [["Service", "Recording session with engineer"], ["Package", "Pro"], ["Availability", "Shown as free"], ["Empty", ""]],
-  price: [["Total", "€119.89"]],
-  contact: [["Name", "Ana"], ["Email", "ana@example.com"], ["Phone", "+34 600 000 000"]],
-  notes: "Two vocalists",
-});
-const req = (o = {}) => ({
-  kind: "recording", serviceId: "pro", date: "2027-03-10", time: "12:00",
-  spec, compose: (ref) => wa.message(spec(ref)), ...o,
-});
-
-test("flow: sent → the server gets the request with the customer's details, and no WhatsApp step follows", async () => {
-  const { submit, posts } = flowWith(() => reply(200, { sent: true, registered: true, reference: "MRK-R-7K3M9Q2X", duplicate: false, confirmation: "accepted" }));
-  const r = await submit(req());
-  assert.deepEqual(r, { sent: true, reference: "MRK-R-7K3M9Q2X", duplicate: false });
-  assert.equal(posts[0].url, "/api/contact?op=request");
-  const b = posts[0].body;
-  assert.deepEqual([b.name, b.email, b.phone, b.notes], ["Ana", "ana@example.com", "+34 600 000 000", "Two vocalists"]);
-  assert.deepEqual(b.details, [["Service", "Recording session with engineer"], ["Package", "Pro"], ["Availability", "Shown as free"]]);
-  assert.ok(!("price" in b) && !JSON.stringify(b).includes("119.89"), "the browser never sends an amount");
-  assert.ok(b.elapsedMs >= 5000);
-});
-
-test("flow: a double click while sending is ignored; once sent, the same request is not sent again; a changed one keeps its key", async () => {
-  let release;
-  const { submit, posts, button } = flowWith(() => new Promise((ok) => { release = () => ok({ status: 200, json: () => Promise.resolve({ sent: true, reference: "MRK-R-7K3M9Q2X", duplicate: posts.length > 1 }) }); }));
-  const first = submit(req());
-  assert.equal(button.disabled, true, "the button is disabled while sending");
-  assert.equal(await submit(req()), null, "second click ignored");
-  release();
-  await first;
-  assert.equal(button.disabled, false);
-  // A late second click after the confirmation: nothing is sent, the confirmation stays.
-  assert.deepEqual(await submit(req()), { sent: true, reference: "MRK-R-7K3M9Q2X", duplicate: true });
-  assert.equal(posts.length, 1, "an unchanged request is not sent again");
-  // Changed notes for the same time: sent again with the same key; the server
-  // recognises it (no second e-mail) and the page says so.
-  const changed = (ref) => ({ ...spec(ref), notes: "Three vocalists" });
-  const again = submit(req({ spec: changed, compose: (ref) => wa.message(changed(ref)) }));
-  release();
-  const r = await again;
-  assert.equal(posts.length, 2);
-  assert.equal(posts[0].body.clientRef, posts[1].body.clientRef, "same request, same idempotency key");
-  assert.equal(r.duplicate, true, "the page says it had already reached MRKLL");
-});
-
-test("flow: any failure is reported as NOT sent, with WhatsApp offered as another way and no invented reference", async () => {
-  for (const respond of [
-    () => reply(503, { error: { code: "SERVICE_UNAVAILABLE", message: "x" } }),
-    () => reply(429, { error: { code: "RATE_LIMITED" } }),
-    () => reply(200, { registered: true, reference: "MRK-R-7K3M9Q2X" }),
-    () => reply(200, null),
-    () => Promise.reject(new TypeError("Failed to fetch")),
-  ]) {
-    const { submit } = flowWith(respond);
-    const r = await submit(req());
-    assert.equal(r.sent, false);
-    assert.equal(r.reference, null);
-    const text = new URL(r.link).searchParams.get("text");
-    assert.equal(new URL(r.link).host, "wa.me");
-    assert.match(text, new RegExp("Reference: " + wa.UNREGISTERED_REF));
-    assert.doesNotMatch(text, /MRK-R-/);
-  }
-});
+// (The public pages no longer use this endpoint: Recording, Rental and
+// Mix & Master are sent on WhatsApp — see tests/unit/whatsapp.test.js.)
 
 // ---------------------------------------------------------------------
 // staff: confirming requests, manual orders

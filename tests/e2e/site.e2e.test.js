@@ -51,23 +51,6 @@ function waText(link) {
   return u.searchParams.get("text");
 }
 
-// The Project Request (booking.html) is e-mailed through POST /api/contact?op=request.
-// These pages run without a database or Brevo, so a successful send is
-// answered here by a stub that behaves like the server (same key → same
-// reference); the real path is tested in tests/integration/requests.test.js.
-let stubCount = 0;
-async function stubRegistration(page, seen = []) {
-  const refs = new Map();
-  await page.route("**/api/contact?op=request", (r) => {
-    const body = JSON.parse(r.request().postData());
-    seen.push(body);
-    const duplicate = refs.has(body.clientRef);
-    if (!duplicate) { stubCount += 1; refs.set(body.clientRef, `MRK-R-7K3M9Q${String(10 + stubCount).slice(-2)}`); }
-    r.fulfill({ contentType: "application/json", body: JSON.stringify({ sent: true, registered: true, reference: refs.get(body.clientRef), duplicate, confirmation: "accepted" }) });
-  });
-  return seen;
-}
-
 test("public pages in a real browser", { skip: !chromium && "playwright not installed" }, async (t) => {
   const server = await startTestServer({ repository: noDb });
   const browser = await chromium.launch();
@@ -152,7 +135,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
   });
 
   await t.test("WhatsApp only where a form sends on WhatsApp (and the Clothing reservation links): no floating button, no other WhatsApp action, mobile and desktop", async () => {
-    const WHATSAPP_FORMS = new Set(["checkout.html", "studio-rental.html", "order.html", "contact.html", "records.html"]);
+    const WHATSAPP_FORMS = new Set(["checkout.html", "studio-rental.html", "order.html", "contact.html"]);
     const ALL = [...new Set([...PAGES, "checkout.html", "order.html?service=mix-bv", "mixing-beat-vocals.html", "mixing-full-stems.html",
       "order-success.html", "upload.html"])];
     for (const width of [390, 1280]) {
@@ -182,8 +165,8 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
           assert.equal(await page.locator("form button[type=submit]", { hasText: "Continue on WhatsApp" }).count(), 1, `${name}: one Continue on WhatsApp button`);
         }
         if (name === "booking.html") {
-          assert.equal(await page.locator("[data-wa-request]").count(), 1, "booking.html: one Send Request button (e-mail)");
-          assert.equal((await page.textContent("[data-wa-request]")).trim(), "Send Request");
+          assert.equal(await page.locator("[data-wa-request]").count(), 0, "booking.html: no WhatsApp step");
+          assert.equal((await page.textContent("#projectForm button[type=submit]")).trim(), "Prepare my email");
         }
         await page.close();
       }
@@ -191,51 +174,15 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     }
   });
 
-  await t.test("project request form: validation, then the request sent by e-mail in one step", async () => {
-    const context = await waContext(browser, { viewport: { width: 390, height: 844 } });
+  await t.test("request a project: one form, the honeypot hidden, nothing sent to our server (full flow in project-request.e2e.test.js)", async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
-    const seen = await stubRegistration(page);
-    const api = [];
-    page.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/api/")) api.push(r.url()); });
     await page.goto(`${server.base}/booking.html`);
-    const before = server.log.contact.length;
-
-    await page.click("#bookingRequestForm button[type=submit]");
-    assert.match(await page.textContent("#bookingFormStatus"), /Please add your name, a valid e-mail, a service/);
-    assert.equal(await page.getAttribute("#bf-name", "aria-invalid"), "true");
-    assert.equal((await openedOn(page)).length, 0, "WhatsApp not opened");
-
-    await page.fill("#bf-name", "Ana García");
-    await page.fill("#bf-email", "ana@example.com");
-    await page.selectOption("#bf-service", "recording");
-    await page.selectOption("#bf-type", "EP");
-    await page.fill("#bf-message", "We want to record a five-track EP in spring.");
-    await page.click("#bookingRequestForm button[type=submit]");
-    await page.waitForSelector("#bookingFormStatus[data-state=sent]");
-    assert.equal((await openedOn(page)).length, 0, "WhatsApp is never opened");
-    assert.equal(await page.locator("#bookingFormStatus a[href*='wa.me'], #bookingFormStatus [data-wa-open]").count(), 0, "no WhatsApp step once sent");
-    assert.match(await page.textContent("#bookingFormStatus"), /Request sent · MRK-R-7K3M9Q\d\d\.[\s\S]*will contact you personally[\s\S]*It is not a booking/);
-    const rows = await page.$$eval("#bookingFormStatus [data-request-summary] .request-final-row", (rs) => rs.map((x) => [x.querySelector("dt").textContent, x.querySelector("dd").textContent]));
-    assert.deepEqual(rows.slice(0, 4), [["Service", "Recording session"], ["Package", "Starter · 2 hours · €64.89"], ["Date and time", "Flexible"],
-      ["Total", "Quoted by MRKLL before anything is agreed"]]);
-    assert.match(rows[4][1], /^MRK-R-7K3M9Q\d\d$/);
-    assert.deepEqual(rows[5], ["Status", "Received — the MRKLL team will contact you personally"]);
-    assert.equal(server.log.contact.length, before, "not through the old contact path");
-    assert.equal(api.length, 1, "one request to the server");
-    assert.match(api[0], /\/api\/contact\?op=request$/);
-    // What the browser sends: the request and the contact details, which the
-    // server e-mails to the team (never stored with the request).
-    const sent = seen[0];
-    assert.deepEqual([sent.kind, sent.serviceId, sent.date, sent.name, sent.email], ["project", "recording", "", "Ana García", "ana@example.com"]);
-    assert.ok(sent.notes.includes("We want to record a five-track EP in spring."), JSON.stringify(sent));
-    assert.ok(Array.isArray(sent.details) && sent.details.every((r) => Array.isArray(r) && r.length === 2), "details as label/value rows");
-    assert.ok(sent.details.some((r) => r[0] === "Project type" && r[1] === "EP"), JSON.stringify(sent.details));
-    assert.equal(await page.inputValue("#bf-name"), "Ana García", "the form keeps the details");
-
-    // The honeypot field is invisible and out of the tab order.
-    const trap = await page.locator("#bf-website").boundingBox();
+    assert.equal(await page.locator("form").count(), 1);
+    assert.equal(await page.getAttribute("#projectForm", "data-mail-to"), "contact@mrkll.com");
+    const trap = await page.locator("#pr-website").boundingBox();
     assert.ok(!trap || trap.x + trap.width < 0, "honeypot is off-screen");
-    assert.equal(await page.getAttribute("#bf-website", "tabindex"), "-1");
+    assert.equal(await page.getAttribute("#pr-website", "tabindex"), "-1");
     await context.close();
   });
 
@@ -250,9 +197,9 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       await page.goto(`${server.base}/booking.html?${query}#bookingRequestForm`);
       await page.waitForURL((u) => u.pathname + u.hash === target);
     }
-    // The request form keeps one option for larger mixing projects.
-    await page.goto(`${server.base}/booking.html`);
-    assert.equal(await page.locator("#bf-service option[value=mixing]").textContent(), "Mixing / mastering — EP, album or special request");
+    // Larger mixing projects (EP, album): asked on WhatsApp.
+    await page.goto(`${server.base}/booking.html?service=mixing`);
+    await page.waitForURL((u) => u.pathname === "/contact.html" && u.searchParams.get("service") === "mixing");
     await context.close();
   });
 
@@ -270,7 +217,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       await watchApi(page, seen);
       await page.goto(`${server.base}/contact.html`);
       assert.equal((await page.textContent("#contactForm h2")).trim(), "LET'S CREATE SOMETHING MEANINGFUL.");
-      assert.match(await page.textContent("#contactForm .form-intro"), /Tell us about your project\. Our team will review your inquiry and get back to you\./);
+      assert.match(await page.textContent("#contactForm .form-intro"), /Your inquiry is written out on WhatsApp for you to send\. Proposals for Records, MRKLL LIVE, venues or collaborations\? Use Request a Project\./);
       await page.click("#contactForm button[type=submit]");
       assert.match(await page.textContent("#contactForm [data-form-status]"), /^Please add your name, a valid e-mail, a project description \(10\+ characters\), your confirmation that you have read the privacy notice \(tick the box\)\.$/);
       assert.equal(await page.getAttribute("#cf-service", "aria-invalid"), null, "the service is optional");
@@ -295,11 +242,10 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       const opened = await openedOn(page);
       assert.equal(opened.length, 1);
       const text = waText(opened[0].url);
-      for (const line of ["*ENQUIRY — MIXING + MASTERING*", "Name: Ana García", "Email: ana@example.com", "Artist / Company: Ana G", "Instagram: @ana.g",
-        "Service: Mixing + Mastering", "Tracks: 5", "Budget: €500 – €1,000", "*Project description*\nA five-track EP, recorded at home, needs mixing and mastering.",
-        "*Links*\nhttps://soundcloud.com/example/demo\nhttps://example.org/refs", "*Notes*\nEvenings are best."]) {
-        assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
-      }
+      assert.equal(text, "Hi MRKLL! I'm getting in touch about mixing and mastering.\n\nA five-track EP, recorded at home, needs mixing and mastering.\n\n" +
+        "*A few details*\nArtist / company: Ana G\nInstagram: @ana.g\nNumber of tracks: 5\nBudget: €500 – €1,000\n\n" +
+        "Links:\nhttps://soundcloud.com/example/demo\nhttps://example.org/refs\n\nNotes:\nEvenings are best.\n\n" +
+        "Thanks, I look forward to hearing from you.\n\nAna García\nana@example.com");
       const msg = await page.textContent("#contactForm [data-form-status]");
       assert.match(msg, /Continue on WhatsApp to send your request\./);
       assert.doesNotMatch(msg, /has been (sent|received)|confirmation e-mail|Reference/, "never claims it was sent");
@@ -313,74 +259,26 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     }
   });
 
-  await t.test("records: the one introduction form writes out an artist's demo links and details for WhatsApp, no file upload", async () => {
-    const context = await waContext(browser, { viewport: { width: 390, height: 844 } });
+  await t.test("records: the nine topics open and close; artists and beatmakers go to Request a Project; no form, no file upload", async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
-    const seen = [];
-    await watchApi(page, seen);
-    await page.goto(`${server.base}/records.html`);
-    await page.click(".hero a.btn[href='#submit']");
-    await page.waitForFunction(() => location.hash === "#submit");
-    await page.fill("#rf-name", "Ana García");
-    await page.fill("#rf-email", "ana@example.com");
-    await page.fill("#rf-genre", "Alt R&B");
-    await page.fill("#rf-link1", "not a link");
-    await page.fill("#rf-message", "Five songs written, two demos recorded at home.");
-    await page.check("#rf-consent");
-    await page.click("#recordsForm button[type=submit]");
-    assert.equal(await page.getAttribute("#rf-link1", "aria-invalid"), "true", "a real link is required");
-    assert.equal((await openedOn(page)).length, 0);
-    await page.fill("#rf-link1", "https://soundcloud.com/example/demo");
-    await page.click("#recordsForm button[type=submit]");
-    assert.equal(await page.getAttribute("#rf-role", "aria-invalid"), "true", "who you are is required");
-    assert.equal((await openedOn(page)).length, 0);
-    await page.selectOption("#rf-role", "Singer");
-    await page.selectOption("#rf-stage", "Recorded, not released");
-    await page.click("#recordsForm button[type=submit]");
-    await page.waitForSelector("#recordsForm [data-form-status][data-state=whatsapp]");
-    const text = waText((await openedOn(page))[0].url);
-    for (const line of ["*RECORDS SUBMISSION — SINGER*", "Name: Ana García", "Role: Singer", "Genre: Alt R&B", "Music now: Recorded, not released",
-      "*About me and my music*\nFive songs written, two demos recorded at home.", "*Link*\nhttps://soundcloud.com/example/demo"]) {
-      assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
-    }
-    assert.match(await page.textContent("#recordsForm [data-form-status]"), /Continue on WhatsApp to send your request/);
-    assert.equal(await page.locator("#recordsForm input[type=file]").count(), 0);
-    assert.deepEqual(seen, []);
-    await context.close();
-  });
-
-  await t.test("records: the nine topics open and close; a beatmaker uses the same form", async () => {
-    const context = await waContext(browser, { viewport: { width: 390, height: 844 } });
-    const page = await context.newPage();
-    const seen = [];
-    await watchApi(page, seen);
     await page.goto(`${server.base}/records.html`);
     assert.equal(await page.locator(".topics details.topic").count(), 9);
     assert.deepEqual(await page.$$eval(".topics details.topic", (d) => d.map((x) => x.open)), [true, false, false, false, false, false, false, false, false]);
     await page.click(".topics li:nth-child(2) summary");
     assert.equal(await page.$eval(".topics li:nth-child(2) details", (d) => d.open), true, "a topic opens on tap");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no horizontal scroll");
-    assert.equal(await page.locator("form").count(), 1, "one form on the page");
-    await page.click("#producers a[href='#submit']");
-    await page.waitForFunction(() => location.hash === "#submit");
-    await page.fill("#rf-name", "Leo Beats");
-    await page.fill("#rf-email", "leo@example.com");
-    await page.selectOption("#rf-role", "Beatmaker");
-    await page.fill("#rf-genre", "Trap, afro");
-    await page.fill("#rf-city", "Barcelona");
-    await page.fill("#rf-link1", "https://soundcloud.com/example/beat");
-    await page.fill("#rf-link2", "https://instagram.com/example");
-    await page.fill("#rf-message", "Trap and afro beats, open to collaborations.");
-    await page.check("#rf-consent");
-    await page.click("#recordsForm button[type=submit]");
-    await page.waitForSelector("#recordsForm [data-form-status][data-state=whatsapp]");
-    const text = waText((await openedOn(page))[0].url);
-    for (const line of ["*RECORDS SUBMISSION — BEATMAKER*", "Role: Beatmaker", "Genre: Trap, afro", "City: Barcelona",
-      "*Links*\nhttps://soundcloud.com/example/beat\nhttps://instagram.com/example"]) {
-      assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
-    }
+    assert.equal(await page.locator("form").count(), 0, "no form on the page: one canonical form for proposals");
     assert.equal(await page.locator("input[type=file]").count(), 0);
-    assert.deepEqual(seen, []);
+    await page.click(".hero a.btn[href='#submit']");
+    await page.waitForFunction(() => location.hash === "#submit");
+    await page.click("#submit a[href='booking.html?category=records#projectForm']");
+    await page.waitForURL(/booking\.html\?category=records#projectForm$/);
+    assert.equal(await page.inputValue("#pr-category"), "records");
+    await page.goto(`${server.base}/records.html`);
+    await page.click("#producers a[href='booking.html?category=producer#projectForm']");
+    await page.waitForURL(/booking\.html\?category=producer#projectForm$/);
+    assert.equal(await page.inputValue("#pr-category"), "producer");
     await context.close();
   });
 
@@ -462,19 +360,24 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       const opened = await openedOn(page);
       assert.equal(opened.length, 1);
       const text = waText(opened[0].url);
-      for (const line of ["*BOOKING REQUEST — STUDIO RENTAL*", "Name: Ana García", "Email: ana@example.com", "Production session for two people.", "€39.89", "10:00 – 12:00",
-        "No payment has been made."]) assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
+      const day = await page.$eval("#rtCalendarDays .calendar-day.active", (d) => d.dataset.date);
+      // The defaults chosen (2 people, recording), exactly as the form shows them.
+      const sentence = `Would it be possible on ${require("../../js/whatsapp.js").longDate(day)}, from 10:00 to 12:00 (Barcelona time)? That's the 2-hour rental, for 2 people, for recording.`;
+      assert.ok(text.startsWith(`Hi MRKLL! I'd like to rent the studio on my own, without an engineer.\n\n${sentence}`), text);
+      for (const part of ["It showed as free on the website calendar. The price on the website is €39.89, VAT included (€32.97 + €6.92 VAT at 21 %).",
+        "About my session:\nProduction session for two people.", "I understand this is a request and the time is only held once you confirm it. Thanks!", "\n\nAna García\nana@example.com"]) {
+        assert.ok(text.includes(part), `message has: ${part}\n---\n${text}`);
+      }
+      assert.doesNotMatch(text, /MRK-|Reference|undefined|null/);
       const status = await page.textContent("#rtFormStatus");
-      const ref = /Reference(MRK-RNT-[0-9A-Z]{8})/.exec(status)[1];
-      assert.ok(text.includes(`Reference: ${ref}`));
       assert.match(status, /Continue on WhatsApp to send your request\.[\s\S]*Nothing reaches us until you do\./);
       assert.doesNotMatch(status, /Request sent|has been sent|e-mail/i);
       assert.deepEqual(api, [], "nothing sent to our server: no request, no hold, no checkout");
       const rows = await page.$$eval("#rtFormStatus [data-request-summary] .request-final-row", (rs) => rs.map((r) => [r.querySelector("dt").textContent, r.querySelector("dd").textContent]));
-      assert.deepEqual(rows.map((r) => r[0]), ["Service", "Package", "Date and time", "Duration", "Total", "Reference", "Status"]);
+      assert.deepEqual(rows.map((r) => r[0]), ["Service", "Package", "Date and time", "Duration", "Total", "Status"]);
       assert.deepEqual(Object.fromEntries(rows.filter((r) => !/Date/.test(r[0]))), {
         Service: "Studio rental (self-operated, no engineer)", Package: "2 hours", Duration: "2 hours",
-        Total: "€39.89 (VAT included: €32.97 net + €6.92 VAT 21 %)", Reference: ref, Status: "Not sent yet — press Send in WhatsApp",
+        Total: "€39.89 (VAT included: €32.97 net + €6.92 VAT 21 %)", Status: "Not sent yet — press Send in WhatsApp",
       });
       assert.match(rows[2][1], /^\w{3},? \d{1,2} Feb 2027 · 10:00 – 12:00 \(Barcelona time\)$/);
       assert.equal(await page.getAttribute("#rtFormStatus [data-wa-open]", "href"), opened[0].url, "the button opens the same message again");
@@ -526,7 +429,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       if (width === 390) {
         // Changing the request (here: the date clicked again, which clears the
         // time) withdraws the summary — it would no longer match. The changed
-        // request is written out again, with the same reference.
+        // request is written out again.
         assert.equal(await page.getAttribute("#rtFormStatus", "data-state"), "changed");
         assert.equal(await page.locator("#rtFormStatus [data-wa-open]").count(), 0, "no stale WhatsApp action");
         await page.click("#rtTimeSlots .slot.requested");
@@ -546,7 +449,6 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
         const again = await openedOn(page);
         assert.equal(again.length, 2);
         assert.ok(waText(again[1].url).includes("Production session for three people."), "the updated request");
-        assert.ok(waText(again[1].url).includes(`Reference: ${ref}`), "same date and time, same reference");
         assert.deepEqual(api, []);
       }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${width}: no horizontal scroll`);
@@ -573,11 +475,9 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.waitForSelector("#rtFormStatus[data-state=whatsapp]");
     const text = waText((await openedOn(page))[0].url);
     assert.doesNotMatch(await page.textContent("#rtFormStatus"), /Not sent\.|e-mail|contact@mrkll\.com|could not send/);
-    assert.match(text, /Reference: MRK-RNT-[0-9A-Z]{8}/);
-    assert.match(text, /Duration: Full day \(8 hours\)/);
-    assert.match(text, /Time: 11:00 – 19:00 \(Barcelona time\) — start time to confirm/);
-    assert.match(text, /Availability: Not checked \(the calendar could not be loaded\)/);
-    assert.match(text, /Total: €149\.89 \(VAT included\)\nof which VAT \(21 %\): €26\.01\nNet amount: €123\.88/);
+    assert.ok(text.includes("Would it be possible on Wednesday 10 March 2027, from 11:00 to 19:00 (Barcelona time)? That's the full-day rental (8 hours)"), text);
+    assert.ok(text.includes("I couldn't see the availability calendar, so please check whether this time is free. The price on the website is €149.89, VAT included (€123.88 + €26.01 VAT at 21 %)."), text);
+    assert.doesNotMatch(text, /MRK-|Reference/);
     assert.deepEqual(api, [], "no server request");
     await context.close();
   });
@@ -614,13 +514,13 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.waitForTimeout(300);
     const opened = await openedOn(page);
     assert.equal(opened.length, 1, "opened once");
-    assert.match(waText(opened[0].url), /Duration: Full day \(8 hours\)/);
-    assert.match(waText(opened[0].url), /Time: 10:00 – 18:00 \(Barcelona time\)/);
+    assert.match(waText(opened[0].url), /, from 10:00 to 18:00 \(Barcelona time\)\? That's the full-day rental \(8 hours\)/);
+    assert.match(waText(opened[0].url), /Please confirm the start time and that the whole day is free\./);
     assert.match(await page.textContent("#rtFormStatus [data-request-summary]"), /10:00 – 18:00 \(Barcelona time\)/);
     await context.close();
   });
 
-  await t.test("contact and records: no e-mail dependency — with the e-mail endpoints failing, nothing changes and no e-mail error is shown", async () => {
+  await t.test("contact: no e-mail dependency — with the e-mail endpoints failing, nothing changes and no e-mail error is shown", async () => {
     const context = await waContext(browser, { viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
     let hits = 0;
@@ -634,16 +534,6 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.click("#contactForm button[type=submit]");
     await page.waitForSelector("#contactForm [data-form-status][data-state=whatsapp]");
     assert.doesNotMatch(await page.textContent("#contactForm [data-form-status]"), /Not sent\.|e-mail service|temporarily unavailable|could not be sent|contact@mrkll\.com/);
-    await page.goto(`${server.base}/records.html`);
-    await page.fill("#rf-name", "Leo");
-    await page.fill("#rf-email", "leo@example.com");
-    await page.selectOption("#rf-role", "Producer");
-    await page.fill("#rf-genre", "House");
-    await page.fill("#rf-link1", "https://example.com/set");
-    await page.fill("#rf-message", "House productions and remixes.");
-    await page.check("#rf-consent");
-    await page.click("#recordsForm button[type=submit]");
-    await page.waitForSelector("#recordsForm [data-form-status][data-state=whatsapp]");
     assert.equal(hits, 0, "the e-mail endpoints are never called");
     await context.close();
   });
@@ -1063,7 +953,6 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     ];
     for (const [cta, product, buy, service, [net, vat, total]] of MIX_CTAS) {
       await page.goto(`${server.base}/mixing.html`);
-      assert.match(await page.getAttribute("a.btn:has-text('Email us')", "href"), /^mailto:/);
       await page.click(cta);
       await page.waitForURL((u) => u.pathname === `/${product}`);
       await page.click(`#buy a.btn:has-text('${buy}')`);
@@ -1076,37 +965,30 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await page.goto(`${server.base}/mastering.html`);
     await page.click(".hero a.btn:has-text('Order mastering')");
     await page.waitForURL((u) => u.pathname === "/mastering.html" && u.hash === "#buy");
-    // Larger projects (EP, album) still go through the request form.
+    // Questions about these services: the Contact form, on WhatsApp.
+    await page.goto(`${server.base}/mixing.html`);
+    assert.equal(await page.getAttribute(".cta-band a.btn--secondary", "href"), "contact.html?service=mixing#contactForm");
+    // BOOK A SESSION in the header (here on Request a Project) goes to the recording packages.
     await page.goto(`${server.base}/booking.html`);
-    await page.selectOption("#bf-service", "recording");
-    assert.deepEqual(await page.$$eval("#bf-offer option", (os) => os.filter((o) => !o.hidden && !o.disabled && o.value).map((o) => o.value)),
-      ["starter", "pro", "legend", "custom"], "recording sessions can be requested for every package");
-    await page.selectOption("#bf-service", "content");
-    assert.equal(await page.isVisible("#bf-offer-field"), false, "no option list for other services");
-    // BOOK A SESSION in the header goes to the recording packages.
     assert.equal(await page.getAttribute(".cta-nav", "href"), "recording.html#packages");
     await context.close();
   });
 
-  await t.test("a Legend (6 h) session can be requested for any date and time; it is a request, not a booking", async () => {
+  await t.test("a Legend (6 h) session can be requested for another date and time on WhatsApp; it is a request, not a booking", async () => {
     const context = await waContext(browser, { viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
-    const seen = await stubRegistration(page);
-    await page.goto(`${server.base}/booking.html?service=recording&offer=legend#bookingRequestForm`);
-    await page.fill("#bf-name", "Ana García");
-    await page.fill("#bf-email", "ana@example.com");
-    await page.selectOption("#bf-type", "Album");
-    await page.fill("#bf-date", "2027-03-10");
-    await page.fill("#bf-time", "11:00");
-    await page.fill("#bf-message", "Six hours of vocals for the album, daytime if possible.");
-    await page.click("#bookingRequestForm button[type=submit]");
-    await page.waitForSelector("#bookingFormStatus[data-state=sent]");
-    assert.deepEqual([seen[0].kind, seen[0].date, seen[0].time], ["project", "2027-03-10", "11:00"]);
-    assert.ok(seen[0].details.some((r) => r[0] === "Option" && r[1] === "Legend · 6 hours · €169.89"), JSON.stringify(seen[0].details));
-    assert.match(await page.textContent("#bookingFormStatus [data-request-summary]"), /Wed,? 10 Mar 2027 · 11:00 \(Barcelona time\)|Wed,? 10 Mar 2027[\s\S]*11:00/);
-    const status = await page.textContent("#bookingFormStatus");
-    assert.match(status, /Request sent[\s\S]*It is not a booking/);
-    assert.doesNotMatch(status, /confirmed by|you're booked|has been booked/i);
+    await page.goto(`${server.base}/contact.html?service=recording&package=legend#contactForm`);
+    assert.equal(await page.inputValue("#cf-service"), "recording");
+    await page.fill("#cf-name", "Ana García");
+    await page.fill("#cf-email", "ana@example.com");
+    await page.fill("#cf-description", "Six hours of vocals for the album on Wednesday 10 March 2027, from 11:00 to 17:00.");
+    await page.check("#cf-consent");
+    await page.click("#contactForm button[type=submit]");
+    await page.waitForSelector("#contactForm [data-form-status][data-state=whatsapp]");
+    const text = waText((await openedOn(page))[0].url);
+    assert.ok(text.startsWith("Hi MRKLL! I'm getting in touch about a recording session.\n\nSix hours of vocals for the album on Wednesday 10 March 2027, from 11:00 to 17:00.\n\n*A few details*\nPackage: Recording Legend"), text);
+    const status = await page.textContent("#contactForm [data-form-status]");
+    assert.doesNotMatch(status, /confirmed by|you're booked|has been booked|has been sent/i);
     await context.close();
   });
 

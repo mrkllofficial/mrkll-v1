@@ -1,20 +1,17 @@
-/* MRKLL — Contact and Records forms (contact.html, records.html).
+/* MRKLL — Contact form (contact.html): service enquiries on WhatsApp.
 
-   Sent by the customer on WhatsApp, like the booking pages: "Continue on
-   WhatsApp" checks the form, then opens the official MRKLL WhatsApp
-   conversation with the message written out (js/whatsapp.js,
-   createWhatsAppFlow); the customer sends it by pressing Send there.
-   Nothing is sent to our server, no e-mail is involved and the page never
-   says the message was sent: it cannot know.
+   "Continue on WhatsApp" checks the form, then opens the official MRKLL
+   WhatsApp conversation with the enquiry written out as a normal message
+   (js/whatsapp.js, createWhatsAppFlow); the customer sends it by pressing
+   Send there. Nothing is sent to our server, no e-mail is involved and the
+   page never says the message was sent: it cannot know.
 
-   - data-kind="contact" (Contact, MRKLL LIVE and venue enquiries) or
-     "records" (artists, rappers, singers, bands, producers, beatmakers).
-   - Fields are read by name; fields with data-line="Label" are added to
-     the details as "Label: value".
+   Proposals (Records, LIVE, venues, collaborations) are not handled here:
+   they go to the Request a Project page (booking.html).
+
    - Every error is shown in the status area of the form ([data-form-status]),
      never inside a field; the fields keep what the customer typed.
-   - contact.html?service=live preselects the service (from the MRKLL LIVE
-     page). */
+   - contact.html?service=mixing (etc.) preselects the service. */
 (function () {
   "use strict";
 
@@ -27,24 +24,17 @@
     instagram: "a valid Instagram handle",
     service: "a service",
     description: "a project description (10+ characters)",
-    message: "a few words about you and your music (10+ characters)",
     tracks: "a number of tracks between 1 and 100",
     deadline: "a deadline from today on",
     links: "valid links (https://…), up to 5",
-    link1: "a valid music link (starting with https://)",
-    link2: "a valid second link (starting with https://)",
     budget: "a budget range",
     notes: "shorter notes",
     consent: "your confirmation that you have read the privacy notice (tick the box)",
-    role: "your main role",
-    genre: "your genre or sound",
-    phone: "a valid phone number",
-    city: "your city or country",
   };
 
   // Every link field must be a link the customer typed: never a value left
   // by the browser that points at this website (a Preview or /admin page).
-  var LINK_FIELDS = ["link1", "link2", "links"];
+  var LINK_FIELDS = ["links"];
 
   Array.prototype.forEach.call(document.querySelectorAll("form[data-inquiry-form]"), setup);
 
@@ -54,15 +44,6 @@
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
   }
 
-  function longDate(iso) {
-    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
-    if (!m) return iso || "";
-    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-    try {
-      return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-    } catch (e) { return iso; }
-  }
-
   function isLink(text) {
     return /^https?:\/\/[^\s/$.?#][^\s]*$/i.test(text);
   }
@@ -70,7 +51,6 @@
   function setup(form) {
     var status = form.querySelector("[data-form-status]");
     var button = form.querySelector('button[type="submit"]');
-    var kind = form.getAttribute("data-kind") || "contact";
     if (!wa || !status) return;
 
     if (form.elements.deadline) form.elements.deadline.setAttribute("min", today());
@@ -82,7 +62,7 @@
       if (el && el.value && el.value.indexOf(window.location.host) >= 0) el.value = "";
     });
 
-    // contact.html?service=live → "Live performance" preselected.
+    // contact.html?service=mixing → "Mixing" preselected.
     try {
       var wanted = new URLSearchParams(window.location.search).get("service");
       var select = form.elements.service;
@@ -90,6 +70,12 @@
         Array.prototype.forEach.call(select.options, function (o) { if (o.value === wanted) select.value = wanted; });
       }
     } catch (e) { /* old browsers: nothing preselected */ }
+
+    // contact.html?service=recording&package=pro (from the Recording
+    // calendar: another date or time) keeps the package in the message.
+    var PACKAGES = { starter: "Recording Starter", pro: "Recording Pro", legend: "Recording Legend" };
+    var fromPackage = "";
+    try { fromPackage = PACKAGES[new URLSearchParams(window.location.search).get("package")] || ""; } catch (e) { /* none */ }
 
     var send = wa.createWhatsAppFlow({ button: button, status: status, form: form });
 
@@ -125,8 +111,7 @@
     }
 
     function links() {
-      if (form.elements.links) return value("links").split(/\s+/).filter(Boolean);
-      return [value("link1"), value("link2")].filter(Boolean);
+      return value("links").split(/\s+/).filter(Boolean);
     }
 
     function invalid() {
@@ -135,50 +120,47 @@
         var list = links();
         if ((list.length > 5 || list.some(function (l) { return !isLink(l); })) && bad.indexOf("links") < 0) bad.push("links");
       }
-      ["link1", "link2"].forEach(function (n) {
-        var v = value(n);
-        if (v && !isLink(v) && bad.indexOf(n) < 0) bad.push(n);
-      });
       var deadline = value("deadline");
       if (deadline && deadline < today() && bad.indexOf("deadline") < 0) bad.push("deadline");
       return bad;
     }
 
-    // The [label, value] lines of the message and of the on-page summary.
+    // What the customer is writing about, as part of a sentence.
+    var ABOUT = {
+      recording: "a recording session", rental: "renting the studio", mixing: "mixing",
+      mastering: "mastering", mixmaster: "mixing and mastering", content: "content creation",
+      records: "MRKLL Records services", clothing: "MRKLL Clothing", press: "a press request",
+    };
+
+    // The optional details, as [label, value] (empty ones left out).
     function details() {
-      var rows = [];
-      if (kind === "records") {
-        rows.push(["Name", value("name")], ["Email", value("email")], ["Role", chosen("role")], ["Genre", value("genre")],
-          ["Phone", value("phone")], ["City", value("city")], ["Music now", chosen("stage")]);
-      } else {
-        rows.push(["Name", value("name")], ["Email", value("email")], ["Artist / Company", value("artist")],
-          ["Instagram", value("instagram")], ["Service", chosen("service")], ["Tracks", value("tracks")],
-          ["Deadline", value("deadline") ? longDate(value("deadline")) : ""], ["Budget", chosen("budget")]);
-      }
-      return rows.filter(function (r) { return r[1]; });
+      return [["Package", value("service") === "recording" ? fromPackage : ""], ["Artist / company", value("artist")], ["Instagram", value("instagram")],
+        ["Number of tracks", value("tracks")], ["Deadline", value("deadline") ? wa.longDate(value("deadline")) : ""],
+        ["Budget", chosen("budget")]].filter(function (r) { return r[1]; });
     }
 
+    // The enquiry as a WhatsApp message: the customer's own description
+    // first, then the details they gave (also used for the change check).
     function compose() {
+      var service = value("service");
+      var about = ABOUT[service] || (service && service !== "other" ? chosen("service").toLowerCase() : "");
       var list = links();
-      var records = kind === "records";
-      var spec = {
-        greeting: records ? "Hello MRKLL Records, I would like to introduce myself and my music:" : "Hello MRKLL, I would like to get in touch about the following:",
-        heading: records ? "Records submission" : "Enquiry",
-        title: records ? (chosen("role") || "Artist") : (chosen("service") || "General enquiry"),
-        details: details(),
-        texts: [[records ? "About me and my music" : "Project description", records ? value("message") : value("description")],
-          [list.length > 1 ? "Links" : "Link", list.join("\n")]],
-        notes: value("notes"),
-        closing: "Sent from the " + (records ? "Records" : "Contact") + " page of the MRKLL website.",
-      };
-      return wa.message(spec);
+      return wa.letter({
+        opening: about ? "Hi MRKLL! I'm getting in touch about " + about + "." : "Hi MRKLL! I'm getting in touch with a question.",
+        body: value("description"),
+        facts: { heading: "A few details", rows: details() },
+        texts: [[list.length > 1 ? "Links" : "Link", list.join("\n")], ["Notes", value("notes"), wa.MAX_NOTES]],
+        closing: "Thanks, I look forward to hearing from you.",
+        name: value("name"),
+        contact: [value("email")],
+      });
     }
 
     function summary() {
-      var rows = details().slice(0, kind === "records" ? 3 : 5);
+      var rows = [["Name", value("name")], ["Email", value("email")], ["Service", chosen("service")]].concat(details().slice(0, 2));
       var list = links();
       if (list.length) rows.push([list.length > 1 ? "Links" : "Link", list.join(" · ")]);
-      return rows;
+      return rows.filter(function (r) { return r[1]; });
     }
 
     form.addEventListener("submit", function (event) {

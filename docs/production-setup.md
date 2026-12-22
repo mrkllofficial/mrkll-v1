@@ -53,57 +53,62 @@ or mix_orders.
 
 ## 2. Vercel Production variables (set by MRKLL in Vercel, never in chat)
 
-Submission channels of the public site (since the WhatsApp-only
-correction):
+Submission architecture of the public site (final): the website **sends
+no e-mail and stores no enquiry**. Customers send everything themselves.
 
-| Form | Channel | Needs Brevo? |
+| What | Page | Channel |
 |---|---|---|
-| Recording session (`checkout.html`) | WhatsApp, sent by the customer | no |
-| Studio Rental (`studio-rental.html`) | WhatsApp, sent by the customer | no |
-| Mixing & Mastering (`order.html`) | WhatsApp, sent by the customer | no |
-| Contact, MRKLL LIVE and venues (`contact.html`) | WhatsApp, sent by the customer | no |
-| Records — artists, producers, beatmakers (`records.html`) | WhatsApp, sent by the customer | no |
-| Clothing reservations (`clothing.html`) | WhatsApp links | no |
-| **Project Request (`booking.html`)** | **e-mail** (team + customer confirmation) | **yes — the only one** |
+| Recording sessions | `checkout.html` | WhatsApp, sent by the customer |
+| Studio Rental | `studio-rental.html` | WhatsApp, sent by the customer |
+| Mixing, Mastering, Mix & Master | `order.html` | WhatsApp, sent by the customer |
+| Studio questions, custom sessions, content creation, Records services, press | `contact.html` | WhatsApp, sent by the customer |
+| Clothing (Bandana, Sweatshirt) | `clothing.html` | WhatsApp links |
+| **Proposals**: MRKLL Records, artists, producers and beatmakers, MRKLL LIVE, venues, creative projects, collaborations | `booking.html` (Request a Project) | **e-mail prepared in the customer's own e-mail app** (`mailto:`), sent by the customer |
 
-The calendars of Recording and Studio Rental read `/api/availability`, so
-the database (section 1) and the Supabase variables are needed for them.
+Where the e-mail recipients are configured: `scripts/site/build.js`,
+constants `PROJECT_MAIL_TO` (today `contact@mrkll.com`, the public address
+already shown on the site) and `PROJECT_MAIL_CC` (empty). Several
+addresses: separate them with commas. Change them, run `npm run site` and
+commit — no Vercel variable is involved. The official WhatsApp number is
+in `js/whatsapp.js` (`DISPLAY_NUMBER`).
+
+**Required for the public site** (the availability calendars of Recording
+and Studio Rental read `/api/availability`, i.e. the database of section 1):
 
 | Variable | Value |
 |---|---|
 | SUPABASE_URL | the URL of the new Production project |
 | SUPABASE_SECRET_KEY | the secret key of the new Production project (never the Staging key) |
-| SITE_URL | https://mrkll.com |
-| BOOKING_IP_SALT | new random value (32+ characters), not the Preview one |
-| BREVO_API_KEY | Brevo API key — needed **only for the Project Request form** (`booking.html`). Without it that one form says honestly that it could not be sent (and offers WhatsApp); every other form works without it |
-| BREVO_SENDER_EMAIL / BREVO_SENDER_NAME | a sender verified in Brevo (default studios@mrkll.com / MRKLL Studios) — Project Request only |
-| STUDIO_NOTIFICATION_EMAIL | the team inbox that receives Project Requests (default studios@mrkll.com) |
 
-`/api/health` reports `ready: false` while `BREVO_API_KEY` is missing (its
-`email` check): that concerns the Project Request only.
+That is all the public site needs. `/api/health` (Preview only; 404 in
+Production) reports `ready: true` with these two and a migrated database.
 
-Staff area only (optional for the public site; without them `/admin` stays
-closed):
+**Staff area only** (optional; without them `/admin` stays closed and the
+public site is unaffected):
 
 | Variable | Value |
 |---|---|
 | ADMIN_USERNAME | the staff user name |
 | ADMIN_PASSWORD_HASH | scrypt hash made with `node scripts/admin-password.js` on MRKLL's own computer, of a new password |
 | ADMIN_SESSION_SECRET | new random value (32+ characters) |
+| SITE_URL | https://mrkll.com (used by the staff area) |
 
-Leave **unset** in Production: `ONLINE_PAYMENTS`, all `STRIPE_*`,
-`INQUIRY_STORAGE` (CRM off), `MIX_UPLOAD_PORTAL` (upload portal off),
-`ORDER_LINK_SECRET` (used only by the upload portal; `/api/health` lists it
-under `mixOrders`, which does not affect `ready`), `GOOGLE_*`,
-`DRIVE_POC_ENABLED`, `AUDIO_WORKER_TOKEN`. Remove
-`ADMIN_ALLOWED_EMAILS` if it is still there (no longer used).
-`INQUIRY_NOTIFICATION_EMAIL` is no longer used by the public site (the
-Contact and Records forms go to WhatsApp); it can stay unset.
+**Not needed — leave unset** in Production: `BREVO_API_KEY`,
+`BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`, `STUDIO_NOTIFICATION_EMAIL`,
+`INQUIRY_NOTIFICATION_EMAIL`, `BOOKING_IP_SALT`, `ONLINE_PAYMENTS`, all
+`STRIPE_*`, `INQUIRY_STORAGE`, `MIX_UPLOAD_PORTAL`, `ORDER_LINK_SECRET`,
+`GOOGLE_*`, `DRIVE_POC_ENABLED`, `AUDIO_WORKER_TOKEN`,
+`ADMIN_ALLOWED_EMAILS`. Keeping `BREVO_API_KEY` unset also keeps the
+legacy server e-mail endpoints (`/api/contact`, no longer used by any
+page) unable to send anything.
 
 ## 3. Order of the remaining phases
 
-D. Preview variables → E. real tests on the authenticated Preview (one real
-Project Request e-mail through Brevo; each WhatsApp form opened on a phone
-and sent to the official number; admin) → F. Production database (section 1) →
-G. Production variables (section 2) → H. merge into master and Production
-deploy (separate authorization) → I. final checks on mrkll.com.
+A. MRKLL approves the privacy notice (docs/drafts) and supplies the legal
+details → B. the approved notice and the legal notice are published on the
+development branch → C. a last look at the Preview on a phone (one
+WhatsApp message to the official number, one Request a Project e-mail) →
+D. Production database (section 1) → E. Production variables (section 2:
+only `SUPABASE_URL` and `SUPABASE_SECRET_KEY` for the public site) →
+F. merge into master and Production deploy (separate authorization) →
+G. final checks on mrkll.com.

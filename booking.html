@@ -5,15 +5,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Request a Project | MRKLL Studios</title>
-<meta name="description" content="Request a project at MRKLL: mixing, mastering, content creation and custom recording sessions. Send it online — we reply personally.">
+<title>Request a Project | MRKLL</title>
+<meta name="description" content="Propose a project to MRKLL: Records, artists and producers, MRKLL LIVE, venues and collaborations. We prepare the e-mail; you send it from your own e-mail app.">
 <link rel="canonical" href="https://mrkll.com/booking.html">
 <meta name="theme-color" content="#050505">
 <meta name="color-scheme" content="dark">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MRKLL">
-<meta property="og:title" content="Request a Project | MRKLL Studios">
-<meta property="og:description" content="Request a project at MRKLL: mixing, mastering, content creation and custom recording sessions. Send it online — we reply personally.">
+<meta property="og:title" content="Request a Project | MRKLL">
+<meta property="og:description" content="Propose a project to MRKLL: Records, artists and producers, MRKLL LIVE, venues and collaborations. We prepare the e-mail; you send it from your own e-mail app.">
 <meta property="og:url" content="https://mrkll.com/booking.html">
 <meta property="og:image" content="https://mrkll.com/images/opt/og-mrkll.jpg">
 <meta property="og:image:width" content="1200">
@@ -55,99 +55,104 @@
 </header>
 
 <main id="main">
+<!-- The one form for proposals (Records, artists, producers and
+     beatmakers, MRKLL LIVE, venues, creative projects, collaborations).
+     It prepares an e-mail in the visitor's own e-mail app
+     (js/project-request.js): the website sends and stores nothing.
+     Sessions, rentals, mixing, mastering and clothing go on WhatsApp. -->
 <section class="hero hero--compact">
   <div class="container hero-content">
-    <p class="eyebrow">Studios · Request</p>
+    <p class="eyebrow">MRKLL · Proposals</p>
     <h1>Request a <span class="accent">project.</span></h1>
-    <p class="lead">A recording session on the date you need, mixing, mastering or content creation — tell us what you're making, send your request and we'll reply personally.</p>
-    <p class="small">Want to see the open dates? <a class="inline-link" href="recording.html#packages">Choose a session from the calendar</a>. A request is not a booking until we confirm it. Want the room without an engineer? <a class="inline-link" href="studio-rental.html">Rent the studio</a>. Mixing or mastering of a track? <a class="inline-link" href="mixing.html#order">Request it here</a>.</p>
+    <p class="lead">MRKLL Records, artist and producer collaborations, MRKLL LIVE, venues and creative projects — tell us what you have in mind. We prepare the e-mail for you; you send it from your own e-mail app and we reply personally.</p>
+    <p class="small">Booking a session, renting the studio or ordering a mix? Those go on WhatsApp: <a class="inline-link" href="recording.html#packages">recording sessions</a>, <a class="inline-link" href="studio-rental.html">studio rental</a>, <a class="inline-link" href="mixing.html#order">mixing and mastering</a> or <a class="inline-link" href="contact.html#contactForm">any other studio question</a>.</p>
   </div>
 </section>
 
 <section class="section section--tight section--line" aria-labelledby="form-title">
   <div class="container request-layout">
-    <form class="form booking-form" id="bookingRequestForm" method="post" novalidate>
+    <form class="form booking-form" id="projectForm" data-project-form data-mail-to="contact@mrkll.com" data-mail-cc="" novalidate>
       <h2 id="form-title" class="h3">Your project</h2>
 
       <div class="form-grid">
         <div class="field">
-          <label for="bf-name">Full name</label>
-          <input type="text" id="bf-name" name="name" autocomplete="name" minlength="2" maxlength="100" required>
+          <label for="pr-name">Full name</label>
+          <input type="text" id="pr-name" name="name" autocomplete="name" minlength="2" maxlength="100" required>
         </div>
         <div class="field">
-          <label for="bf-email">Email</label>
-          <input type="email" id="bf-email" name="email" autocomplete="email" maxlength="254" required>
+          <label for="pr-email">Email</label>
+          <input type="email" id="pr-email" name="email" autocomplete="email" maxlength="254" required>
         </div>
         <div class="field">
-          <label for="bf-phone">Phone <span class="optional">(optional)</span></label>
-          <input type="tel" id="bf-phone" name="phone" autocomplete="tel" maxlength="30">
+          <label for="pr-phone">Phone <span class="optional">(optional)</span></label>
+          <input type="tel" id="pr-phone" name="phone" autocomplete="tel" maxlength="30" pattern="[0-9\+\(\)\. \-]{6,30}">
         </div>
         <div class="field">
-          <label for="bf-service">Service</label>
-          <select id="bf-service" name="service" required>
-            <option value="">Select a service</option>
-            <option value="recording">Recording session</option>
-            <option value="mixing">Mixing / mastering — EP, album or special request</option>
-            <option value="content">Content creation</option>
-            <option value="other">Another project</option>
-          </select>
-        </div>
-        <div class="field" id="bf-offer-field" hidden>
-          <label for="bf-offer">Option</label>
-          <select id="bf-offer" name="offer">
-            <option value="starter" data-for="recording">Starter · 2 hours · €64.89</option>
-            <option value="pro" data-for="recording">Pro · 4 hours · €119.89</option>
-            <option value="legend" data-for="recording">Legend · 6 hours · €169.89</option>
-            <option value="custom" data-for="recording">Custom session (full day, EP, album…)</option>
+          <label for="pr-category">Your project is</label>
+          <select id="pr-category" name="category" required>
+            <option value="">Choose…</option>
+            <option value="records">A proposal for MRKLL Records</option>
+            <option value="artist">An artist submission or collaboration</option>
+            <option value="producer">A producer or beatmaker collaboration</option>
+            <option value="live">A proposal for MRKLL LIVE</option>
+            <option value="venue">A venue enquiry</option>
+            <option value="creative">A creative project</option>
+            <option value="collaboration">A collaboration</option>
+            <option value="other">Something else</option>
           </select>
         </div>
         <div class="field">
-          <label for="bf-type">Project type</label>
-          <select id="bf-type" name="projectType">
-            <option>Single</option>
-            <option>EP</option>
-            <option>Album</option>
-            <option>Podcast</option>
-            <option>Video Content</option>
-            <option>Other</option>
-          </select>
+          <label for="pr-organisation">Artist, project or company <span class="optional">(optional)</span></label>
+          <input type="text" id="pr-organisation" name="organisation" autocomplete="organization" maxlength="120">
         </div>
         <div class="field">
-          <label for="bf-date">Preferred date <span class="optional">(optional)</span></label>
-          <input type="date" id="bf-date" name="preferredDate">
-        </div>
-        <div class="field">
-          <label for="bf-time">Preferred time <span class="optional">(optional)</span></label>
-          <input type="time" id="bf-time" name="preferredTime">
+          <label for="pr-city">City <span class="optional">(optional)</span></label>
+          <input type="text" id="pr-city" name="city" autocomplete="address-level2" maxlength="100">
         </div>
         <div class="field span-2">
-          <label for="bf-message">Project details</label>
-          <textarea id="bf-message" name="message" rows="6" placeholder="Tell us about the music, your goals, references and timing." minlength="10" maxlength="1000" required></textarea>
+          <label for="pr-subject">Subject</label>
+          <input type="text" id="pr-subject" name="subject" maxlength="150" required placeholder="e.g. Live showcase in May, new single, venue partnership">
+        </div>
+        <div class="field span-2">
+          <label for="pr-description">Your project</label>
+          <textarea id="pr-description" name="description" rows="8" minlength="20" maxlength="3000" required placeholder="Who you are, what you have in mind, what you would like from MRKLL."></textarea>
+        </div>
+        <div class="field span-2">
+          <label for="pr-links">Links <span class="optional">(optional — music, videos, portfolio; one per line, up to 5)</span></label>
+          <textarea id="pr-links" name="links" rows="3" maxlength="1000" autocomplete="off" placeholder="https://"></textarea>
+        </div>
+        <div class="field">
+          <label for="pr-timing">Timing <span class="optional">(optional)</span></label>
+          <input type="text" id="pr-timing" name="timing" maxlength="120" placeholder="e.g. May 2027, flexible">
+        </div>
+        <div class="field span-2">
+          <label for="pr-notes">Additional information <span class="optional">(optional)</span></label>
+          <textarea id="pr-notes" name="notes" rows="3" maxlength="1000"></textarea>
         </div>
       </div>
 
       <!-- Anti-spam field: invisible to people, filled in by bots. -->
       <div class="form-trap" aria-hidden="true">
-        <label for="bf-website">Website</label>
-        <input type="text" id="bf-website" name="website" tabindex="-1" autocomplete="off">
+        <label for="pr-website">Website</label>
+        <input type="text" id="pr-website" name="website" tabindex="-1" autocomplete="off">
       </div>
 
       <div class="form-actions">
-        <button type="submit" class="btn btn--primary" data-wa-request>Send Request</button>
-        <p class="form-note">We only use your details to answer this request. <a class="inline-link" href="privacy.html">Privacy notice</a>.</p>
+        <button type="submit" class="btn btn--primary">Prepare my email</button>
+        <p class="form-note">Your e-mail app opens with the message written out; nothing is sent until you press Send there. <a class="inline-link" href="privacy.html">Privacy notice</a>.</p>
       </div>
-      <div class="form-status" id="bookingFormStatus" role="status" aria-live="polite"></div>
+      <div class="form-status" id="projectFormStatus" data-form-status role="status" aria-live="polite"></div>
     </form>
 
     <aside class="aside-card" aria-labelledby="next-title">
       <p class="eyebrow">What happens next</p>
-      <h2 id="next-title" class="h3">A personal reply, not an automated quote.</h2>
+      <h2 id="next-title" class="h3">A personal reply, not an automated answer.</h2>
       <ol class="steps">
-        <li class="step"><p><strong>You send it.</strong> The MRKLL team receives your request by e-mail, and you receive a confirmation with a summary of what you sent.</p></li>
-        <li class="step"><p><strong>We agree the details.</strong> Scope, files, dates and price are confirmed with you personally. Nothing is reserved until we confirm it.</p></li>
-        <li class="step"><p><strong>Nothing to pay online.</strong> No payment is taken on this website.</p></li>
+        <li class="step"><p><strong>You send it.</strong> “Prepare my email” opens your e-mail app with the message to contact@mrkll.com. Review it and press Send.</p></li>
+        <li class="step"><p><strong>We read it.</strong> The MRKLL team reads every proposal and replies to you personally when there is a fit.</p></li>
+        <li class="step"><p><strong>Nothing is agreed yet.</strong> Sending a proposal creates no commitment for you or for MRKLL.</p></li>
       </ol>
-      <p class="small">Prefer email? Write to <a class="inline-link" href="mailto:contact@mrkll.com">contact@mrkll.com</a>.</p>
+      <p class="small">No e-mail app on this device? After “Prepare my email”, copy the address, the subject and the message, and send them from any e-mail account.</p>
     </aside>
   </div>
 </section>
@@ -222,7 +227,6 @@
 
 <script src="js/site-config.js"></script>
 <script src="js/main.js"></script>
-<script src="js/whatsapp.js"></script>
-<script src="js/booking-form.js"></script>
+<script src="js/project-request.js"></script>
 </body>
 </html>

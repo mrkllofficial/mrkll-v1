@@ -57,6 +57,15 @@ test("health: missing variables are named, database not attempted", async () => 
   assert.equal(called, false);
 });
 
+test("health: the public site is ready with Supabase alone — no Brevo, Stripe, SITE_URL or salt", async () => {
+  const env = { VERCEL_ENV: "preview", SUPABASE_URL: GOOD_ENV.SUPABASE_URL, SUPABASE_SECRET_KEY: GOOD_ENV.SUPABASE_SECRET_KEY };
+  const r = await invoke(createHealthHandler({ env, getRepository: () => repo() }), {});
+  assert.equal(r.json.ready, true);
+  assert.equal(r.json.checks.email.ok, false);
+  assert.equal(r.json.checks.stripe.ok, false);
+  assert.equal(r.json.checks.holdLimits.ok, false);
+});
+
 test("health: wrong key types and live Stripe keys are reported, not echoed", async () => {
   const env = { ...GOOD_ENV, SUPABASE_SECRET_KEY: "sb_publishable_zzz", STRIPE_SECRET_KEY: "sk_live_zzz" };
   const r = await invoke(createHealthHandler({ env, getRepository: () => repo() }), {});

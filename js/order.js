@@ -91,30 +91,24 @@
     ];
   }
 
-  // The complete order request, written out for WhatsApp, with its reference.
-  function spec(ref) {
+  // The order as a WhatsApp message: a short introduction, the order
+  // details as a list, and the customer's notes (also used for the change
+  // check).
+  function compose() {
     var f = form.elements;
-    var name = f.name.value, email = f.email.value, phone = f.phone.value;
-    var artist = f.artistName ? f.artistName.value : "", track = f.trackTitle.value, notes = f.notes ? f.notes.value : "";
-    return {
-      title: "Mixing & Mastering",
-      reference: ref || wa.PENDING_REF,
-      details: [
-        ["Service", service.name],
-        ["Tracks", "1"],
-        ["Artist", artist],
-        ["Track title", track],
+    return wa.letter({
+      opening: "Hi MRKLL! I'd like to order " + service.name + " for one track.",
+      facts: { heading: "My order", rows: [
+        ["Artist", f.artistName ? f.artistName.value : ""],
+        ["Track title", f.trackTitle.value],
         ["Estimated time", service.time],
-      ],
-      price: wa.priceLines(total, vat),
-      contact: [["Name", name], ["Email", email], ["Phone", phone]],
-      notes: notes,
-    };
-  }
-
-  // The same request as the WhatsApp message (also used for the change check).
-  function compose(ref) {
-    return wa.message(spec(ref));
+        ["Price", wa.priceSentence(total, vat)],
+      ] },
+      texts: [["Notes", f.notes ? f.notes.value : "", wa.MAX_NOTES]],
+      closing: "I understand the order is confirmed by you personally before any work starts. How would you like me to send the files? Thanks!",
+      name: f.name.value,
+      contact: [f.email.value, f.phone.value],
+    });
   }
 
   var register = wa.createWhatsAppFlow({ button: $("orderPay"), status: $("orderStatus"), form: form });
@@ -129,6 +123,6 @@
       return;
     }
     mark([]);
-    register({ kind: "mix", serviceId: serviceId, variant: wa.clean(form.elements.trackTitle.value).toLowerCase(), summary: summary, spec: spec, compose: compose });
+    register({ kind: "mix", serviceId: serviceId, variant: wa.clean(form.elements.trackTitle.value).toLowerCase(), summary: summary, compose: compose });
   });
 })();
