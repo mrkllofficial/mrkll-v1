@@ -1,15 +1,17 @@
-# Production setup — separate database and Vercel variables (PLAN, not executed)
+# Production setup — separate database and Vercel variables
 
-Status: prepared on 2026-12-21, **nothing executed**. Every step below needs
+Status: database tooling ready on 2026-12-23 (protected workflow, not yet
+run). **Nothing has been executed on Production.** Every step below needs
 MRKLL's explicit authorization, one phase at a time. Production is a **new,
-separate Supabase project**. The Staging project is never
-copied: no test bookings, requests or orders go to Production.
+separate Supabase project**. The Staging project is never copied: no test
+bookings, requests or orders go to Production.
 
-## 1. Database: what to apply, in this order
+## 1. Database
 
-Run on an empty Production project, each file in one transaction, stopping
-at the first error. Migration 14 (`20261223000000_inquiries_clients.sql`,
-CRM) is **excluded**.
+### What is applied, in this order, and why
+
+The plan is `supabase/deploy/production-plan.json` (SHA-256
+`8fb68d88f49faeaf394da074c1a208b98fd6e69fe8da00acde0b7d6be29c36fe`); the workflow accepts nothing else.
 
 | # | File | SHA-256 |
 |---|---|---|
@@ -27,31 +29,114 @@ CRM) is **excluded**.
 | 12 | supabase/migrations/20261221000000_final_catalogue.sql | e381c1c804ca472a08cd4413c3bac8f616e6b42a19e2cb851888de5b41f0bb1f |
 | 13 | supabase/migrations/20261222000000_recording_progressive_prices.sql | ba06346a03f69656b76cd6d0c158f0a12c61b247d9beb7569ddc84faab751639 |
 | 14 | supabase/migrations/20261224000000_mix_bundle_prices.sql (migration 15) | 93d7c0cc4cf804424167985e85907ab00adf9a177af356a60c9ff509366aa909 |
-| 15 | supabase/seed.sql (first run only; refuses to run twice) | 87caa4186e09befb150a3a379a09902031041ad68edd51d91c28b2c0c8478724 |
-| 16 | supabase/holidays.sql | 0717d14b7bf117bcdd10bf60c143d31c0aac0f32892af164af3795201a8723ce |
-| 17 | supabase/cron.sql (needs pg_cron enabled first) | bd8c122a78a9a6902a7d9950087d2db4f40e262fcb66335de74dc2802cb9627c |
-| — | supabase/status.sql (read-only check afterwards) | — |
+| 15 | supabase/seed.sql (configuration: settings, opening hours, packages; first run only) | 87caa4186e09befb150a3a379a09902031041ad68edd51d91c28b2c0c8478724 |
+| 16 | supabase/holidays.sql (public holidays 2026–2027: studio closed) | 0717d14b7bf117bcdd10bf60c143d31c0aac0f32892af164af3795201a8723ce |
 
-Checked locally (PostgreSQL, fresh database, files 1–16 in this order): the
-catalogue ends at Starter 6489, Pro 11989, Legend 16989 cents and the mix
-services at 4989 / 8989 / 14389 / 12989 / 17989. `public.inquiries` does not
-exist. The whole test suite passes in this state (see the report).
+- **1–13**: the schema, security (RLS, no access for anon/authenticated),
+  availability, booking requests, Mix & Master orders and the price history
+  exactly as on Staging. Later files depend on earlier ones, so none is
+  skipped.
+- **14 — migration 15** (`20261224000000_mix_bundle_prices.sql`): sets the
+  approved Mix + Master prices (€129.89 / €179.89). **Needed** because staff
+  confirm a Mix & Master request against `mix_services.gross_cents`
+  (`mix_confirm_request` refuses any other total): without it the database
+  would hold €158.89 / €198.89 while the site shows the new prices.
+- **15 — seed.sql**: studio settings, opening hours, Recording packages and
+  their start times. **Needed**: without it the calendars have nothing to
+  show. Refuses to run twice.
+- **16 — holidays.sql**: Spanish, Catalan and Barcelona public holidays
+  until the end of 2027 (studio closed). **Needed**: otherwise the calendars
+  would offer holiday dates.
 
-Procedure — MRKLL chooses one (both protected, neither bypasses anything):
-- **A. Protected workflow (recommended):** a copy of the Staging workflow
-  for a GitHub environment `supabase-production`, with MRKLL as the required
-  reviewer, its own secrets (`PRODUCTION_DB_*`), the same SHA-256 checks and
-  an explicit refusal of migration 14. To be written and reviewed only after
-  authorization. MRKLL creates the environment and the secrets in GitHub;
-  they are never pasted in chat.
-- **B. Supabase SQL Editor, by MRKLL:** paste files 1–17 one at a time in
-  the order above, comparing each SHA-256 first, then run `status.sql`.
+**Excluded:**
 
-After the database: `status.sql` must show migrations 1–13 APPLIED, 14 NOT
-APPLIED, catalogue 6489/11989/16989, Mix & Master prices CATALOGUE (migration
-15 applied; "MIGRATION 12" means it is still missing), holidays loaded, cron job
-`mrkll-expire-stale-holds` present, and no row in bookings, booking_requests
-or mix_orders.
+| File | SHA-256 | Why |
+|---|---|---|
+| supabase/migrations/20261223000000_inquiries_clients.sql (migration 14, CRM) | 7c05bcecedf9e9d7c53857a383cb412128c15b18802589af1b1fdfe45824d212 | Not used by the public site (enquiries go by WhatsApp and the customer's own e-mail). The validator, the runner and the tests refuse it. |
+| supabase/cron.sql | bd8c122a78a9a6902a7d9950087d2db4f40e262fcb66335de74dc2802cb9627c | Its two jobs only release and clean up payment holds, which exist only with online payments — disabled (`create-checkout-session` refuses every request). It also needs the pg_cron extension. Apply it later only if online payments are ever enabled. |
+
+Checked locally (PostgreSQL 16 set up like a new Supabase project, files
+1–16 in this order, `bash scripts/test-production-runner.sh`): Recording
+6489 / 11989 / 16989 cents, Mix & Master 8989 / 14389 / 4989 / 12989 /
+17989, every security check OK, migration 14 NOT APPLIED, no booking,
+request or order, RLS on every table.
+
+### How: the protected workflow
+
+`.github/workflows/supabase-production-setup.yml`, separate from Staging in
+every respect: its own request file (`supabase/deploy/production-request.json`),
+its own GitHub environment (`supabase-production`, own secrets, own
+reviewer), its own scripts (`scripts/migrations/validate-production.js`,
+`scripts/migrations/apply-production.sh`). The Staging workflow, its
+request file and its environment never read any of them, and the Staging
+validator refuses target "production".
+
+A run starts only when `supabase/deploy/production-request.json` is pushed
+to `claude/elegant-hawking-oukftc`. The request names an **action**, never a
+SQL file:
+
+| Action | What happens |
+|---|---|
+| `preflight` | read-only: connection, Supabase roles present, schema `public` empty. Nothing is written. |
+| `setup` | the same checks — a database that already holds any table (Staging, or a second run) is **refused before anything runs** — then the 16 files in order, each in its own transaction, stopping at the first error; then `status.sql` (read-only) must show the expected final state. |
+| `status` | read-only: `status.sql` and the expected state. |
+
+1. **validate** (no secrets, no database): request format, the plan and every
+   SHA-256, migration 14 and cron.sql absent, and the `supabase-production`
+   environment must have a required reviewer and exactly this branch as
+   deployment branch (otherwise the run stops: fails closed). The job
+   summary lists every file and hash.
+2. **apply**: GitHub **waits for MRKLL's approval** ("Review deployments").
+   Nothing connects to the database before it.
+
+Connection data are read only from the environment's **secrets** (masked
+in every log); host, user and project ref are masked again by the runner
+and psql output is sanitised. No connection string is ever built.
+
+If `setup` stops at a file: that file's transaction is rolled back, the
+summary names the files already applied. The project is new and unused:
+tell the developer; the safe fix is to delete that Supabase project, create
+a new one and run `setup` again (the workflow refuses a non-empty database).
+
+### MRKLL's steps (credentials never in chat)
+
+**A. Supabase — create the Production project**
+1. supabase.com → **New project**, in the MRKLL organization. Name e.g.
+   `mrkll-production`; region in the EU (the same as Staging is fine).
+2. Database password: let Supabase generate a strong one and keep it in
+   your password manager only.
+3. Do **not** enable pg_cron or other extensions, and create no table: the
+   database must stay empty until the workflow runs.
+4. Note, for step B: the **project ref** (Project Settings → General), and
+   from **Connect → Session pooler**: host (`aws-0-<region>.pooler.supabase.com`
+   or similar), port `5432`, database `postgres`, user `postgres.<project ref>`.
+
+**B. GitHub — the protected environment**
+1. Repository → Settings → **Environments** → New environment, name exactly
+   `supabase-production`.
+2. **Required reviewers**: tick it and add your own account. Leave
+   "Prevent self-review" unticked (otherwise nobody could approve).
+3. **Deployment branches and tags** → "Selected branches and tags" → add
+   exactly `claude/elegant-hawking-oukftc` (nothing else).
+4. **Environment secrets** (not repository secrets, not variables), names
+   exactly:
+
+| Secret | Value |
+|---|---|
+| PRODUCTION_PROJECT_REF | the project ref (20 letters) |
+| PRODUCTION_DB_HOST | the session pooler host |
+| PRODUCTION_DB_PORT | 5432 |
+| PRODUCTION_DB_NAME | postgres |
+| PRODUCTION_DB_USER | postgres.<project ref> |
+| PRODUCTION_DB_PASSWORD | the database password |
+
+**C. The runs (each one after your go-ahead, each one approved by you)**
+1. Developer pushes the request `preflight` → Actions → "Supabase production
+   setup" → read the validate summary → **Review deployments → Approve**.
+   Expected: "preflight OK — nothing was written".
+2. Developer pushes the request `setup` → read the 16 files and hashes in
+   the summary → approve. Expected: "setup OK", the status table with
+   CATALOGUE prices and migration 14 NOT APPLIED.
 
 ## 2. Vercel Production variables (set by MRKLL in Vercel, never in chat)
 
@@ -79,8 +164,11 @@ and Studio Rental read `/api/availability`, i.e. the database of section 1):
 
 | Variable | Value |
 |---|---|
-| SUPABASE_URL | the URL of the new Production project |
-| SUPABASE_SECRET_KEY | the secret key of the new Production project (never the Staging key) |
+| SUPABASE_URL | the URL of the new Production project: `https://<project ref>.supabase.co` (Project Settings → Data API) |
+| SUPABASE_SECRET_KEY | the secret key of the new Production project (Project Settings → API Keys → Secret keys; never the Staging key) |
+
+Set them in Vercel → Project → Settings → Environment Variables with the
+**Production** environment only ticked (Preview keeps using Staging).
 
 That is all the public site needs. `/api/health` (Preview only; 404 in
 Production) reports `ready: true` with these two and a migrated database.
@@ -106,11 +194,12 @@ page) unable to send anything.
 
 ## 3. Order of the remaining phases
 
-A. MRKLL approves the privacy notice (docs/drafts) and supplies the legal
-details → B. the approved notice and the legal notice are published on the
-development branch → C. a last look at the Preview on a phone (one
-WhatsApp message to the official number, one Request a Project e-mail) →
-D. Production database (section 1) → E. Production variables (section 2:
+A. Privacy notice: `privacy.html` now describes the site as it works
+(WhatsApp and the visitor's own e-mail app, nothing stored by the forms, no
+e-mail sent by the site, no e-mail service). By MRKLL's decision it names
+MRKLL, Barcelona and the public contact address only, with no further
+business details → B. a last look at the Preview → C. Production database
+(section 1: preflight, then setup) → D. Production variables (section 2:
 only `SUPABASE_URL` and `SUPABASE_SECRET_KEY` for the public site) →
-F. merge into master and Production deploy (separate authorization) →
-G. final checks on mrkll.com.
+E. merge into master and Production deploy (separate authorization) →
+F. final checks on mrkll.com.

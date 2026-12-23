@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "target": "production",
+  "note": "Ordered setup of the EMPTY MRKLL Production database. Each file is one transaction; the run stops at the first error. Generated from the reviewed files; tests/unit/production-plan.test.js checks every hash.",
+  "excluded": [
+    {
+      "file": "supabase/migrations/20261223000000_inquiries_clients.sql",
+      "why": "Migration 14 (CRM: clients, inquiries, notes, e-mail deliveries): not used by the public site; excluded from Production."
+    },
+    {
+      "file": "supabase/cron.sql",
+      "why": "Only cleans up payment holds, which exist only with online payments (disabled). Needs pg_cron; apply later only if online payments are ever enabled."
+    }
+  ],
+  "steps": [
+    {
+      "file": "supabase/migrations/20261110000000_booking_system.sql",
+      "sha256": "0c975689b0975849d33280cfab2637c66b3594b362b4bc7454a1f1dcbdf56197"
+    },
+    {
+      "file": "supabase/migrations/20261111000000_closed_days.sql",
+      "sha256": "a7ae829fecdc787c2f4f7f6bf877aafd28d5da28d1fa2946f7060dd7648b9e49"
+    },
+    {
+      "file": "supabase/migrations/20261112000000_webhook.sql",
+      "sha256": "bbf4342693db4e30fb31c9ab8208bc5c93cb95be57e11e352b79ea2fc71fdd88"
+    },
+    {
+      "file": "supabase/migrations/20261213000000_occupancy.sql",
+      "sha256": "ee347efe6ef87a862e4336cd23da43d0a723b0251f46598e0a87165233dda86e"
+    },
+    {
+      "file": "supabase/migrations/20261214000000_agenda.sql",
+      "sha256": "d7a7525afc42eba59fd3df20f66db729ba75f7d077e1a2542c2297ac0ca46718"
+    },
+    {
+      "file": "supabase/migrations/20261215000000_mix_orders.sql",
+      "sha256": "dd8b21408a4dd9dc11633ab186e91da7bde17587b0f5063715ee49ac8d22921e"
+    },
+    {
+      "file": "supabase/migrations/20261216000000_mix_portal.sql",
+      "sha256": "1bccd37fb9aa482ba1da416c08bb875e447caeeb94fe8e803eaeef0ee28101f6"
+    },
+    {
+      "file": "supabase/migrations/20261217000000_final_prices.sql",
+      "sha256": "822830996171abdb429d98f36b9517fef10af60ff1d06319c949133a88d767ab"
+    },
+    {
+      "file": "supabase/migrations/20261218000000_booking_requests.sql",
+      "sha256": "47d157a7ee85b805d9eec7cb80653cb19c5c1ed688a432b2396e9a7dc0b9610a"
+    },
+    {
+      "file": "supabase/migrations/20261219000000_mix_manual_orders.sql",
+      "sha256": "cf6e5bc9267e590ccd772417a5e55cb6d100ef3b33e90f3a847ec32327397404"
+    },
+    {
+      "file": "supabase/migrations/20261220000000_vat_inclusive_89.sql",
+      "sha256": "3d121d376fd92378574e10b4c938ceb13826832d039d51352bba793145631284"
+    },
+    {
+      "file": "supabase/migrations/20261221000000_final_catalogue.sql",
+      "sha256": "e381c1c804ca472a08cd4413c3bac8f616e6b42a19e2cb851888de5b41f0bb1f"
+    },
+    {
+      "file": "supabase/migrations/20261222000000_recording_progressive_prices.sql",
+      "sha256": "ba06346a03f69656b76cd6d0c158f0a12c61b247d9beb7569ddc84faab751639"
+    },
+    {
+      "file": "supabase/migrations/20261224000000_mix_bundle_prices.sql",
+      "sha256": "93d7c0cc4cf804424167985e85907ab00adf9a177af356a60c9ff509366aa909"
+    },
+    {
+      "file": "supabase/seed.sql",
+      "sha256": "87caa4186e09befb150a3a379a09902031041ad68edd51d91c28b2c0c8478724"
+    },
+    {
+      "file": "supabase/holidays.sql",
+      "sha256": "0717d14b7bf117bcdd10bf60c143d31c0aac0f32892af164af3795201a8723ce"
+    }
+  ]
+}

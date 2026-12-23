@@ -8,7 +8,7 @@
     "test:unit": "node --test tests/unit/*.test.js && TZ=America/Los_Angeles node --test tests/unit/*.test.js && TZ=Pacific/Kiritimati node --test tests/unit/*.test.js",
     "test:db": "bash scripts/db-test.sh",
     "test:staging": "bash scripts/staging-rehearsal.sh && REHEARSAL_M1_FROM=199b81c bash scripts/staging-rehearsal.sh",
-    "test:migrations": "bash scripts/test-migration-runner.sh",
+    "test:migrations": "bash scripts/test-migration-runner.sh && bash scripts/test-production-runner.sh",
     "images": "python3 scripts/optimize-images.py",
     "site": "node scripts/site/build.js",
     "site:check": "node scripts/site/build.js --check"

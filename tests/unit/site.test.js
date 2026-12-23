@@ -888,17 +888,24 @@ test("Contact: one decorative red speech bubble beside \"Let's talk.\", hidden f
   assert.match(read("css/mrkll.css"), /\.talk-icon \{[^}]*color: var\(--red\);/, "the same red as the accent word");
 });
 
-test("privacy notice: its own page, linked in every footer and from both inquiry forms; version stored with each consent", () => {
+test("privacy notice: its own page, linked in every footer and from the forms; it describes the site as it works", () => {
   const privacy = read("privacy.html");
-  const { PRIVACY_VERSION } = require("../../api/_lib/inquiry");
+  const text = privacy.replace(/<!--[\s\S]*?-->/g, "");
   assert.match(privacy, /<h1>Privacy <span class="accent">notice\.<\/span><\/h1>/);
-  const [y, m, d] = PRIVACY_VERSION.split("-").map(Number);
-  const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  assert.ok(privacy.includes(`Last updated: ${d} ${months[m - 1]} ${y}`), "the date shown = the version stored with each consent");
+  assert.ok(privacy.includes("Last updated: 23 December 2026"));
   for (const topic of ["Who is responsible", "What we collect", "Why we use it", "Who can see it", "How long we keep it", "Your rights", "Cookies"]) {
     assert.ok(privacy.includes(topic), topic);
   }
-  assert.match(privacy, /Art\. 6\(1\)\(a\) GDPR/);
+  // The real channels: WhatsApp and the visitor's own e-mail app; nothing stored, no e-mail sent.
+  assert.match(text, /does not store the details you type into its forms and does not send e-mails/);
+  assert.match(text, /On WhatsApp<\/strong>[\s\S]*Nothing is sent until you press Send in WhatsApp/);
+  assert.match(text, /By e-mail, from your own e-mail app<\/strong>[\s\S]*Nothing is sent until you press Send there/);
+  assert.ok(text.includes(require("../../js/whatsapp").DISPLAY_NUMBER), "the official WhatsApp number");
+  assert.match(text, /Art\. 6\(1\)\(b\) GDPR/);
+  // Nothing the site no longer does, and no extra business details.
+  assert.doesNotMatch(text, /Brevo|confirming that we received|one e-mail confirming|consent, given with the checkbox|coded value|NIF|CIF|S\.L\./);
+  assert.match(text, /MRKLL, Barcelona, Spain\. For anything about your personal data/);
+  assert.match(text, /no longer than 24 months after our last contact/);
   assert.match(privacy, /www\.aepd\.es/);
   assert.doesNotMatch(privacy.replace(/<!--[\s\S]*?-->/g, ""), /certified|certification|fully compliant|ISO 27001/i, "no compliance claims");
   for (const p of PAGES.filter((f) => read(f).includes('class="container footer-base"'))) {

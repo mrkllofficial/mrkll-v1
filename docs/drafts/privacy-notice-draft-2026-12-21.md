@@ -1,7 +1,10 @@
 # DRAFT — Privacy notice (WhatsApp + prepared e-mail) — NOT PUBLISHED
 
-Status: **draft for MRKLL's approval.** Nothing here is live. The published
-notice is still `scripts/site/pages/privacy.html` (version 2026-12-20).
+Status: **superseded on 2026-12-23.** `scripts/site/pages/privacy.html` now
+carries this text, without the business details below (MRKLL's decision:
+MRKLL, Barcelona and the public contact address only) and without naming
+the mailbox provider ("the provider of our e-mail inbox"); retention 24
+months. Kept for the record. Original status: draft for MRKLL's approval.
 After approval, this text replaces the body of `privacy.html` (`npm run
 site`). `docs/` is not deployed (`.vercelignore`).
 
