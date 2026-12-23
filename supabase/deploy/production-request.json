@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "target": "production",
+  "action": "preflight",
+  "plan_sha256": "8fb68d88f49faeaf394da074c1a208b98fd6e69fe8da00acde0b7d6be29c36fe",
+  "request_id": "production-preflight-1",
+  "reason": "Read-only check of the new, empty Production project before the setup"
+}
