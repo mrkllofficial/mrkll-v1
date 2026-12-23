@@ -110,7 +110,7 @@ test("Mixing & Mastering orders against the real database", { skip: !DB_URL && "
     assert.equal(bv.options.idempotencyKey, `mix-order-${bv.id}`);
     assert.equal(bv.row.status, "pending_payment");
     assert.equal(bv.row.total_cents, 8989);
-    for (const [service, total] of [["mix-stems", 14389], ["master", 4989], ["mixmaster-bv", 15889], ["mixmaster-stems", 19889]]) {
+    for (const [service, total] of [["mix-stems", 14389], ["master", 4989], ["mixmaster-bv", 12989], ["mixmaster-stems", 17989]]) {
       const o = await order(service);
       assert.equal(o.row.total_cents, total, service);
       assert.equal(o.params.line_items.reduce((a, l) => a + l.price_data.unit_amount, 0), total, `${service}: Stripe total = order total`);

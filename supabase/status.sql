@@ -138,8 +138,11 @@ rows(n, step, status, detail) as (
          case when not exists (select 1 from information_schema.columns
                                 where table_schema = 'public' and table_name = 'mix_services' and column_name = 'gross_cents') then 'n/a'
               when (xpath('/row/v/text()', query_to_xml($q$select string_agg(id || '=' || gross_cents || '/' || net_cents, ',' order by id) as v from public.mix_services$q$, false, true, '')))[1]::text
-                   = 'master=4989/4123,mix-bv=8989/7429,mix-stems=14389/11892,mixmaster-bv=15889/13131,mixmaster-stems=19889/16437'
+                   = 'master=4989/4123,mix-bv=8989/7429,mix-stems=14389/11892,mixmaster-bv=12989/10735,mixmaster-stems=17989/14867'
               then 'CATALOGUE'
+              when (xpath('/row/v/text()', query_to_xml($q$select string_agg(id || '=' || gross_cents, ',' order by id) as v from public.mix_services$q$, false, true, '')))[1]::text
+                   = 'master=4989,mix-bv=8989,mix-stems=14389,mixmaster-bv=15889,mixmaster-stems=19889'
+              then 'MIGRATION 12 (apply 20261224000000_mix_bundle_prices.sql)'
               when (xpath('/row/v/text()', query_to_xml($q$select string_agg(id || '=' || gross_cents, ',' order by id) as v from public.mix_services$q$, false, true, '')))[1]::text
                    = 'master=5989,mix-bv=10789,mix-stems=14389,mixmaster-bv=16689,mixmaster-stems=20389'
               then 'MIGRATION 11'

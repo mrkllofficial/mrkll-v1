@@ -215,7 +215,7 @@ test("send: Studio Rental, Mix & Master and project requests use the matching vo
   assert.equal(mails[1].subject, "Your request to MRKLL Studios has been received");
   await postJson(handler, body({ kind: "mix", serviceId: "mixmaster-stems", clientRef: "WABCDEFGHJKMNPQRS-MIX00001", details: [["Track title", "Night Drive"]] }));
   assert.match(mails[2].subject, /^New request MRK-R-7K3M9Q2X — Mix \+ Master — Full Stems — Ana López$/);
-  assert.match(mails[2].text, /€198\.89/);
+  assert.match(mails[2].text, /€179\.89/);
   assert.match(mails[2].text, /Track title: Night Drive/);
   assert.doesNotMatch(mails[2].text, /^Date:/m, "a mix has no studio date");
   assert.equal(mails[3].subject, "Your mixing and mastering request has been received");

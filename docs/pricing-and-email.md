@@ -27,8 +27,8 @@ against it and migration 12. The browser never decides an amount.
 | Mix — Beat + Vocals | per track | €89.89 | €74.29 | €15.60 | request (internal Stripe: one line of €89.89) |
 | Mix — Full Stems | per track | €143.89 | €118.92 | €24.97 | request |
 | Mastering | per track | €49.89 | €41.23 | €8.66 | request |
-| Mix + Master — Beat + Vocals | per track | €158.89 | €131.31 | €27.58 | request |
-| Mix + Master — Full Stems | per track | €198.89 | €164.37 | €34.52 | request |
+| Mix + Master — Beat + Vocals | per track | €129.89 | €107.35 | €22.54 | request (saves €9.89 against €89.89 + €49.89) |
+| Mix + Master — Full Stems | per track | €179.89 | €148.67 | €31.22 | request (saves €13.89 against €143.89 + €49.89) |
 
 Previous prices, for the record: Rental €39.90 / €74.90 / €109.90 / €149.90;
 Recording €69.90 / €129.90 / €189.90 (migration 8; €120 / €200 / €280 in the
@@ -36,12 +36,17 @@ original seed), then €69.89 / €129.89 / €189.89 (migration 11), then
 €64.89 / €129.89 / €189.89 (migration 12); Mixing &
 Mastering were net + 21 % VAT (€89 + VAT = €107.69, €119 → €143.99,
 €49 → €59.29, €138 → €166.98, €168 → €203.28), then €107.89 / €143.89 /
-€59.89 / €166.89 / €203.89 (migration 11). The table above (migration 12 for
-Mix & Master, migration 13 for Recording Pro and Legend, confirmed by MRKLL
-on 20 December 2026) is the final approved catalogue.
+€59.89 / €166.89 / €203.89 (migration 11), then Mix + Master €158.89 /
+€198.89 (migration 12: more than the mix and the mastering apart). The table
+above (migration 12 for the single Mix & Master services, migration 13 for
+Recording Pro and Legend, confirmed by MRKLL on 20 December 2026, migration
+15 for the two Mix + Master bundles, approved by MRKLL on 23 December 2026)
+is the final approved catalogue. The site build stops if a Mix + Master
+bundle does not cost less than its mix plus the mastering, and the pages
+show the saving ("You save €9.89" / "€13.89"), computed from the catalogue.
 
 VAT split of a final price, integer cents (`catalog.splitGross`, the same in
-`js/whatsapp.js` `priceSplit` and in the SQL of migrations 11, 12 and 13):
+`js/whatsapp.js` `priceSplit` and in the SQL of migrations 11, 12, 13 and 15):
 `net = round(price × 10000 / (10000 + 2100))`, `VAT = price − net`, so
 `net + VAT = price` always (no double VAT, no rounding drift).
 
@@ -133,6 +138,17 @@ payment refused).
   naming the rows. Safe to re-run. After it, migrations 8, 11 and 12 refuse
   to run again and change nothing. Mix & Master and Studio Rental are not
   touched.
+- **Migration 15 `20261224000000_mix_bundle_prices.sql`** (forward-only,
+  data only, independent of migration 14): Mix + Master — Beat + Vocals
+  12989 (net 10735) and Full Stems 17989 (net 14867); the three single
+  services keep migration 12's prices. Needed because staff confirm a Mix &
+  Master request against `mix_services.gross_cents` (`mix_confirm_request`
+  refuses another total). Requires migration 12. Accepts only migration
+  12's price or the new one for each bundle, and migration 12's prices for
+  the single services, otherwise stops and rolls back naming the rows. Safe
+  to re-run. After it, migrations 8, 11 and 12 refuse to run again and change
+  nothing. Recording and Studio Rental are not touched; existing orders and
+  requests keep their price.
 - `supabase/seed.sql` already contains 6489 / 11989 / 16989 for empty
   databases.
 

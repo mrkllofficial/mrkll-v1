@@ -26,9 +26,10 @@ const M8 = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261
 const M11 = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261220000000_vat_inclusive_89.sql"), "utf8");
 const M12 = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261221000000_final_catalogue.sql"), "utf8");
 const M13 = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261222000000_recording_progressive_prices.sql"), "utf8");
+const M15 = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261224000000_mix_bundle_prices.sql"), "utf8");
 const SEED = fs.readFileSync(path.join(__dirname, "../../supabase/seed.sql"), "utf8");
 
-test("migrations 8, 11, 12 and 13: final prices, VAT included, ending in ,89", { skip: !DB_URL && "TEST_DATABASE_URL not set" }, async (t) => {
+test("migrations 8, 11, 12, 13 and 15: final prices, VAT included, ending in ,89", { skip: !DB_URL && "TEST_DATABASE_URL not set" }, async (t) => {
   const admin = new Pool({ connectionString: DB_URL, max: 1 });
   const pool = createPool(DB_URL);
   const repo = createPgRepository(pool);
@@ -41,7 +42,9 @@ test("migrations 8, 11, 12 and 13: final prices, VAT included, ending in ,89", {
   const mix = async () => Object.fromEntries((await admin.query("select id, gross_cents, net_cents from public.mix_services order by sort"))
     .rows.map((r) => [r.id, [r.gross_cents, r.net_cents]]));
   const MIX_M11 = { "mix-bv": [10789, 8917], "mix-stems": [14389, 11892], master: [5989, 4950], "mixmaster-bv": [16689, 13793], "mixmaster-stems": [20389, 16850] };
-  const MIX_FINAL = { "mix-bv": [8989, 7429], "mix-stems": [14389, 11892], master: [4989, 4123], "mixmaster-bv": [15889, 13131], "mixmaster-stems": [19889, 16437] };
+  const MIX_M12 = { "mix-bv": [8989, 7429], "mix-stems": [14389, 11892], master: [4989, 4123], "mixmaster-bv": [15889, 13131], "mixmaster-stems": [19889, 16437] };
+  // The catalogue (migration 15): each Mix + Master costs less than its mix plus mastering.
+  const MIX_FINAL = { ...MIX_M12, "mixmaster-bv": [12989, 10735], "mixmaster-stems": [17989, 14867] };
   // Gross and net together (the check of migration 11 keeps them consistent).
   const setMix = (values) => admin.query(
     "update public.mix_services s set gross_cents = v.g, net_cents = v.n from jsonb_each($1::jsonb) e, lateral (select (e.value->>0)::int g, (e.value->>1)::int n) v where s.id = e.key",
@@ -66,7 +69,11 @@ test("migrations 8, 11, 12 and 13: final prices, VAT included, ending in ,89", {
       for (const [id, [gross, net]] of Object.entries(MIX_FINAL)) {
         assert.equal(catalog.MIX[id].grossCents, gross, id);
         assert.equal(catalog.mixPrice(id).netCents, net, `${id}: net worked out backwards`);
-        assert.ok(M12.includes(`('${id}', ${gross})`), `migration 12 sets ${id} to ${gross}`);
+        assert.ok(M12.includes(`('${id}', ${MIX_M12[id][0]})`), `migration 12 sets ${id} to ${MIX_M12[id][0]}`);
+      }
+      for (const [bundle, single] of [["mixmaster-bv", "mix-bv"], ["mixmaster-stems", "mix-stems"]]) {
+        assert.ok(catalog.MIX[bundle].grossCents < catalog.MIX[single].grossCents + catalog.MIX.master.grossCents, `${bundle} costs less than ${single} + master`);
+        assert.ok(M15.includes(`('${bundle}', ${MIX_FINAL[bundle][0]})`), `migration 15 sets ${bundle}`);
       }
     });
 
@@ -99,10 +106,10 @@ test("migrations 8, 11, 12 and 13: final prices, VAT included, ending in ,89", {
 
       await admin.query(M12);
       assert.deepEqual(await prices(), afterM12);
-      assert.deepEqual(await mix(), MIX_FINAL);
+      assert.deepEqual(await mix(), MIX_M12);
       await admin.query(M12); // re-run: no error, no change
       assert.deepEqual(await prices(), afterM12);
-      assert.deepEqual(await mix(), MIX_FINAL);
+      assert.deepEqual(await mix(), MIX_M12);
       const proAt12989 = await invoke(availability, { query: { package: "pro" } });
       assert.equal(proAt12989.json.package.bookableOnline, false, "€129.89 is not the confirmed Pro price any more");
       assert.equal(proAt12989.json.package.priceCents, 11989, "the published price is shown, never the stored one");
@@ -113,7 +120,7 @@ test("migrations 8, 11, 12 and 13: final prices, VAT included, ending in ,89", {
 
       await admin.query(M13);
       assert.deepEqual(await prices(), expected);
-      assert.deepEqual(await mix(), MIX_FINAL, "Mix & Master untouched by migration 13");
+      assert.deepEqual(await mix(), MIX_M12, "Mix & Master untouched by migration 13");
       await admin.query(M13); // re-run: no error, no change
       assert.deepEqual(await prices(), expected);
 
@@ -142,15 +149,15 @@ test("migrations 8, 11, 12 and 13: final prices, VAT included, ending in ,89", {
       assert.deepEqual(await prices(), afterM11);
       await admin.query(M12);
       assert.deepEqual(await prices(), afterM12);
-      assert.deepEqual(await mix(), MIX_FINAL);
+      assert.deepEqual(await mix(), MIX_M12);
       await admin.query(M13);
       assert.deepEqual(await prices(), expected);
-      assert.deepEqual(await mix(), MIX_FINAL);
+      assert.deepEqual(await mix(), MIX_M12);
     });
 
     await t.test("migration 12 refuses a hand-adjusted price and changes nothing; 8 and 11 refuse to run after it", async () => {
       await setPackages(afterM12);
-      await setMix(MIX_FINAL);
+      await setMix(MIX_M12);
       const packagesBefore = await prices();
       // Recording adjusted by hand
       await setPackages({ starter: 7000, pro: 12989, legend: 18989 });
@@ -165,17 +172,17 @@ test("migrations 8, 11, 12 and 13: final prices, VAT included, ending in ,89", {
       await setMix({ "mix-bv": MIX_M11["mix-bv"], master: MIX_M11.master });
       await setPackages(afterM11);
       await admin.query(M12);
-      assert.deepEqual(await mix(), MIX_FINAL);
+      assert.deepEqual(await mix(), MIX_M12);
       assert.deepEqual(await prices(), packagesBefore);
       // after migration 12, the older price migrations stop and roll back
       await assert.rejects(admin.query(M11), /Unexpected (Recording|Mix & Master) price/);
       await assert.rejects(admin.query(M8), /Unexpected Recording price/);
       assert.deepEqual(await prices(), afterM12);
-      assert.deepEqual(await mix(), MIX_FINAL);
+      assert.deepEqual(await mix(), MIX_M12);
     });
 
     await t.test("migration 13 refuses a hand-adjusted price and changes nothing; 8, 11 and 12 refuse to run after it", async () => {
-      await setMix(MIX_FINAL);
+      await setMix(MIX_M12);
       const mixBefore = await mix();
       // Pro adjusted by hand, Legend still at migration 12's price
       await setPackages({ starter: 6489, pro: 12500, legend: 18989 });
@@ -250,8 +257,36 @@ test("migrations 8, 11, 12 and 13: final prices, VAT included, ending in ,89", {
         "net and final price can never drift apart");
     });
 
+    await t.test("migration 15: Mix + Master €129.89 / €179.89; refuses a hand-adjusted price; 12, 11 and 8 refuse to run after it", async () => {
+      await setMix(MIX_M12);
+      const pricesBefore = await prices();
+      await admin.query(M15);
+      assert.deepEqual(await mix(), MIX_FINAL);
+      assert.deepEqual(await prices(), pricesBefore, "Recording untouched");
+      await admin.query(M15); // re-run: no error, no change
+      assert.deepEqual(await mix(), MIX_FINAL);
+      // A single service or a bundle adjusted by hand: the whole file stops, nothing changes.
+      for (const [id, cents] of [["mixmaster-bv", 14989], ["master", 5989]]) {
+        await setMix(MIX_M12);
+        await setMix({ [id]: [cents, Math.round(cents * 10000 / 12100)] });
+        const before = await mix();
+        await assert.rejects(admin.query(M15), new RegExp(`Unexpected Mix & Master price .*${id}=${cents}@2100`), id);
+        assert.deepEqual(await mix(), before, `${id}: nothing overwritten`);
+      }
+      // Only one bundle already moved: the other follows.
+      await setMix({ ...MIX_M12, "mixmaster-bv": MIX_FINAL["mixmaster-bv"] });
+      await admin.query(M15);
+      assert.deepEqual(await mix(), MIX_FINAL);
+      // After migration 15, the older price migrations stop and roll back.
+      await assert.rejects(admin.query(M12), /Unexpected (Recording|Mix & Master) price/);
+      await assert.rejects(admin.query(M11), /Unexpected (Recording|Mix & Master) price/);
+      assert.deepEqual(await mix(), MIX_FINAL);
+    });
+
     await t.test("Mix & Master: the final price is stored, VAT included, net and VAT worked out backwards", async () => {
+      await setMix(MIX_M12);
       await admin.query(M12);
+      await admin.query(M15);
       const { rows } = await admin.query("select id, gross_cents, net_cents, vat_bps from public.mix_services order by sort");
       for (const r of rows) {
         const p = catalog.mixPrice(r.id);
@@ -269,6 +304,7 @@ test("migrations 8, 11, 12 and 13: final prices, VAT included, ending in ,89", {
       await admin.query(M11);
       await admin.query(M12);
       await admin.query(M13);
+      await admin.query(M15);
       const again = await admin.query("select count(*)::int n from public.bookings where price_cents in (12000, 20000, 28000, 6990, 12990, 18990, 12989, 18989)");
       assert.equal(again.rows[0].n, n, "bookings.price_cents untouched");
     });

@@ -28,6 +28,8 @@
  *   {{capacity}}                 maximum people in the studio (catalog.js)
  *   {{net mix-bv}} {{vat mix-bv}}  its breakdown: net amount and the 21 % VAT
  *                                contained in the price (never added on top)
+ *   {{saving mixmaster-bv}}      what Mix + Master saves against the mix and
+ *                                the mastering ordered separately
  *
  * Nothing here runs on Vercel: the generated HTML is committed.
  */
@@ -73,6 +75,15 @@ const VAT_BPS = catalog.TAX.ES_IVA_GENERAL.bps;
 const euros = (cents) => `€${(cents / 100).toFixed(2)}`;
 const price = euros; // "€64.89": always the final amount, two decimals
 const part = (key, kind) => { const p = catalog.splitGross(PRICE_CENTS[key], VAT_BPS); return kind === "vat" ? p.taxCents : p.netCents; };
+// Mix + Master must always cost less than the mix and the mastering bought
+// separately: the build stops otherwise (as it did with €158.89 against
+// €89.89 + €49.89 = €139.78).
+const BUNDLES = { "mixmaster-bv": "mix-bv", "mixmaster-stems": "mix-stems" };
+const SAVING_CENTS = {};
+for (const [bundle, mix] of Object.entries(BUNDLES)) {
+  SAVING_CENTS[bundle] = PRICE_CENTS[mix] + PRICE_CENTS.master - PRICE_CENTS[bundle];
+  if (!(SAVING_CENTS[bundle] > 0)) throw new Error(`${bundle} (${euros(PRICE_CENTS[bundle])}) must cost less than ${mix} + master (${euros(PRICE_CENTS[mix] + PRICE_CENTS.master)})`);
+}
 const RENTAL_RATES = Object.fromEntries(Object.entries(catalog.RENTAL).map(([k, r]) => [k, r.grossCents])); // cents
 
 const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8")).images;
@@ -363,8 +374,11 @@ function render(name) {
   }).replace(/\{\{(vat|net) ([a-z0-9-]+)\}\}/g, (_, kind, key) => {
     if (!(key in PRICE_CENTS)) throw new Error(`${name}: unknown price "${key}"`);
     return euros(part(key, kind));
+  }).replace(/\{\{saving ([a-z0-9-]+)\}\}/g, (_, key) => {
+    if (!(key in SAVING_CENTS)) throw new Error(`${name}: unknown saving "${key}"`);
+    return euros(SAVING_CENTS[key]);
   });
-  if (/\{\{(total|price|vat|net) /.test(raw)) throw new Error(`${name}: unknown price placeholder`);
+  if (/\{\{(total|price|vat|net|saving) /.test(raw)) throw new Error(`${name}: unknown price placeholder`);
   const m = raw.match(/^<!--(\{[\s\S]*?\})-->\n/);
   if (!m) throw new Error(`${name}: missing settings comment`);
   const page = { name, ...JSON.parse(m[1]) };

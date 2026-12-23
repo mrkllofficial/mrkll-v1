@@ -64,8 +64,8 @@ const MIX = [
   { id: "mix-bv", name: "Mix — Beat + Vocals", gross: 8989 },
   { id: "mix-stems", name: "Mix — Full Stems", gross: 14389 },
   { id: "master", name: "Mastering", gross: 4989 },
-  { id: "mixmaster-bv", name: "Mix + Master — Beat + Vocals", gross: 15889 },
-  { id: "mixmaster-stems", name: "Mix + Master — Full Stems", gross: 19889 },
+  { id: "mixmaster-bv", name: "Mix + Master — Beat + Vocals", gross: 12989 },
+  { id: "mixmaster-stems", name: "Mix + Master — Full Stems", gross: 17989 },
 ];
 
 test("booking matrix: every service and package, browser → database → staff", { skip: (!DB_URL && "TEST_DATABASE_URL not set") || (!chromium && "playwright not installed") }, async (t) => {

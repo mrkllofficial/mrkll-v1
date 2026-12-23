@@ -28,6 +28,7 @@ const PASTE_FILES = [
   "migrations/20261221000000_final_catalogue.sql",
   "migrations/20261222000000_recording_progressive_prices.sql",
   "migrations/20261223000000_inquiries_clients.sql",
+  "migrations/20261224000000_mix_bundle_prices.sql",
   "seed.sql",
   "holidays.sql",
   "cron.sql",

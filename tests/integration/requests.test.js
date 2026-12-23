@@ -298,8 +298,8 @@ test("WhatsApp requests against the real database", { skip: !DB_URL && "TEST_DAT
       ["recording", "starter", 120, 6489, 5363, 1126], ["recording", "pro", 240, 11989, 9908, 2081],
       ["recording", "legend", 360, 16989, 14040, 2949],
       ["mix", "mix-bv", null, 8989, 7429, 1560], ["mix", "mix-stems", null, 14389, 11892, 2497],
-      ["mix", "master", null, 4989, 4123, 866], ["mix", "mixmaster-bv", null, 15889, 13131, 2758],
-      ["mix", "mixmaster-stems", null, 19889, 16437, 3452],
+      ["mix", "master", null, 4989, 4123, 866], ["mix", "mixmaster-bv", null, 12989, 10735, 2254],
+      ["mix", "mixmaster-stems", null, 17989, 14867, 3122],
     ];
     const refs = new Set();
     for (const [kind, serviceId, minutes, gross, net, vat] of cases) {

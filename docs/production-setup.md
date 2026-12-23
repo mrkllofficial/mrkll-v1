@@ -26,14 +26,15 @@ CRM) is **excluded**.
 | 11 | supabase/migrations/20261220000000_vat_inclusive_89.sql | 3d121d376fd92378574e10b4c938ceb13826832d039d51352bba793145631284 |
 | 12 | supabase/migrations/20261221000000_final_catalogue.sql | e381c1c804ca472a08cd4413c3bac8f616e6b42a19e2cb851888de5b41f0bb1f |
 | 13 | supabase/migrations/20261222000000_recording_progressive_prices.sql | ba06346a03f69656b76cd6d0c158f0a12c61b247d9beb7569ddc84faab751639 |
-| 14 | supabase/seed.sql (first run only; refuses to run twice) | 87caa4186e09befb150a3a379a09902031041ad68edd51d91c28b2c0c8478724 |
-| 15 | supabase/holidays.sql | 0717d14b7bf117bcdd10bf60c143d31c0aac0f32892af164af3795201a8723ce |
-| 16 | supabase/cron.sql (needs pg_cron enabled first) | bd8c122a78a9a6902a7d9950087d2db4f40e262fcb66335de74dc2802cb9627c |
+| 14 | supabase/migrations/20261224000000_mix_bundle_prices.sql (migration 15) | 93d7c0cc4cf804424167985e85907ab00adf9a177af356a60c9ff509366aa909 |
+| 15 | supabase/seed.sql (first run only; refuses to run twice) | 87caa4186e09befb150a3a379a09902031041ad68edd51d91c28b2c0c8478724 |
+| 16 | supabase/holidays.sql | 0717d14b7bf117bcdd10bf60c143d31c0aac0f32892af164af3795201a8723ce |
+| 17 | supabase/cron.sql (needs pg_cron enabled first) | bd8c122a78a9a6902a7d9950087d2db4f40e262fcb66335de74dc2802cb9627c |
 | — | supabase/status.sql (read-only check afterwards) | — |
 
-Checked locally (PostgreSQL, fresh database, files 1–15 in this order): the
+Checked locally (PostgreSQL, fresh database, files 1–16 in this order): the
 catalogue ends at Starter 6489, Pro 11989, Legend 16989 cents and the mix
-services at 4989 / 8989 / 14389 / 15889 / 19889. `public.inquiries` does not
+services at 4989 / 8989 / 14389 / 12989 / 17989. `public.inquiries` does not
 exist. The whole test suite passes in this state (see the report).
 
 Procedure — MRKLL chooses one (both protected, neither bypasses anything):
@@ -43,11 +44,12 @@ Procedure — MRKLL chooses one (both protected, neither bypasses anything):
   an explicit refusal of migration 14. To be written and reviewed only after
   authorization. MRKLL creates the environment and the secrets in GitHub;
   they are never pasted in chat.
-- **B. Supabase SQL Editor, by MRKLL:** paste files 1–16 one at a time in
+- **B. Supabase SQL Editor, by MRKLL:** paste files 1–17 one at a time in
   the order above, comparing each SHA-256 first, then run `status.sql`.
 
 After the database: `status.sql` must show migrations 1–13 APPLIED, 14 NOT
-APPLIED, catalogue 6489/11989/16989, holidays loaded, cron job
+APPLIED, catalogue 6489/11989/16989, Mix & Master prices CATALOGUE (migration
+15 applied; "MIGRATION 12" means it is still missing), holidays loaded, cron job
 `mrkll-expire-stale-holds` present, and no row in bookings, booking_requests
 or mix_orders.
 

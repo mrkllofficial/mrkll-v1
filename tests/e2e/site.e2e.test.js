@@ -947,8 +947,8 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     const MIX_CTAS = [
       ["#order a.btn:has-text('Beat + vocals · €89.89')", "mixing-beat-vocals.html", "Order mix · €89.89", "mix-bv", ["€74.29", "€15.60", "€89.89"]],
       ["#order a.btn:has-text('Full stems · €143.89')", "mixing-full-stems.html", "Order mix · €143.89", "mix-stems", ["€118.92", "€24.97", "€143.89"]],
-      ["#order a.btn:has-text('Beat + vocals + master · €158.89')", "mixing-beat-vocals.html", "Order mix + master · €158.89", "mixmaster-bv", ["€131.31", "€27.58", "€158.89"]],
-      ["#order a.btn:has-text('Stems + master · €198.89')", "mixing-full-stems.html", "Order mix + master · €198.89", "mixmaster-stems", ["€164.37", "€34.52", "€198.89"]],
+      ["#order a.btn:has-text('Beat + vocals + master · €129.89')", "mixing-beat-vocals.html", "Order mix + master · €129.89", "mixmaster-bv", ["€107.35", "€22.54", "€129.89"]],
+      ["#order a.btn:has-text('Stems + master · €179.89')", "mixing-full-stems.html", "Order mix + master · €179.89", "mixmaster-stems", ["€148.67", "€31.22", "€179.89"]],
       ["#order a.btn:has-text('Mastering · €49.89')", "mastering.html", "Order mastering · €49.89", "master", ["€41.23", "€8.66", "€49.89"]],
     ];
     for (const [cta, product, buy, service, [net, vat, total]] of MIX_CTAS) {

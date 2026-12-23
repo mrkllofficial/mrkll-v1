@@ -10,21 +10,23 @@ const { validateOrder, buildOrderSessionParams } = require("../../api/_lib/mix-o
 const SQL = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261215000000_mix_orders.sql"), "utf8");
 // Migration 11 sets the final prices, VAT included (mix_services.gross_cents).
 const SQL12 = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261221000000_final_catalogue.sql"), "utf8");
+const SQL15 = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261224000000_mix_bundle_prices.sql"), "utf8");
 // Migration 7 replaces mix_slots (adds "doubles"); its list is the current one.
 const SQL7 = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261216000000_mix_portal.sql"), "utf8");
 const SECRET = "x".repeat(40);
 const ID = "3f2b9c1e-8d4a-4b6f-9a1c-2e5d7f8a9b0c";
 
-test("catalogue: JS mirror = migrations 6 and 12 (final prices, VAT, file profiles)", () => {
+test("catalogue: JS mirror = migrations 6, 12 and 15 (final prices, VAT, file profiles)", () => {
   const rows = [...SQL.matchAll(/\('([a-z-]+)',\s*'[^']+',\s*(\d+),\s*(\d+),\s*'(\w+)',\s*(true|false),\s*\d\)/g)];
   assert.equal(rows.length, 5);
   const finals = SQL12.slice(SQL12.indexOf("set gross_cents = v.gross_cents"));
+  const bundles = SQL15.slice(SQL15.indexOf("set gross_cents = v.gross_cents"));
   for (const [, id, , vat, profile, mastering] of rows) {
     const s = orders.SERVICES[id];
     assert.ok(s, id);
-    const gross = new RegExp(`\\('${id}', (\\d+)\\)`).exec(finals);
-    assert.ok(gross, `migration 12 sets ${id}`);
-    assert.equal(s.grossCents, Number(gross[1]), `${id}: final price = migration 12`);
+    const gross = new RegExp(`\\('${id}', (\\d+)\\)`).exec(bundles) || new RegExp(`\\('${id}', (\\d+)\\)`).exec(finals);
+    assert.ok(gross, `migration 12 or 15 sets ${id}`);
+    assert.equal(s.grossCents, Number(gross[1]), `${id}: final price = migration 12 (15 for Mix + Master)`);
     assert.equal(s.grossCents % 100, 89, `${id} ends in ,89`);
     assert.equal(orders.VAT_BPS, Number(vat));
     assert.equal(s.profile, profile, id);
@@ -43,7 +45,7 @@ test("prices: final prices VAT included, net and VAT worked out backwards (never
   const t = Object.fromEntries(Object.keys(orders.SERVICES).map((id) => [id, orders.priceOf(id)]));
   assert.deepEqual(Object.fromEntries(Object.entries(t).map(([k, v]) => [k, [v.netCents, v.vatCents, v.totalCents]])), {
     "mix-bv": [7429, 1560, 8989], "mix-stems": [11892, 2497, 14389], master: [4123, 866, 4989],
-    "mixmaster-bv": [13131, 2758, 15889], "mixmaster-stems": [16437, 3452, 19889],
+    "mixmaster-bv": [10735, 2254, 12989], "mixmaster-stems": [14867, 3122, 17989],
   });
   for (const v of Object.values(t)) {
     assert.equal(v.netCents + v.vatCents, v.totalCents);

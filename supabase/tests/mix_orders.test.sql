@@ -57,7 +57,7 @@ set client_min_messages = notice;
 
 -- ---------- 1. catalogue and price snapshot --------------------------------
 select pg_temp.ok((select string_agg(id || '=' || net_cents, ',' order by sort) from public.mix_services)
-                  = 'mix-bv=7429,mix-stems=11892,master=4123,mixmaster-bv=13131,mixmaster-stems=16437',
+                  = 'mix-bv=7429,mix-stems=11892,master=4123,mixmaster-bv=10735,mixmaster-stems=14867',
                   'five products: net part of the approved VAT-inclusive prices');
 select pg_temp.ok((select bool_and(vat_bps = 2100 and currency = 'eur') from public.mix_services), 'VAT 21 %, euro');
 
@@ -69,7 +69,7 @@ select pg_temp.ok((select net_cents = 7429 and vat_cents = 1560 and total_cents 
                      from public.mix_orders where id = (select id from t where k = 'bv')),
                   'order: €89.89 VAT included (net €74.29 + VAT €15.60), unpaid, e-mail lowercased');
 select pg_temp.ok((select string_agg(service_id || ':' || total_cents, ',' order by total_cents) from public.mix_orders)
-                  = 'master:4989,mix-bv:8989,mixmaster-stems:19889', 'totals incl. VAT: €49.89, €89.89, €198.89');
+                  = 'master:4989,mix-bv:8989,mixmaster-stems:17989', 'totals incl. VAT: €49.89, €89.89, €179.89');
 select pg_temp.fails($$select public.mix_create_order('mix-free', 'Ana', 'a@b.co', null, null, null)$$, 'ORDER_SERVICE_NOT_FOUND', 'unknown product refused');
 select pg_temp.fails($$select public.mix_create_order('mix-bv', 'A', 'a@b.co', null, null, null)$$, 'mix_orders_customer_name_check', 'invalid name refused');
 

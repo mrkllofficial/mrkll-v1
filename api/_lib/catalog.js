@@ -57,8 +57,8 @@ const MIX = {
   "mix-bv": { name: "Mix — Beat + Vocals", grossCents: 8989, tax: TAX.ES_IVA_GENERAL },
   "mix-stems": { name: "Mix — Full Stems", grossCents: 14389, tax: TAX.ES_IVA_GENERAL },
   master: { name: "Mastering", grossCents: 4989, tax: TAX.ES_IVA_GENERAL },
-  "mixmaster-bv": { name: "Mix + Master — Beat + Vocals", grossCents: 15889, tax: TAX.ES_IVA_GENERAL },
-  "mixmaster-stems": { name: "Mix + Master — Full Stems", grossCents: 19889, tax: TAX.ES_IVA_GENERAL },
+  "mixmaster-bv": { name: "Mix + Master — Beat + Vocals", grossCents: 12989, tax: TAX.ES_IVA_GENERAL },
+  "mixmaster-stems": { name: "Mix + Master — Full Stems", grossCents: 17989, tax: TAX.ES_IVA_GENERAL },
 };
 
 // Every catalogue price, for checks: each ends in ,89 and is VAT-inclusive.

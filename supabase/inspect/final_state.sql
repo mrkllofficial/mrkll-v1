@@ -1,5 +1,5 @@
 -- =====================================================================
--- Final staging inspection (READ-ONLY) after migrations 1-13.
+-- Final staging inspection (READ-ONLY) after migrations 1-13 and 15.
 --
 -- Run only through the protected workflow: supabase/inspect/ files run in
 -- a read-only session and apply nothing. The repository and its Actions
@@ -230,7 +230,7 @@ union all
 select 'mix', v.id, s.gross_cents, v.total, s.net_cents, s.gross_cents - s.net_cents, s.active,
        case when s.gross_cents = v.total and s.vat_bps = 2100
                  and s.net_cents = round(v.total * 10000.0 / 12100)::int then 'OK' else 'MISMATCH' end
-  from (values ('mix-bv', 8989), ('mix-stems', 14389), ('master', 4989), ('mixmaster-bv', 15889), ('mixmaster-stems', 19889)) v(id, total)
+  from (values ('mix-bv', 8989), ('mix-stems', 14389), ('master', 4989), ('mixmaster-bv', 12989), ('mixmaster-stems', 17989)) v(id, total)
   left join public.mix_services s on s.id = v.id
 order by 1, 2;
 

@@ -10,8 +10,8 @@
     "mix-bv": { name: "Mix — Beat + Vocals", grossCents: 8989, profile: "beat_vocals", page: "mixing-beat-vocals.html", time: "Usually 5–7 working days after your files are checked." },
     "mix-stems": { name: "Mix — Full Stems", grossCents: 14389, profile: "stems", page: "mixing-full-stems.html", time: "Usually 7–10 working days after your files are checked." },
     master: { name: "Mastering", grossCents: 4989, profile: "stereo", page: "mastering.html", time: "Usually 2–3 working days after your mix is checked." },
-    "mixmaster-bv": { name: "Mix + Master — Beat + Vocals", grossCents: 15889, profile: "beat_vocals", page: "mixing-beat-vocals.html", time: "Usually 7–9 working days after your files are checked." },
-    "mixmaster-stems": { name: "Mix + Master — Full Stems", grossCents: 19889, profile: "stems", page: "mixing-full-stems.html", time: "Usually 9–12 working days after your files are checked." },
+    "mixmaster-bv": { name: "Mix + Master — Beat + Vocals", grossCents: 12989, profile: "beat_vocals", page: "mixing-beat-vocals.html", time: "Usually 7–9 working days after your files are checked." },
+    "mixmaster-stems": { name: "Mix + Master — Full Stems", grossCents: 17989, profile: "stems", page: "mixing-full-stems.html", time: "Usually 9–12 working days after your files are checked." },
   };
   var SLOT_HINTS = {
     beat: "The stereo beat without vocals — one WAV or AIFF file.",
