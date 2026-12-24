@@ -245,7 +245,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.equal(text, "Hi MRKLL! I'm getting in touch about mixing and mastering.\n\nA five-track EP, recorded at home, needs mixing and mastering.\n\n" +
         "*A few details*\nArtist / company: Ana G\nInstagram: @ana.g\nNumber of tracks: 5\nBudget: €500 – €1,000\n\n" +
         "Links:\nhttps://soundcloud.com/example/demo\nhttps://example.org/refs\n\nNotes:\nEvenings are best.\n\n" +
-        "Thanks, I look forward to hearing from you.\n\nAna García\nana@example.com");
+        "Thanks, I look forward to hearing from you.\n\nAna García", "no customer e-mail address in the WhatsApp message");
       const msg = await page.textContent("#contactForm [data-form-status]");
       assert.match(msg, /Continue on WhatsApp to send your request\./);
       assert.doesNotMatch(msg, /has been (sent|received)|confirmation e-mail|Reference/, "never claims it was sent");
@@ -365,10 +365,11 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       const sentence = `Would it be possible on ${require("../../js/whatsapp.js").longDate(day)}, from 10:00 to 12:00 (Barcelona time)? That's the 2-hour rental, for 2 people, for recording.`;
       assert.ok(text.startsWith(`Hi MRKLL! I'd like to rent the studio on my own, without an engineer.\n\n${sentence}`), text);
       for (const part of ["It showed as free on the website calendar. The price on the website is €39.89, VAT included (€32.97 + €6.92 VAT at 21 %).",
-        "About my session:\nProduction session for two people.", "I understand this is a request and the time is only held once you confirm it. Thanks!", "\n\nAna García\nana@example.com"]) {
+        "About my session:\nProduction session for two people.", "I understand this is a request and the time is only held once you confirm it. Thanks!\n\nAna García"]) {
         assert.ok(text.includes(part), `message has: ${part}\n---\n${text}`);
       }
       assert.doesNotMatch(text, /MRK-|Reference|undefined|null/);
+      assert.ok(text.endsWith("\n\nAna García") && !/ana@/.test(text), "no customer e-mail address in the WhatsApp message");
       const status = await page.textContent("#rtFormStatus");
       assert.match(status, /Continue on WhatsApp to send your request\.[\s\S]*Nothing reaches us until you do\./);
       assert.doesNotMatch(status, /Request sent|has been sent|e-mail/i);

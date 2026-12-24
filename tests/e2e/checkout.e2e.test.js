@@ -272,7 +272,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
       "",
       "Could you confirm it for me? I know nothing is booked until you do. Thanks!",
       "",
-      "Ana López\nana@example.com · +34 600 000 000",
+      "Ana López\n+34 600 000 000",
     ].join("\n"));
     assert.equal(await page.getAttribute("#requestStatus [data-wa-open]", "href"), r.opened[0], "the button opens the same message again");
     assert.equal((await page.textContent("#requestStatus [data-wa-open]")).trim(), "Open WhatsApp");
@@ -371,7 +371,8 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     const r = await send(page);
     assert.equal(r.state, "whatsapp");
     const text = decodeWa(r.opened[0]).text;
-    assert.ok(text.endsWith(`\n\n${name}\njose+studio@example.co.uk`), "name kept, characters intact; a + in the e-mail is kept");
+    assert.ok(text.endsWith(`\n\n${name}`), "name kept, characters intact");
+    assert.ok(!text.includes("jose+studio@example.co.uk") && !text.includes("@example."), "the customer's e-mail is never in the WhatsApp message");
     assert.ok(text.includes(notes), "notes kept exactly, line breaks included");
     assert.equal(await page.locator("#requestStatus b").count(), 0, "nothing typed becomes HTML on the page");
     assert.deepEqual(notCalled(page), []);

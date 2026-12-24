@@ -505,7 +505,7 @@
       texts: [["About my session", f.message.value, wa.MAX_NOTES]],
       closing: "I understand this is a request and the time is only held once you confirm it. Thanks!",
       name: f.name.value,
-      contact: [f.email.value, f.phone.value],
+      contact: [f.phone.value], // never the e-mail (js/whatsapp.js)
     });
   }
 

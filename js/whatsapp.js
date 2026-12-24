@@ -76,6 +76,32 @@
     text = text.replace(/\n{3,}/g, "\n\n").trim();
     return text.length > max ? text.slice(0, max - 1).trim() + "…" : text;
   }
+  // No customer e-mail address ever goes into a WhatsApp message: the
+  // customer writes from their own phone, and the only address a message
+  // may name is MRKLL's public one. Any other address is taken out (also
+  // from what the customer typed in a description or in notes); the rest
+  // of the text is kept as written. Links such as
+  // https://www.tiktok.com/@artist are not addresses and stay.
+  var PUBLIC_EMAIL = "contact@mrkll.com";
+  var EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+  function withoutEmails(text) {
+    var removed = false;
+    var out = String(text == null ? "" : text).replace(EMAIL, function (found) {
+      if (found.toLowerCase() === PUBLIC_EMAIL) return found;
+      removed = true;
+      return "";
+    });
+    if (!removed) return out;
+    return out.split("\n").map(function (line) {
+      return line.replace(/[ \t]{2,}/g, " ").replace(/ +([,.;:!?)])/g, "$1").replace(/\( *\)/g, "").trim();
+    }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  function hasEmail(text) {
+    return String(text == null ? "" : text).replace(EMAIL, function (found) {
+      return found.toLowerCase() === PUBLIC_EMAIL ? "" : "\u0000";
+    }).indexOf("\u0000") >= 0;
+  }
+
   function cleanNotes(value) {
     return cleanText(value, MAX_NOTES);
   }
@@ -169,13 +195,14 @@
        texts:      [["About my session", "…the customer's own words…", max?], …]
                    (an empty label: the words alone, as their own paragraph)
        closing:    "Could you let me know …?"
-       name, contact: [email, phone]        signature
+       name, contact: [phone]               signature (never an e-mail)
      Empty paragraphs, rows and texts are left out; the customer's own
-     words keep their line breaks. No reference, no internal codes. */
+     words keep their line breaks. No reference, no internal codes, and
+     no customer e-mail address anywhere (withoutEmails). */
   function letter(spec) {
     spec = spec || {};
     var parts = [];
-    function add(text) { if (text) parts.push(text); }
+    function add(text) { text = withoutEmails(text); if (text) parts.push(text); }
     add(clean(spec.opening, 300));
     add(cleanText(spec.body, MAX_TEXT));
     (spec.paragraphs || []).forEach(function (p) { add(clean(p, 600)); });
@@ -189,15 +216,17 @@
       if (text) add((t[0] ? clean(t[0], 60) + ":\n" : "") + text);
     });
     add(clean(spec.closing, 300));
-    var sign = [clean(spec.name, 100)].concat((spec.contact || []).map(function (c) { return clean(c, 254); }))
-      .filter(Boolean);
+    var sign = [withoutEmails(clean(spec.name, 100))].concat((spec.contact || []).map(function (c) { return clean(c, 254); })
+      .filter(function (c) { return c.indexOf("@") < 0; })).filter(Boolean);
     if (sign.length) add(sign[0] + (sign.length > 1 ? "\n" + sign.slice(1).join(" · ") : ""));
     return parts.join("\n\n");
   }
 
   // https://wa.me/34644136936?text=<encoded message>
+  // Every public WhatsApp link goes through here: a customer e-mail
+  // address is taken out even if a caller left one in the text.
   function url(text) {
-    return BASE_URL + "?text=" + encodeURIComponent(String(text || ""));
+    return BASE_URL + "?text=" + encodeURIComponent(withoutEmails(String(text || "")));
   }
 
   /* Clothing: the reservation request for one product, sent by the
@@ -407,6 +436,9 @@
     priceSentence: priceSentence,
     longDate: longDate,
     reference: reference,
+    PUBLIC_EMAIL: PUBLIC_EMAIL,
+    withoutEmails: withoutEmails,
+    hasEmail: hasEmail,
     letter: letter,
     url: url,
     clothingReservation: clothingReservation,

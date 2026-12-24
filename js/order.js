@@ -107,7 +107,7 @@
       texts: [["Notes", f.notes ? f.notes.value : "", wa.MAX_NOTES]],
       closing: "I understand the order is confirmed by you personally before any work starts. How would you like me to send the files? Thanks!",
       name: f.name.value,
-      contact: [f.email.value, f.phone.value],
+      contact: [f.phone.value], // never the e-mail (js/whatsapp.js)
     });
   }
 

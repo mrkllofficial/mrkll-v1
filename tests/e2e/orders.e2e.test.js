@@ -168,8 +168,8 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
         "",
         "I understand the order is confirmed by you personally before any work starts. How would you like me to send the files? Thanks!",
         "",
-        "Ana García\nana@example.com",
-      ].join("\n"));
+        "Ana García",
+      ].join("\n"), "no customer e-mail address in the WhatsApp message");
       const status = await page.textContent("#orderStatus");
       assert.match(status, /Continue on WhatsApp to send your request\.[\s\S]*Nothing reaches us until you do\./);
       assert.doesNotMatch(status, /Request sent|has been sent|e-mail|\bpaid\b|payment (received|confirmed)/i);

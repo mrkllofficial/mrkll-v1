@@ -151,8 +151,7 @@
         facts: { heading: "A few details", rows: details() },
         texts: [[list.length > 1 ? "Links" : "Link", list.join("\n")], ["Notes", value("notes"), wa.MAX_NOTES]],
         closing: "Thanks, I look forward to hearing from you.",
-        name: value("name"),
-        contact: [value("email")],
+        name: value("name"), // no e-mail in the message (js/whatsapp.js)
       });
     }
 
