@@ -457,6 +457,118 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     }
   });
 
+  await t.test("studio rental: a time of a previous duration can never be chosen or kept (duration change, fast clicks, date + duration, mobile)", async () => {
+    const wa = require("../../js/whatsapp.js");
+    const month = "2027-02";
+    const HOURS = { starter: 2, pro: 4, legend: 6 };
+    const STARTS = ["10:00", "12:30", "15:00", "17:30", "20:00"];
+    const end = (start, h) => `${String(+start.slice(0, 2) + h).padStart(2, "0")}${start.slice(2)}`;
+    // Real-shaped availability per package: the end time follows the duration; 10 February has no 2-hour time left.
+    function body(pkg) {
+      const h = HOURS[pkg];
+      const days = [];
+      for (let d = 1; d <= 28; d++) {
+        const date = `${month}-${String(d).padStart(2, "0")}`;
+        const sunday = new Date(`${date}T12:00:00Z`).getUTCDay() === 0;
+        const full = pkg === "starter" && d === 10;
+        const slots = sunday ? [] : STARTS.filter((st) => +st.slice(0, 2) + h <= 23).map((st) => ({ start: st, end: end(st, h), available: !full }));
+        days.push({ date, status: sunday ? "closed" : full ? "unavailable" : "available", slots, occupancy: sunday ? "closed" : full ? "full" : 1 });
+      }
+      return JSON.stringify({ timezone: "Europe/Madrid", today: "2027-01-20", month, minMonth: month, maxMonth: month, package: pkg, days });
+    }
+    for (const width of [390, 1440]) {
+      const context = await waContext(browser, { viewport: { width, height: 900 } });
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      // Answers can be held back, to act while the new times are still loading.
+      const hold = new Set();
+      const pending = [];
+      await page.route("**/api/availability**", (r) => {
+        const pkg = new URL(r.request().url()).searchParams.get("package");
+        const reply = () => r.fulfill({ contentType: "application/json", body: body(pkg) }).catch(() => {});
+        if (hold.has(pkg)) pending.push(reply); else reply();
+      });
+      const release = async () => { hold.clear(); for (const f of pending.splice(0)) await f(); };
+      await page.goto(`${server.base}/studio-rental.html`);
+      const rates = JSON.parse(await page.getAttribute("#rentalForm", "data-rates"));
+      const sum = async () => [await page.textContent("#rtSumDuration"), await page.textContent("#rtSumTime"), await page.textContent("#rtSumPrice")];
+      const slotTexts = () => page.$$eval("#rtTimeSlots .slot", (b) => b.map((x) => x.textContent.trim()));
+      const activeSlot = () => page.$$eval("#rtTimeSlots .slot.active", (b) => b.map((x) => x.textContent.trim()));
+      const ready = () => page.waitForSelector("#rtTimeSlots .slot");
+      await page.waitForSelector("#rtCalendarDays [data-date='2027-02-01']:not([disabled])");
+      assert.equal(await page.getAttribute("#rentalCalendar [data-duration='4']", "aria-pressed"), "true", "4 hours by default");
+
+      // 1. Duration changed after choosing a time: the time is dropped at once, and stays dropped.
+      await page.click("#rtCalendarDays [data-date='2027-02-01']");
+      await ready();
+      await page.click("#rtTimeSlots .slot >> text=10:00 – 14:00");
+      assert.deepEqual(await sum(), ["4 hours", "10:00 – 14:00", "€74.89"]);
+      const stale = await page.$("#rtTimeSlots .slot >> nth=0"); // a 4-hour button, kept to click it later
+      hold.add("starter");
+      await page.click("#rentalCalendar [data-duration='2']");
+      assert.deepEqual(await sum(), ["2 hours", "Not selected", "€39.89"], "the 4-hour time leaves the summary at once");
+      assert.equal((await slotTexts()).length, 0, "no time can be chosen while the 2-hour times load");
+      assert.match(await page.textContent("#rtTimeSlots"), /Loading the start times for 2 hours/);
+
+      // 2. A time pressed straight after the change (even a button left over from 4 hours) does nothing.
+      await stale.evaluate((b) => b.click());
+      assert.deepEqual(await sum(), ["2 hours", "Not selected", "€39.89"], "a leftover 4-hour button cannot set the time");
+      await page.fill("#rt-name", "Ana García");
+      await page.fill("#rt-email", "ana@example.com");
+      await page.fill("#rt-message", "Production session for two people.");
+      await page.check("#rt-ack");
+      await page.click("#rentalForm button[type=submit]");
+      assert.match(await page.textContent("#rtFormStatus"), /start times are being updated/);
+      assert.equal((await openedOn(page)).length, 0, "nothing opened while the times load");
+      await release();
+      await ready();
+      assert.deepEqual((await slotTexts()).slice(0, 2), ["10:00 – 12:00", "12:30 – 14:30"], "the 2-hour times");
+      assert.deepEqual(await activeSlot(), [], "nothing is chosen for the customer");
+      assert.deepEqual(await sum(), ["2 hours", "Not selected", "€39.89"]);
+
+      // 3. Date and duration changed quickly: only the last answer counts, the date is checked against it.
+      await page.click("#rtTimeSlots .slot >> text=12:30 – 14:30");
+      hold.add("legend"); hold.add("pro");
+      await page.click("#rentalCalendar [data-duration='6']");
+      await page.click("#rtCalendarDays [data-date='2027-02-03']");
+      await page.click("#rentalCalendar [data-duration='4']");
+      assert.equal((await slotTexts()).length, 0);
+      assert.deepEqual(await sum(), ["4 hours", "Not selected", "€74.89"]);
+      await release(); // the 6-hour answer arrives too, but is ignored
+      await ready();
+      assert.equal(await page.getAttribute("#rentalCalendar [data-duration='4']", "aria-pressed"), "true");
+      assert.match(await page.textContent("#rtSumDate"), /3 Feb 2027/, "the date is kept: it has 4-hour times");
+      assert.deepEqual((await slotTexts())[0], "10:00 – 14:00", "the 4-hour times of 3 February");
+      assert.deepEqual(await activeSlot(), []);
+      // 10 February has no 2-hour time: switching to 2 hours drops the date.
+      await page.click("#rtCalendarDays [data-date='2027-02-10']");
+      await ready();
+      await page.click("#rentalCalendar [data-duration='2']");
+      await page.waitForFunction(() => document.querySelector("#rtSumDate").textContent === "Not selected");
+      assert.deepEqual(await sum(), ["2 hours", "Not selected", "€39.89"]);
+
+      // 4. Every duration: what is chosen is exactly what is shown, priced and written to WhatsApp.
+      for (const [d, label, h] of [["6", "6 hours", 6], ["4", "4 hours", 4], ["2", "2 hours", 2]]) {
+        await page.click(`#rentalCalendar [data-duration='${d}']`);
+        await page.waitForSelector("#rtCalendarDays [data-date='2027-02-02']:not([disabled])");
+        await page.click("#rtCalendarDays [data-date='2027-02-02']");
+        await ready();
+        await page.click(`#rtTimeSlots .slot >> text=12:30 – ${end("12:30", h)}`);
+        assert.deepEqual(await sum(), [label, `12:30 – ${end("12:30", h)}`, wa.euros(rates[d])]);
+        assert.deepEqual(await activeSlot(), [`12:30 – ${end("12:30", h)}`]);
+      }
+      await page.click("#rentalForm button[type=submit]");
+      await page.waitForSelector("#rtFormStatus[data-state=whatsapp]");
+      const text = waText((await openedOn(page)).at(-1).url);
+      assert.ok(text.includes(`Would it be possible on ${wa.longDate("2027-02-02")}, from 12:30 to 14:30 (Barcelona time)? That's the 2-hour rental`), text);
+      assert.ok(text.includes(`The price on the website is ${wa.priceSentence(rates["2"])}.`), text);
+      assert.doesNotMatch(text, /16:30|18:30|ana@/);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+  });
+
   await t.test("studio rental: if availability cannot load, the request still goes to WhatsApp with a date and time typed by hand", async () => {
     const context = await waContext(browser, { viewport: { width: 390, height: 844 } });
     const page = await context.newPage();

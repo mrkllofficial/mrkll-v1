@@ -69,7 +69,8 @@
     maxMonth: null,
     days: {},
     date: null,
-    slot: null, // { start, end }
+    slot: null, // { start, end, duration }: always one of the times loaded for that duration
+    daysFor: null, // the duration the loaded times (days) belong to
     other: "", // a start time typed by the customer, outside the free times shown
     live: true, // false: availability could not be loaded (fallback fields)
     loading: false,
@@ -101,6 +102,20 @@
   }
 
   // "€74.89" from integer cents (the price VAT included).
+  /* The start times on screen belong to one duration. While the times of
+     another duration (or month) are being loaded, no time can be chosen,
+     and a chosen time is used only if it belongs to the duration chosen
+     now, with that duration's length. A time of a previous duration can
+     therefore never reach the summary, the price or the message. */
+  function timesReady() {
+    return state.live && !state.loading && state.daysFor === state.duration;
+  }
+  function slotNow() {
+    var s = state.slot;
+    if (!s || state.duration === "day" || s.duration !== state.duration) return null;
+    return s.end === addHours(s.start, hoursOf(state.duration)) ? s : null;
+  }
+
   function money(cents) {
     return "€" + (cents / 100).toFixed(2);
   }
@@ -160,8 +175,8 @@
     el.sumDate.textContent = date ? longDate(date) : "Not selected";
     if (state.duration === "day" && state.live) {
       el.sumTime.textContent = state.other ? state.other + " – " + addHours(state.other, FULL_DAY_HOURS) + " (to confirm)" : "Not selected";
-    } else if (state.live && state.slot) {
-      el.sumTime.textContent = state.slot.start + " – " + state.slot.end;
+    } else if (state.live && slotNow()) {
+      el.sumTime.textContent = slotNow().start + " – " + slotNow().end;
     } else if (state.live && state.other) {
       el.sumTime.textContent = state.other + " – " + addHours(state.other, +state.duration) + " (to confirm)";
     } else if (state.live) {
@@ -280,6 +295,14 @@
       return;
     }
     el.slotsNote.textContent = "All times are Barcelona time (CET/CEST). Crossed-out times are not available. The studio closes at " + CLOSE + ".";
+    if (state.date && !timesReady()) {
+      var wait = document.createElement("p");
+      wait.className = "slots-empty";
+      wait.setAttribute("data-slots-loading", "");
+      wait.textContent = "Loading the start times for " + LABEL_FOR[state.duration].toLowerCase() + "…";
+      el.slots.appendChild(wait);
+      return;
+    }
     var day = state.date && state.days[state.date];
     if (!day) {
       var hint = document.createElement("p");
@@ -289,6 +312,7 @@
       return;
     }
     var mine = requestedOn(state.date);
+    var shownFor = state.daysFor;
     day.slots.forEach(function (slot) {
       var b = document.createElement("button");
       b.type = "button";
@@ -302,7 +326,8 @@
       } else {
         // A time requested from this device stays selectable: opening
         // WhatsApp never blocks a time, and the request may not have been sent.
-        var on = state.slot && state.slot.start === slot.start;
+        var chosen = slotNow();
+        var on = chosen && chosen.start === slot.start && chosen.end === slot.end;
         b.classList.toggle("active", !!on);
         b.setAttribute("aria-pressed", String(!!on));
         if (requested) {
@@ -311,7 +336,9 @@
           b.setAttribute("aria-label", slot.start + " to " + slot.end + ", requested from this device, not reserved");
         }
         b.addEventListener("click", function () {
-          state.slot = { start: slot.start, end: slot.end };
+          // A button left from times that are no longer the current ones does nothing.
+          if (!timesReady() || shownFor !== state.duration || state.days[state.date] !== day) return;
+          state.slot = { start: slot.start, end: slot.end, duration: shownFor };
           state.other = "";
           if (el.otherTime) el.otherTime.value = "";
           renderSlots();
@@ -333,9 +360,11 @@
 
   function load(month) {
     var id = ++state.request;
+    var forDuration = state.duration;
     state.loading = true;
     el.panel.classList.add("is-loading");
     renderMonthTitle();
+    renderSlots(); // the times on screen are no longer choosable while the new ones load
     var url = "/api/availability?package=" + encodeURIComponent(PACKAGE_FOR[state.duration]) + (month ? "&month=" + encodeURIComponent(month) : "");
     fetch(url, { headers: { Accept: "application/json" }, credentials: "same-origin" })
       .then(function (res) { return res.json().catch(function () { return null; }).then(function (json) { return { status: res.status, json: json }; }); })
@@ -352,11 +381,15 @@
         state.minMonth = r.json.minMonth;
         state.maxMonth = r.json.maxMonth;
         state.days = {};
+        state.daysFor = forDuration;
         r.json.days.forEach(function (day) { state.days[day.date] = day; });
         var chosen = state.date && state.days[state.date];
         if (!chosen || chosen.status !== "available") { state.date = null; state.slot = null; }
         if (state.slot && chosen) {
-          var still = chosen.slots.some(function (s) { return s.start === state.slot.start && s.available; });
+          // Kept only if the very same time (start AND end) is still free for this duration.
+          var still = state.slot.duration === forDuration && chosen.slots.some(function (s) {
+            return s.start === state.slot.start && s.end === state.slot.end && s.available;
+          });
           if (!still) state.slot = null;
         }
         var any = r.json.days.some(function (day) { return day.status === "available"; });
@@ -382,9 +415,9 @@
       state.slot = null;
       state.other = "";
       if (el.otherTime) el.otherTime.value = "";
+      renderSlots(); // at once: the times of the previous duration leave the screen
       updateSummary();
       if (state.live) load(state.month);
-      else renderSlots();
     });
   });
 
@@ -454,7 +487,7 @@
   function chosenDateTime() {
     if (state.live) {
       if (state.duration === "day") return { date: state.date, time: state.other, end: state.other ? addHours(state.other, FULL_DAY_HOURS) : "", other: false };
-      if (state.slot) return { date: state.date, time: state.slot.start, end: state.slot.end };
+      if (slotNow()) return { date: state.date, time: slotNow().start, end: slotNow().end };
       return { date: state.date, time: state.other, end: state.other ? addHours(state.other, hoursOf(state.duration)) : "", other: Boolean(state.other) };
     }
     var t = (el.fallbackTime.value || "").slice(0, 5);
@@ -513,6 +546,10 @@
     event.preventDefault();
     if (form.elements.website && form.elements.website.value) return; // anti-spam field filled in: not a person
 
+    if (state.live && state.loading) {
+      formSay("The start times are being updated. Please choose your start time again in a moment.", "error");
+      return;
+    }
     var when = chosenDateTime();
     var bad = [];
     ["name", "email", "message"].forEach(function (n) { if (!form.elements[n].checkValidity()) bad.push(n); });
