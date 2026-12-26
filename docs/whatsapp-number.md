@@ -4,7 +4,7 @@ The site uses one WhatsApp Business number, written in **one place**:
 `js/whatsapp.js`, the line
 
 ```js
-var DISPLAY_NUMBER = "+34 644 136 936";
+var DISPLAY_NUMBER = "+34 644 624 313";
 ```
 
 Everything else is derived from it:
@@ -25,7 +25,7 @@ Everything else is derived from it:
    `tests/unit/whatsapp.test.js`, `tests/unit/site.test.js`,
    `tests/e2e/site.e2e.test.js`, `tests/e2e/checkout.e2e.test.js`,
    `tests/e2e/orders.e2e.test.js`
-   (search for the old digits, for example `34644136936`).
+   (search for the old digits, for example `34644624313`).
 4. Update the number in `docs/whatsapp-booking.md`.
 5. Run `npm run site:check && npm test`.
 

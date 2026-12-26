@@ -14,10 +14,10 @@ function decode(link) {
 }
 
 test("the official number, exactly", () => {
-  assert.equal(wa.NUMBER, "34644136936");
-  assert.equal(wa.DISPLAY_NUMBER, "+34 644 136 936");
-  assert.equal(wa.BASE_URL, "https://wa.me/34644136936");
-  assert.match(wa.url("x"), /^https:\/\/wa\.me\/34644136936\?text=x$/);
+  assert.equal(wa.NUMBER, "34644624313");
+  assert.equal(wa.DISPLAY_NUMBER, "+34 644 624 313");
+  assert.equal(wa.BASE_URL, "https://wa.me/34644624313");
+  assert.match(wa.url("x"), /^https:\/\/wa\.me\/34644624313\?text=x$/);
 });
 
 test("the link carries only the message, correctly encoded, and decodes back to it exactly", () => {
@@ -25,13 +25,13 @@ test("the link carries only the message, correctly encoded, and decodes back to 
   const link = wa.url(text);
   const d = decode(link);
   assert.equal(d.host, "wa.me");
-  assert.equal(d.path, "/34644136936");
+  assert.equal(d.path, "/34644624313");
   assert.deepEqual(d.params, ["text"], "nothing else in the URL");
   assert.equal(d.text, text);
   assert.doesNotMatch(link.slice(link.indexOf("=") + 1), /[ \n&#+<>"?=]/, "spaces, line breaks and reserved characters are encoded");
   assert.ok(link.includes("%26") && link.includes("%23") && link.includes("%2B") && link.includes("%0A") && link.includes("%E2%82%AC"));
   // A "+" must never stand for a space (WhatsApp would show it as "+").
-  assert.equal(wa.url("a b+c"), "https://wa.me/34644136936?text=a%20b%2Bc");
+  assert.equal(wa.url("a b+c"), "https://wa.me/34644624313?text=a%20b%2Bc");
 });
 
 function sample(overrides) {
@@ -98,7 +98,7 @@ test("no customer e-mail address in any WhatsApp message; only contact@mrkll.com
   assert.equal(wa.hasEmail("contact@mrkll.com"), false);
   assert.equal(wa.PUBLIC_EMAIL, "contact@mrkll.com");
   // The last line of defence: url() takes an address out even if a caller left one in.
-  assert.equal(wa.url("Hi, I'm ana@example.com."), "https://wa.me/34644136936?text=" + encodeURIComponent("Hi, I'm."));
+  assert.equal(wa.url("Hi, I'm ana@example.com."), "https://wa.me/34644624313?text=" + encodeURIComponent("Hi, I'm."));
   // Clothing reservations carry no customer data at all.
   assert.equal(wa.hasEmail(wa.clothingReservation({ product: "MRKLL Bandana", size: "M", imageUrl: "https://mrkll.com/images/opt/x.jpg" })), false);
 });
@@ -244,7 +244,7 @@ test("clothing reservation message: product, optional size, image link, not a pu
   // Control characters are removed; the link goes to the official number.
   assert.ok(!/\u202e/.test(wa.clothingReservation({ product: "MRKLL\u202e Bandana" })));
   const link = wa.clothingReservationUrl({ product: "MRKLL Bandana" });
-  assert.ok(link.startsWith("https://wa.me/34644136936?text="));
+  assert.ok(link.startsWith("https://wa.me/34644624313?text="));
   assert.equal(decodeURIComponent(link.split("?text=")[1]), wa.clothingReservation({ product: "MRKLL Bandana" }));
   assert.ok(!/€|pay|deposit/i.test(text.replace("not a purchase or confirmed order", "")), "nothing about payment");
   assert.throws(() => wa.clothingReservation({}), /product required/);
@@ -264,7 +264,7 @@ test("WhatsApp flow: opens the official conversation at once with the message, n
     assert.match(r.reference, /^MRK-REC-[0-9A-Z]{8}$/);
     assert.equal(opened.length, 1);
     const u = new URL(opened[0]);
-    assert.equal(u.origin + u.pathname, "https://wa.me/34644136936");
+    assert.equal(u.origin + u.pathname, "https://wa.me/34644624313");
     assert.equal(u.searchParams.get("text"), `Hello MRKLL — request 1 · ${r.reference}`);
     assert.equal(await submit(req), null, "a second press within a few seconds is ignored");
     assert.equal(opened.length, 1);

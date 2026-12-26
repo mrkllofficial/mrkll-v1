@@ -259,7 +259,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     ]);
     // The message: the official number, only the text, the whole request.
     const wa = decodeWa(r.opened[0]);
-    assert.deepEqual([wa.origin, wa.path, wa.keys], ["https://wa.me", "/34644136936", ["text"]]);
+    assert.deepEqual([wa.origin, wa.path, wa.keys], ["https://wa.me", "/34644624313", ["text"]]);
     // A normal message, every selection exactly as chosen, nothing else.
     assert.equal(wa.text, [
       "Hi MRKLL! I'd like to book a recording session at MRKLL Studios, with your engineer.",

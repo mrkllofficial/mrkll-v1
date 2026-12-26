@@ -149,7 +149,7 @@ test("booking matrix: every service and package, browser → database → staff"
     const opened = await page.evaluate(() => window.__opened);
     assert.equal(opened.length, 1, "WhatsApp opened once, from the customer's press");
     const u = new URL(opened[0]);
-    assert.equal(u.origin + u.pathname, "https://wa.me/34644136936");
+    assert.equal(u.origin + u.pathname, "https://wa.me/34644624313");
     assert.deepEqual(apiCalls.filter((c) => !/\/api\/availability/.test(c)), [], "nothing sent to our server");
     assert.equal(server.log.requestMail.length, mailsBefore, "no e-mail");
     return u.searchParams.get("text");

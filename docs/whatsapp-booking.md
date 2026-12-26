@@ -25,7 +25,7 @@
 Since December 2026 every public booking journey ends in a **request on
 WhatsApp Business**, not in an online payment.
 
-Official number: **+34 644 136 936** — `https://wa.me/34644136936`.
+Official number: **+34 644 624 313** — `https://wa.me/34644624313`.
 It lives in one place, `js/whatsapp.js` (`NUMBER`). The site generator and
 the tests read it from there.
 

@@ -27,7 +27,7 @@ const FONT = "Arial, 'Helvetica Neue', Helvetica, sans-serif";
 
 const SLOGAN = "Where Frequencies Become Reality."; // official slogan, exact wording
 const PUBLIC_EMAIL = "contact@mrkll.com"; // the public address of the website (scripts/site/build.js)
-const WHATSAPP = "+34 644 136 936"; // js/whatsapp.js DISPLAY_NUMBER
+const WHATSAPP = require("../../js/whatsapp.js").DISPLAY_NUMBER; // one source: js/whatsapp.js
 const LOCATION = "Barcelona, Spain";
 
 const text = (v) => String(v === undefined || v === null ? "" : v);

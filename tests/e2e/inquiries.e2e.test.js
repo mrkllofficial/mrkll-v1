@@ -60,7 +60,7 @@ test("Contact form on WhatsApp (Records links to Request a Project): real browse
   };
   const status = (page, form) => page.textContent(`${form} [data-form-status]`);
   const opened = (page) => page.evaluate(() => window.__opened);
-  const textOf = (link) => { const u = new URL(link); assert.equal(u.origin + u.pathname, "https://wa.me/34644136936"); assert.deepEqual([...u.searchParams.keys()], ["text"]); return u.searchParams.get("text"); };
+  const textOf = (link) => { const u = new URL(link); assert.equal(u.origin + u.pathname, "https://wa.me/34644624313"); assert.deepEqual([...u.searchParams.keys()], ["text"]); return u.searchParams.get("text"); };
 
   await t.test("contact: a press enquiry is written as a natural WhatsApp message with every detail; the status never claims it was sent", async () => {
     const page = await open("/contact.html");

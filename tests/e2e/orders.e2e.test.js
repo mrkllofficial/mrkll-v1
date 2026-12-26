@@ -153,7 +153,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
       const opened = await page.evaluate(() => window.__opened.map((o) => o.url));
       assert.equal(opened.length, 1, "WhatsApp opened once, even with a second click");
       const u = new URL(opened[0]);
-      assert.equal(u.origin + u.pathname, "https://wa.me/34644136936");
+      assert.equal(u.origin + u.pathname, "https://wa.me/34644624313");
       const text = u.searchParams.get("text");
       assert.equal(text, [
         "Hi MRKLL! I'd like to order Mix — Beat + Vocals for one track.",

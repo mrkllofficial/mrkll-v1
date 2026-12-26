@@ -53,7 +53,7 @@ deploy. Nessuna di queste operazioni è stata eseguita: il lavoro è solo locale
 
 | # | Voce |
 |---|---|
-| C1 | ~~Numero WhatsApp~~ — fatto: +34 644 136 936 in `js/whatsapp.js`. Non c'è più un pulsante WhatsApp fisso: WhatsApp compare solo come ultimo passo di una richiesta registrata (vedi `docs/whatsapp-booking.md`) |
+| C1 | ~~Numero WhatsApp~~ — fatto: +34 644 624 313 in `js/whatsapp.js` (cambiato il 26/12/2026; prima +34 644 136 936). Non c'è più un pulsante WhatsApp fisso: WhatsApp compare solo come ultimo passo di una richiesta registrata (vedi `docs/whatsapp-booking.md`) |
 | C2 | **Privacy policy / note legali** (il form raccoglie nome, email, telefono): testo da fornire o approvare |
 | C3 | Conferma dell'indirizzo email pubblico (`contact@` o `studios@`) |
 | C4 | Foto hero di Mixing e Mastering (oggi usano la foto della pagina Contact; esistono `mixing.jpg` e `mastering.jpg` non usate) — vedi report, richiede tua approvazione |

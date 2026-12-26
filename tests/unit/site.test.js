@@ -393,7 +393,7 @@ test("phase 4: no public 19:00 limit; Starter, Pro and Legend can always be requ
 
 test("WhatsApp: the request pages send on WhatsApp (one \u201cContinue on WhatsApp\u201d button), no floating button, no WhatsApp link in the pages", () => {
   const wa = require("../../js/whatsapp.js");
-  assert.equal(wa.NUMBER, "34644136936");
+  assert.equal(wa.NUMBER, "34644624313");
   assert.equal(wa.WHATSAPP_LABEL, "Continue on WhatsApp");
   assert.doesNotMatch(read("js/site-config.js"), /whatsappNumber/, "no site-wide WhatsApp setting");
   assert.doesNotMatch(read("js/main.js"), /data-whatsapp|wa\.me/, "main.js shows no WhatsApp button");
@@ -409,7 +409,7 @@ test("WhatsApp: the request pages send on WhatsApp (one \u201cContinue on WhatsA
     // Clothing reserves through WhatsApp by design: exactly its two
     // product reservation links (checked in the Clothing test), nothing else.
     const page = p === "clothing.html"
-      ? s.replace(/<a href="https:\/\/wa\.me\/34644136936\?text=Hello%20MRKLL%2C%20I%20would%20like%20to%20express%20my%20interest%20in%20reserving[^"]*"[^>]*data-reserve="[^"]+">Reserve via WhatsApp<\/a>/g, "")
+      ? s.replace(/<a href="https:\/\/wa\.me\/34644624313\?text=Hello%20MRKLL%2C%20I%20would%20like%20to%20express%20my%20interest%20in%20reserving[^"]*"[^>]*data-reserve="[^"]+">Reserve via WhatsApp<\/a>/g, "")
       : s;
     assert.doesNotMatch(page, /wa\.me|whatsapp:\/\/|api\.whatsapp\.com/i, `${p}: no WhatsApp link in the page itself`);
     assert.doesNotMatch(page, /<a\b[^>]*>[^<]*whatsapp[^<]*<\/a>/i, `${p}: no link labelled WhatsApp`);
@@ -423,14 +423,14 @@ test("WhatsApp: the request pages send on WhatsApp (one \u201cContinue on WhatsA
     assert.doesNotMatch(s, /data-whatsapp-preview|btn--whatsapp/, `${p}: no other WhatsApp element`);
   }
   // The contact page keeps the number as ordinary contact information.
-  assert.match(read("contact.html"), /<dt>WhatsApp Business<\/dt><dd>\+34 644 136 936<\/dd>/);
+  assert.match(read("contact.html"), /<dt>WhatsApp Business<\/dt><dd>\+34 644 624 313<\/dd>/);
   // The WhatsApp module has no e-mail or server step left.
   assert.doesNotMatch(read("js/whatsapp.js"), /createRequestFlow|showNotSent|\/api\/contact|fetch\(/, "no e-mail or server request in js/whatsapp.js");
 });
 
 test("submission channels: WhatsApp for Recording, Rental, Mix & Master, Contact, Records and LIVE; e-mail only for the Project Request — none in an online payment", () => {
   const wa = require("../../js/whatsapp.js");
-  assert.equal(wa.BASE_URL, "https://wa.me/34644136936");
+  assert.equal(wa.BASE_URL, "https://wa.me/34644624313");
   const WHATSAPP = {
     "checkout.html": "js/booking.js",
     "studio-rental.html": "js/rental.js",
@@ -614,13 +614,13 @@ test("photos: the received originals are never published; the prepared copies ca
 
 test("WhatsApp number: one source in js/whatsapp.js, read by the server", () => {
   const src = read("js/whatsapp.js");
-  assert.equal((src.match(/644 136 936/g) || []).length, 1, "the number is written once");
+  assert.equal((src.match(/644 624 313/g) || []).length, 1, "the number is written once");
   assert.match(read("api/_lib/payments-gate.js"), /require\("\.\.\/\.\.\/js\/whatsapp\.js"\)/);
   assert.doesNotMatch(read("api/_lib/payments-gate.js"), /644/);
   const { refuseWhenPaymentsOff } = require("../../api/_lib/payments-gate");
   let body = "";
   refuseWhenPaymentsOff({ setHeader() {}, statusCode: 0, end(b) { body = b; } }, () => false);
-  assert.match(body, /\+34 644 136 936/);
+  assert.match(body, /\+34 644 624 313/);
 });
 
 // ---- Master refinement: Records, Producer Network, Clothing, Studios, Mixing/Mastering ----

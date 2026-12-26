@@ -33,7 +33,7 @@
   // tests/unit/whatsapp.test.js and tests/unit/site.test.js. The server
   // (api/_lib/payments-gate.js) and the site generator read it from here.
   // See docs/whatsapp-number.md.
-  var DISPLAY_NUMBER = "+34 644 136 936";
+  var DISPLAY_NUMBER = "+34 644 624 313";
   var NUMBER = DISPLAY_NUMBER.replace(/[^0-9]/g, ""); // digits only, for wa.me
   var BASE_URL = "https://wa.me/" + NUMBER;
 
@@ -222,7 +222,7 @@
     return parts.join("\n\n");
   }
 
-  // https://wa.me/34644136936?text=<encoded message>
+  // https://wa.me/34644624313?text=<encoded message>
   // Every public WhatsApp link goes through here: a customer e-mail
   // address is taken out even if a caller left one in the text.
   function url(text) {

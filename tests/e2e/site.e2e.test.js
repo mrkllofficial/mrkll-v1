@@ -46,7 +46,7 @@ async function waContext(browser, options) {
 const openedOn = (page) => page.evaluate(() => window.__opened);
 function waText(link) {
   const u = new URL(link);
-  assert.equal(`${u.origin}${u.pathname}`, "https://wa.me/34644136936", "the official WhatsApp number");
+  assert.equal(`${u.origin}${u.pathname}`, "https://wa.me/34644624313", "the official WhatsApp number");
   assert.deepEqual([...u.searchParams.keys()], ["text"], "only the message in the link");
   return u.searchParams.get("text");
 }
@@ -148,7 +148,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
           // Clothing reserves through WhatsApp by design: its two product
           // links (data-reserve) are an exception, checked on their own. A
           // page whose form is sent on WhatsApp has its submit button.
-          const allowed = (e) => (clothing && e.matches("a[data-reserve][href^='https://wa.me/34644136936?text=']")) ||
+          const allowed = (e) => (clothing && e.matches("a[data-reserve][href^='https://wa.me/34644624313?text=']")) ||
             (form && e.matches("form button[type=submit]") && e.textContent.trim() === "Continue on WhatsApp");
           const sel = "a[href*='wa.me'], a[href^='whatsapp:'], a[href*='api.whatsapp.com'], .whatsapp-float, [data-whatsapp], [data-wa-open], .wa-preview, [data-whatsapp-preview]";
           const els = [...document.querySelectorAll(sel)].filter((e) => !allowed(e)).map((e) => e.outerHTML.slice(0, 120));
