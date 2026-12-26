@@ -94,9 +94,8 @@ test("Contact form on WhatsApp (Records links to Request a Project): real browse
       "",
       "Thanks, I look forward to hearing from you.",
       "",
-      "Ana Mail",
+      "Ana Mail\nana@example.com",
     ].join("\n"), "the customer's own description, every detail, nothing invented");
-    assert.doesNotMatch(textOf(links[0]), /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/, "no customer e-mail address in the WhatsApp message");
     const msg = await status(page, "#contactForm");
     assert.match(msg, /Continue on WhatsApp to send your request\.[\s\S]*Nothing reaches us until you do\./);
     assert.doesNotMatch(msg, /has been (sent|received)|confirmation e-mail|e-mail service|temporarily unavailable|contact@mrkll\.com|MRK-/i);

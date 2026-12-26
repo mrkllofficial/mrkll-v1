@@ -898,7 +898,12 @@ test("privacy notice: its own page, linked in every footer and from the forms; i
   }
   // The real channels: WhatsApp and the visitor's own e-mail app; nothing stored, no e-mail sent.
   assert.match(text, /does not store the details you type into its forms and does not send e-mails/);
-  assert.match(text, /On WhatsApp<\/strong>[\s\S]*Nothing is sent until you press Send in WhatsApp/);
+  assert.match(text, /On WhatsApp<\/strong>[\s\S]*nothing is sent until you press Send in WhatsApp/);
+  // The prefilled WhatsApp message carries the details entered, the e-mail address included, and the customer decides whether to send it.
+  const onWhatsApp = text.slice(text.indexOf("On WhatsApp</strong>"), text.indexOf("By e-mail, from your own e-mail app"));
+  assert.match(onWhatsApp, /the details you entered — for example your name, your e-mail address, phone number/);
+  assert.match(onWhatsApp, /opens it as a prefilled message in the WhatsApp app\. You decide whether to send it/);
+  assert.doesNotMatch(onWhatsApp, /never includes|without your e-mail|no e-mail/i, "the notice does not claim the e-mail is left out");
   assert.match(text, /By e-mail, from your own e-mail app<\/strong>[\s\S]*Nothing is sent until you press Send there/);
   assert.ok(text.includes(require("../../js/whatsapp").DISPLAY_NUMBER), "the official WhatsApp number");
   assert.match(text, /Art\. 6\(1\)\(b\) GDPR/);

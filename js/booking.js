@@ -481,7 +481,7 @@
       texts: [["Notes", f.notes.value, wa.MAX_NOTES]],
       closing: "Could you confirm it for me? I know nothing is booked until you do. Thanks!",
       name: f.name.value,
-      contact: [f.phone.value], // never the e-mail (js/whatsapp.js)
+      contact: [f.email.value, f.phone.value],
     });
   }
 

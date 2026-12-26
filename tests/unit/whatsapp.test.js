@@ -58,61 +58,14 @@ test("the message: natural sentences, every selection exactly, no empty fields, 
     "Could you confirm it for me? Thanks!",
     "",
     "Ana López",
-  ].join("\n"), "the e-mail a caller passes is never written into the message");
+    "ana@example.com",
+  ].join("\n"));
   assert.doesNotMatch(text, /Notes|MRK-|Reference|\*/, "no empty notes, no internal reference, no headings");
   assert.doesNotMatch(text, /card|iban|cvc|stripe|paid\b/i);
   // A list for commercial details, the customer's words kept as written.
   const order = wa.letter({ opening: "Hi MRKLL!", body: "My own words,\nkept.", facts: { heading: "My order", rows: [["Service", "Mastering"], ["Artist", ""], ["Price", "€49.89"]] },
     texts: [["Notes", "Line 1\nLine 2"]], name: "Leo", contact: ["leo@example.com", "+34 600 000 000"] });
-  assert.equal(order, "Hi MRKLL!\n\nMy own words,\nkept.\n\n*My order*\nService: Mastering\nPrice: €49.89\n\nNotes:\nLine 1\nLine 2\n\nLeo\n+34 600 000 000");
-});
-
-test("no customer e-mail address in any WhatsApp message; only contact@mrkll.com may appear", () => {
-  const personal = ["ana@example.com", "Marakelle.Music+demo@gmail.com", "leo_b@studio.co.uk"];
-  const text = wa.letter({
-    opening: "Hi MRKLL! I'd like to rent the studio.",
-    body: "Write to me at ana@example.com or Marakelle.Music+demo@gmail.com, please.",
-    paragraphs: ["Would it be possible on " + wa.longDate("2027-01-14") + ", from 10:00 to 12:00 (Barcelona time)? That's the 2-hour rental, for 2 people, for recording.",
-      "The price on the website is " + wa.priceSentence(3989) + "."],
-    facts: { heading: "A few details", rows: [["Instagram", "@ana.band"], ["Artist / company", "Ana (leo_b@studio.co.uk)"]] },
-    texts: [["Links", "https://www.tiktok.com/@anaband/video/1\nhttps://medium.com/@ana.g/post"], ["Notes", "I wrote to contact@mrkll.com too.\nCC: leo_b@studio.co.uk"]],
-    closing: "Thanks!",
-    name: "Ana García ana@example.com",
-    contact: ["ana@example.com", "+34 600 000 000", "mailto:leo_b@studio.co.uk"],
-  });
-  for (const address of personal) {
-    assert.ok(!text.toLowerCase().includes(address.toLowerCase()), `${address} is not in the message\n---\n${text}`);
-    assert.ok(!decodeURIComponent(wa.url(text)).toLowerCase().includes(address.toLowerCase()));
-  }
-  assert.equal(wa.hasEmail(text), false);
-  // Everything else is kept: selections, date, time, people, price and VAT, the customer's words.
-  for (const part of ["Thursday 14 January 2027, from 10:00 to 12:00 (Barcelona time)", "for 2 people, for recording",
-    "€39.89, VAT included (€32.97 + €6.92 VAT at 21 %)", "Write to me at or, please.", "Instagram: @ana.band", "Artist / company: Ana",
-    "https://www.tiktok.com/@anaband/video/1", "https://medium.com/@ana.g/post", "I wrote to contact@mrkll.com too.", "CC:",
-    "Thanks!\n\nAna García\n+34 600 000 000"]) {
-    assert.ok(text.includes(part), `message has: ${part}\n---\n${text}`);
-  }
-  assert.ok(text.endsWith("Ana García\n+34 600 000 000"), "signature: name and phone only");
-  // MRKLL's public address is the one address a message may name.
-  assert.equal(wa.withoutEmails("Write to contact@mrkll.com or CONTACT@MRKLL.COM"), "Write to contact@mrkll.com or CONTACT@MRKLL.COM");
-  assert.equal(wa.hasEmail("contact@mrkll.com"), false);
-  assert.equal(wa.PUBLIC_EMAIL, "contact@mrkll.com");
-  // The last line of defence: url() takes an address out even if a caller left one in.
-  assert.equal(wa.url("Hi, I'm ana@example.com."), "https://wa.me/34644624313?text=" + encodeURIComponent("Hi, I'm."));
-  // Clothing reservations carry no customer data at all.
-  assert.equal(wa.hasEmail(wa.clothingReservation({ product: "MRKLL Bandana", size: "M", imageUrl: "https://mrkll.com/images/opt/x.jpg" })), false);
-});
-
-test("no flow passes the customer's e-mail to the WhatsApp message", () => {
-  const fs = require("node:fs");
-  const path = require("node:path");
-  const dir = path.join(__dirname, "../../js");
-  for (const file of ["booking.js", "rental.js", "order.js", "inquiry-form.js"]) {
-    const src = fs.readFileSync(path.join(dir, file), "utf8");
-    const calls = src.split("wa.letter(").slice(1).map((c) => c.slice(0, c.indexOf("});")));
-    assert.ok(calls.length >= 1, `${file} builds a WhatsApp message`);
-    for (const call of calls) assert.doesNotMatch(call, /email/i, `${file}: the e-mail field is not used in wa.letter()`);
-  }
+  assert.equal(order, "Hi MRKLL!\n\nMy own words,\nkept.\n\n*My order*\nService: Mastering\nPrice: €49.89\n\nNotes:\nLine 1\nLine 2\n\nLeo\nleo@example.com · +34 600 000 000");
 });
 
 test("dates: the chosen calendar day, whatever the time zone", () => {
@@ -125,7 +78,7 @@ test("dates: the chosen calendar day, whatever the time zone", () => {
 
 test("customer text cannot break the layout or hide characters", () => {
   const text = wa.letter(sample({ name: "Ana\nLópez‮\u0000​  Jr", texts: [["Notes", "Line 1\r\nLine 2\n\n\n\n\nLine 3\u0007"]] }));
-  assert.ok(text.endsWith("\n\nAna López Jr"), "single-line values stay on one line, control and direction marks removed");
+  assert.ok(text.includes("\nAna López Jr\n"), "single-line values stay on one line, control and direction marks removed");
   assert.ok(text.includes("Notes:\nLine 1\nLine 2\n\nLine 3\n"), "notes keep at most one empty line");
   assert.doesNotMatch(text, /[\u0000-\u0009\u000B-\u001F‮​]/);
 });
@@ -285,4 +238,22 @@ test("WhatsApp flow: opens the official conversation at once with the message, n
   assert.match(shown, /Continue on WhatsApp to send your request/);
   assert.match(shown, /Nothing reaches us until you do/);
   assert.doesNotMatch(shown, /Request sent|has been sent|received|e-mail/i, "never claims it was sent");
+});
+
+test("every request flow puts the customer's e-mail in the WhatsApp message; the official number is +34 644 624 313", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const dir = path.join(__dirname, "../../js");
+  for (const file of ["booking.js", "rental.js", "order.js", "inquiry-form.js"]) {
+    const src = fs.readFileSync(path.join(dir, file), "utf8");
+    const calls = src.split("wa.letter(").slice(1).map((c) => c.slice(0, c.indexOf("});")));
+    assert.ok(calls.length >= 1, `${file} builds a WhatsApp message`);
+    for (const call of calls) assert.match(call, /contact: \[[^\]]*email/, `${file}: the e-mail entered is in the message`);
+  }
+  const text = wa.letter({ opening: "Hi MRKLL!", closing: "Thanks!", name: "Ana García", contact: ["ana@example.com", "+34 600 000 000"] });
+  assert.ok(text.endsWith("Ana García\nana@example.com · +34 600 000 000"));
+  assert.ok(decodeURIComponent(wa.url(text)).includes("ana@example.com"));
+  assert.equal(wa.DISPLAY_NUMBER, "+34 644 624 313");
+  assert.equal(wa.NUMBER, "34644624313");
+  assert.ok(wa.url("Hi").startsWith("https://wa.me/34644624313?text="));
 });

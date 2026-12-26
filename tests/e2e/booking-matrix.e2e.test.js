@@ -244,11 +244,10 @@ test("booking matrix: every service and package, browser → database → staff"
       // Exactly what was chosen: package, duration, date, start and end, price.
       for (const line of [
         `I've chosen ${p.name}: ${p.minutes / 60} hours on ${waLib.longDate(date)}, from ${p.start} to ${endOf(p.start, p.minutes)} (Barcelona time), for 1 person.`,
-        `The price is ${waLib.priceSentence(p.gross)}.`, `Notes:\nMatrix ${p.id}`, "\n\nMatrix Test\n+34 600 000 000"]) {
+        `The price is ${waLib.priceSentence(p.gross)}.`, `Notes:\nMatrix ${p.id}`, "\n\nMatrix Test\nmatrix@example.com · +34 600 000 000"]) {
         assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
       }
       assert.doesNotMatch(text, /MRK-|Reference:|undefined|null|NaN/);
-      assert.ok(!waLib.hasEmail(text), `no customer e-mail address in the WhatsApp message\n---\n${text}`);
       assert.match(await page.textContent("#requestStatus"), /It is not a booking/);
       assert.deepEqual(page.errors, []);
       await page.context().close();
@@ -317,11 +316,10 @@ test("booking matrix: every service and package, browser → database → staff"
       const length = p.id === "day" ? "the full-day rental (8 hours)" : `the ${p.id}-hour rental`;
       for (const line of [
         `Would it be possible on ${waLib.longDate(date)}, from ${p.start} to ${endOf(p.start, p.minutes)} (Barcelona time)? That's ${length}, for 4 people`,
-        `The price on the website is ${waLib.priceSentence(p.gross)}.`, `About my session:\nMatrix rental ${p.id}, four people.`, "\n\nMatrix Test"]) {
+        `The price on the website is ${waLib.priceSentence(p.gross)}.`, `About my session:\nMatrix rental ${p.id}, four people.`, "\n\nMatrix Test\nmatrix@example.com"]) {
         assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
       }
       assert.doesNotMatch(text, /MRK-|Reference:|undefined|null|NaN/);
-      assert.ok(!waLib.hasEmail(text), `no customer e-mail address in the WhatsApp message\n---\n${text}`);
       assert.deepEqual(page.errors, []);
       await page.context().close();
       const reference = await register({ kind: "rental", serviceId: p.id, date, time: p.start, people: "4" });
@@ -391,11 +389,10 @@ test("booking matrix: every service and package, browser → database → staff"
       const mailsBefore = server.log.requestMail.length;
       await page.click("#orderPay");
       const text = await whatsappMessage(page, "#orderStatus", calls, mailsBefore);
-      for (const line of [`Price: ${waLib.priceSentence(p.gross)}`, `Track title: Matrix ${p.id}`, "Artist: Matrix", "\n\nMatrix Test"]) {
+      for (const line of [`Price: ${waLib.priceSentence(p.gross)}`, `Track title: Matrix ${p.id}`, "Artist: Matrix", "\n\nMatrix Test\nmatrix@example.com"]) {
         assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
       }
       assert.doesNotMatch(text, /MRK-|Reference:|undefined|null|NaN/);
-      assert.ok(!waLib.hasEmail(text), `no customer e-mail address in the WhatsApp message\n---\n${text}`);
       assert.doesNotMatch(await page.textContent("#orderStatus"), /\bpaid\b|payment (received|confirmed)/i);
       assert.deepEqual(page.errors, []);
       await page.context().close();
