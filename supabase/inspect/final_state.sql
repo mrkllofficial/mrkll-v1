@@ -24,7 +24,8 @@
 --    functions (expected: none), and the policies.
 -- 3. code: every database function the API calls must exist.
 -- 4. catalogue: Recording + Mix & Master prices against the approved
---    catalogue (VAT 21 % included; net and VAT derived from the total).
+--    catalogue (launch prices, migration 16; the net part, kept for
+--    bookkeeping only, derived from the total).
 -- 5. configuration: settings, opening hours, packages, start times,
 --    holidays and closures.
 -- 6. data: row counts only.
@@ -220,17 +221,17 @@ select f as missing_function_called_by_the_api
  where not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                     where n.nspname = 'public' and p.proname = f);
 
--- 4. catalogue (cents, VAT 21 % included; net = round(total / 1.21))
+-- 4. catalogue (final cents; bookkeeping net part = round(total / 1.21))
 select 'recording' as line, v.id, p.price_cents as stored_total, v.total as approved_total,
        round(p.price_cents * 10000.0 / 12100)::int as net, p.price_cents - round(p.price_cents * 10000.0 / 12100)::int as vat,
        p.active, case when p.price_cents = v.total then 'OK' else 'MISMATCH' end as result
-  from (values ('starter', 6489), ('pro', 11989), ('legend', 16989)) v(id, total)
+  from (values ('starter', 6900), ('pro', 12900), ('legend', 17900)) v(id, total)
   left join public.packages p on p.id = v.id
 union all
 select 'mix', v.id, s.gross_cents, v.total, s.net_cents, s.gross_cents - s.net_cents, s.active,
        case when s.gross_cents = v.total and s.vat_bps = 2100
                  and s.net_cents = round(v.total * 10000.0 / 12100)::int then 'OK' else 'MISMATCH' end
-  from (values ('mix-bv', 8989), ('mix-stems', 14389), ('master', 4989), ('mixmaster-bv', 12989), ('mixmaster-stems', 17989)) v(id, total)
+  from (values ('mix-bv', 8900), ('mix-stems', 14900), ('master', 4900), ('mixmaster-bv', 11900), ('mixmaster-stems', 17900)) v(id, total)
   left join public.mix_services s on s.id = v.id
 order by 1, 2;
 

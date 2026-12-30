@@ -23,7 +23,9 @@ function oneLine(value) {
 
 function money(cents, currency = "eur") {
   if (cents === null || cents === undefined) return "—";
-  return new Intl.NumberFormat("en-GB", { style: "currency", currency: String(currency).toUpperCase() }).format(Number(cents) / 100);
+  const whole = Number(cents) % 100 === 0; // "€69", "€69.50"
+  return new Intl.NumberFormat("en-GB", { style: "currency", currency: String(currency).toUpperCase(),
+    minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 }).format(Number(cents) / 100);
 }
 
 function parts(instant, timeZone) {
@@ -267,9 +269,7 @@ const templates = {
           ["Order", o.reference],
           ["Service", o.serviceName],
           ...(o.trackTitle ? [["Track", o.trackTitle]] : []),
-          ["Total paid (VAT included)", money(o.amountPaidCents || o.totalCents, o.currency)],
-          [`of which VAT ${o.vatBps / 100} %`, money(o.vatCents, o.currency)],
-          ["Net amount", money(o.netCents, o.currency)],
+          ["Total paid", money(o.amountPaidCents || o.totalCents, o.currency)],
         ],
         [
           "Files to upload:",
@@ -295,7 +295,7 @@ const templates = {
           ["Order", o.reference],
           ["Service", o.serviceName],
           ...(o.trackTitle ? [["Track", o.trackTitle]] : []),
-          ["Price (VAT included)", money(o.totalCents, o.currency)],
+          ["Price", money(o.totalCents, o.currency)],
         ],
         [
           "Files to upload:",

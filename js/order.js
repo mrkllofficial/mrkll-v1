@@ -1,5 +1,5 @@
 /* MRKLL — Mixing & Mastering order request (order.html?service=<id>).
-   Shows the service with its final price (VAT included) and the VAT in it.
+   Shows the service with its final price.
    "Continue on WhatsApp" (js/whatsapp.js) opens the official MRKLL WhatsApp
    conversation with the order request written out; the customer sends it
    there. Nothing is sent to our server and no e-mail is involved. Nothing
@@ -43,13 +43,9 @@
     return;
   }
 
-  // The price is final, VAT included; net and VAT are only a breakdown.
+  // The final price: the customer pays exactly this.
   var total = service.grossCents;
-  var vat = cfg.vatIncluded(total);
-  var net = total - vat;
   $("sum-title").textContent = service.name;
-  $("sumNet").textContent = cfg.euros(net);
-  $("sumVat").textContent = cfg.euros(vat);
   $("sumTotal").textContent = cfg.euros(total);
   $("sumTime").textContent = "Estimated time: " + service.time + " An estimate, not a guarantee.";
   $("sumBack").href = service.page + "#buy";
@@ -87,7 +83,7 @@
       ["Track", wa.clean(form.elements.trackTitle.value)],
       ["Date and time", "No studio date — done online after your files are checked"],
       ["Estimated time", service.time],
-      ["Total", wa.priceSummary(total, vat)],
+      ["Total", wa.euros(total)],
     ];
   }
 
@@ -102,7 +98,7 @@
         ["Artist", f.artistName ? f.artistName.value : ""],
         ["Track title", f.trackTitle.value],
         ["Estimated time", service.time],
-        ["Price", wa.priceSentence(total, vat)],
+        ["Price", wa.euros(total)],
       ] },
       texts: [["Notes", f.notes ? f.notes.value : "", wa.MAX_NOTES]],
       closing: "I understand the order is confirmed by you personally before any work starts. How would you like me to send the files? Thanks!",

@@ -59,8 +59,8 @@ The tests allow exactly these two links and nothing else.
 | Mixing & Mastering | `order.html?service=…` | `js/order.js` | service (from the product page), artist, track, contact, notes |
 | Other projects | `booking.html` | `js/booking-form.js` | service, option, project type, preferred date/time, contact, details |
 
-Each page shows the summary with the price, VAT where it applies, and the
-total while the customer chooses. Sending takes **two steps, both started by
+Each page shows the summary with the final price while the customer
+chooses. Sending takes **two steps, both started by
 the customer**:
 
 1. **Register Request.** The form is checked (the same validation as
@@ -71,7 +71,7 @@ the customer**:
    name, e-mail, phone or notes.
 2. **Final request summary, then “Continue to WhatsApp”.** The status area
    shows the final summary — service, package, date and time, duration,
-   total with VAT, the reference and *“Awaiting MRKLL confirmation — not a
+   final total, the reference and *“Awaiting MRKLL confirmation — not a
    booking yet”* — then one real link (`<a href="https://wa.me/…">`,
    “Continue to WhatsApp”) with the message written out, reference
    included, and a “Read the message before sending” panel with the exact
@@ -93,9 +93,8 @@ final summary is shown with “Reference: None — not registered”, and
 customer can always reach MRKLL; they can also try registering again.
 
 The message is written in English. It contains: the service and package or
-option, the date, time and duration, the selected options, the price (final, VAT
-included, with "of which VAT (21 %)" and "Net amount" — the same for every
-service), the contact details,
+option, the date, time and duration, the selected options, the final price (one
+amount, the same wording for every service, no tax breakdown), the contact details,
 the notes, and the server reference. It contains no payment details.
 Free-text notes are limited to 1,000 characters, so the link opens reliably
 on every device.
@@ -148,8 +147,8 @@ calendar only when staff confirm a request (or add an entry in the agenda).
 *Confirm order* creates a Mixing & Mastering order with status **confirmed**
 and payment method **manual**: `confirmed_by` and `confirmed_at` are set,
 while `paid_at`, `amount_paid_cents` and every Stripe field stay empty (a
-database constraint enforces it). The total must equal the catalogue price
-(VAT included), otherwise nothing is created. The same request confirmed
+database constraint enforces it). The total must equal the catalogue price,
+otherwise nothing is created. The same request confirmed
 twice returns the same order.
 
 The order then works exactly like a paid one — the same private upload link
@@ -205,8 +204,8 @@ itself) and 300 per hour in total.
 
 Migration 9 (`20261218000000_booking_requests.sql`, needs migrations 4 and
 5) and migration 10 (`20261219000000_mix_manual_orders.sql`, needs 6, 7 and
-9). Order: 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12 (11 and 12: final
-VAT-inclusive prices, see `docs/pricing-and-email.md`). Until migration 9 is applied
+9). Order: 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12 (price migrations:
+see `docs/pricing-and-email.md`, the launch prices are migration 16). Until migration 9 is applied
 on a deployment, registration answers `503 REQUESTS_NOT_INSTALLED`: the page
 shows the “Not registered” fallback and WhatsApp still works.
 

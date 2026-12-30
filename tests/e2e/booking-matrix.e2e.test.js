@@ -9,7 +9,7 @@
 //   Mix B+V / Mix Stems / Mastering / Mix+Master B+V / Mix+Master Stems   order.html?service=…
 //
 // For each one: page opens → package selected → price shown (catalogue,
-// VAT included) → date → live availability → time → form → "Continue on
+// one final price) → date → live availability → time → form → "Continue on
 // WhatsApp" → the whole request written out for the official number
 // (nothing sent to our server, no e-mail). The staff side is then checked
 // with the same request registered through the request API (unchanged; the
@@ -19,8 +19,8 @@
 // checked again at that moment) or declined. It also checks the rules that tie the journeys together:
 // a request never blocks the calendar, a confirmed booking blocks the
 // shared room for Recording AND Rental (with the 30-minute buffer), an
-// overlapping request cannot be confirmed, and the Staging price drift
-// (migration 13 not applied: pro €129.89 stored) keeps the calendar open
+// overlapping request cannot be confirmed, and the price drift of a
+// database without migration 16 (pro €119.89 stored) keeps the calendar open
 // with the catalogue price. WhatsApp is never contacted (window.open is
 // recorded); no e-mail leaves (fake Brevo); Google Drive is simulated.
 
@@ -40,7 +40,7 @@ try {
   chromium = null;
 }
 
-const euro = (cents) => `€${(cents / 100).toFixed(2)}`;
+const euro = (cents) => (cents % 100 === 0 ? `€${cents / 100}` : `€${(cents / 100).toFixed(2)}`);
 const waLib = require("../../js/whatsapp.js");
 // "15:00" + 360 minutes → "21:00": the end time the customer saw.
 const endOf = (start, minutes) => {
@@ -50,22 +50,22 @@ const endOf = (start, minutes) => {
 const REF = /MRK-R-[0-9A-HJKMNP-TV-Z]{8}/;
 
 const RECORDING = [
-  { id: "starter", name: "Recording Starter", minutes: 120, gross: 6489, start: "10:00" },
-  { id: "pro", name: "Recording Pro", minutes: 240, gross: 11989, start: "12:30" },
-  { id: "legend", name: "Recording Legend", minutes: 360, gross: 16989, start: "15:00" },
+  { id: "starter", name: "Recording Starter", minutes: 120, gross: 6900, start: "10:00" },
+  { id: "pro", name: "Recording Pro", minutes: 240, gross: 12900, start: "12:30" },
+  { id: "legend", name: "Recording Legend", minutes: 360, gross: 17900, start: "15:00" },
 ];
 const RENTAL = [
-  { id: "2", minutes: 120, gross: 3989, label: "2 hours", start: "10:00" },
-  { id: "4", minutes: 240, gross: 7489, label: "4 hours", start: "12:30" },
-  { id: "6", minutes: 360, gross: 10989, label: "6 hours", start: "10:00" },
-  { id: "day", minutes: 480, gross: 14989, label: "Full day (8 hours)", start: "11:00" },
+  { id: "2", minutes: 120, gross: 3900, label: "2 hours", start: "10:00" },
+  { id: "4", minutes: 240, gross: 7500, label: "4 hours", start: "12:30" },
+  { id: "6", minutes: 360, gross: 10900, label: "6 hours", start: "10:00" },
+  { id: "day", minutes: 480, gross: 13900, label: "Full day (8 hours)", start: "11:00" },
 ];
 const MIX = [
-  { id: "mix-bv", name: "Mix — Beat + Vocals", gross: 8989 },
-  { id: "mix-stems", name: "Mix — Full Stems", gross: 14389 },
-  { id: "master", name: "Mastering", gross: 4989 },
-  { id: "mixmaster-bv", name: "Mix + Master — Beat + Vocals", gross: 12989 },
-  { id: "mixmaster-stems", name: "Mix + Master — Full Stems", gross: 17989 },
+  { id: "mix-bv", name: "Mix — Beat + Vocals", gross: 8900 },
+  { id: "mix-stems", name: "Mix — Full Stems", gross: 14900 },
+  { id: "master", name: "Mastering", gross: 4900 },
+  { id: "mixmaster-bv", name: "Mix + Master — Beat + Vocals", gross: 11900 },
+  { id: "mixmaster-stems", name: "Mix + Master — Full Stems", gross: 17900 },
 ];
 
 test("booking matrix: every service and package, browser → database → staff", { skip: (!DB_URL && "TEST_DATABASE_URL not set") || (!chromium && "playwright not installed") }, async (t) => {
@@ -84,7 +84,7 @@ test("booking matrix: every service and package, browser → database → staff"
   t.after(async () => {
     await browser.close();
     await server.close();
-    await owner.query("update packages set price_cents = 11989 where id = 'pro'"); // in case a check stopped half-way
+    await owner.query("update packages set price_cents = 12900 where id = 'pro'"); // in case a check stopped half-way
     await owner.query("update mix_orders set request_id = null where created_at >= $1", [startedAt]);
     await owner.query("update booking_requests set booking_id = null, mix_order_id = null, status = 'cancelled', decided_at = coalesce(decided_at, now()) where created_at >= $1", [startedAt]);
     await owner.query("delete from booking_requests where created_at >= $1", [startedAt]);
@@ -214,6 +214,24 @@ test("booking matrix: every service and package, browser → database → staff"
     await page.click(`${days} [data-date="${date}"]`);
   }
 
+  // The calendar opens on the current month. In its last days a long
+  // package can have no bookable date left there (24-hour notice): the
+  // calendar then says so ("empty") and the next month must be ready.
+  async function readyMonth(page, idle, next = "#nextMonth") {
+    let state = await page.getAttribute(".calendar-panel", "data-state");
+    if (state === "empty") {
+      const today = new Date();
+      const lastDay = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0)).getUTCDate();
+      assert.ok(lastDay - today.getUTCDate() <= 3, "no bookable date left this month only in its last days");
+      const before = await page.$eval("#monthTitle", (e) => e.textContent);
+      await page.click(next);
+      await page.waitForFunction((b) => document.querySelector("#monthTitle").textContent !== b, before);
+      await idle();
+      state = await page.getAttribute(".calendar-panel", "data-state");
+    }
+    assert.equal(state, "ready");
+  }
+
   const results = [];
 
   // ------------------------------------------------------------ Recording
@@ -226,10 +244,10 @@ test("booking matrix: every service and package, browser → database → staff"
         return el && !el.classList.contains("is-loading") && document.querySelectorAll("#calendarDays [data-date]").length > 0;
       });
       await idle();
-      assert.equal(await page.getAttribute(".calendar-panel", "data-state"), "ready");
+      await readyMonth(page, idle);
       assert.equal(await page.getAttribute(`[data-package="${p.id}"]`, "aria-pressed"), "true", "package selected");
       assert.equal((await page.textContent("#package-name")).trim(), p.name);
-      assert.equal((await page.textContent("#package-price")).trim(), euro(p.gross), "catalogue price, VAT included");
+      assert.equal((await page.textContent("#package-price")).trim(), euro(p.gross), "catalogue price");
       await goToDay(page, { days: "#calendarDays", next: "#nextMonth", idle }, date);
       assert.ok(await page.$$eval("#timeSlots .slot:not([disabled])", (e) => e.length) > 0, "live availability loaded");
       await page.click(`#timeSlots [data-start="${p.start}"]`);
@@ -244,7 +262,7 @@ test("booking matrix: every service and package, browser → database → staff"
       // Exactly what was chosen: package, duration, date, start and end, price.
       for (const line of [
         `I've chosen ${p.name}: ${p.minutes / 60} hours on ${waLib.longDate(date)}, from ${p.start} to ${endOf(p.start, p.minutes)} (Barcelona time), for 1 person.`,
-        `The price is ${waLib.priceSentence(p.gross)}.`, `Notes:\nMatrix ${p.id}`, "\n\nMatrix Test\nmatrix@example.com · +34 600 000 000"]) {
+        `The price is ${euro(p.gross)}.`, `Notes:\nMatrix ${p.id}`, "\n\nMatrix Test\nmatrix@example.com · +34 600 000 000"]) {
         assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
       }
       assert.doesNotMatch(text, /MRK-|Reference:|undefined|null|NaN/);
@@ -256,8 +274,8 @@ test("booking matrix: every service and package, browser → database → staff"
       const row = await requestRow(reference);
       assert.deepEqual([row.kind, row.service_id, row.gross_cents, row.duration_minutes, row.status],
         ["recording", p.id, p.gross, p.minutes, "prepared"]);
-      assert.equal(row.net_cents + row.vat_cents, row.gross_cents, "net + VAT = total");
-      assert.equal(row.vat_cents, catalog.recordingPrice(p.id).taxCents, "21 % VAT inside the final price");
+      assert.equal(row.net_cents + row.vat_cents, row.gross_cents, "bookkeeping split adds up to the price shown");
+      assert.equal(row.vat_cents, catalog.recordingPrice(p.id).taxCents, "bookkeeping split from the catalogue");
       assert.equal(await slotFree(p.id, date, p.start), true, "a request does not block the calendar");
 
       const item = await listed(reference);
@@ -293,9 +311,11 @@ test("booking matrix: every service and package, browser → database → staff"
       const page = await open("studio-rental.html", { width: 1280, height: 900 });
       await page.click(`#rentalCalendar [data-duration='${p.id}']`);
       assert.equal(await page.getAttribute(`#rentalCalendar [data-duration='${p.id}']`, "aria-pressed"), "true");
-      const idle = () => page.waitForFunction(() => document.querySelectorAll("#rtCalendarDays .calendar-day:not([disabled])").length > 0);
+      // Loaded (in the last days of a month a long rental can have no free date left in it: goToDay moves on).
+      const idle = () => page.waitForFunction(() => !document.querySelector("#rentalCalendar").classList.contains("is-loading")
+        && document.querySelectorAll("#rtCalendarDays .calendar-day").length > 0);
       await idle();
-      assert.equal(await page.textContent("#rtSumPrice"), euro(p.gross), "approved rental price, VAT included");
+      assert.equal(await page.textContent("#rtSumPrice"), euro(p.gross), "approved rental price");
       assert.equal(await page.textContent("#rtSumDuration"), p.label);
       await goToDay(page, { days: "#rtCalendarDays", next: "#rtNextMonth", idle }, date);
       if (p.id === "day") {
@@ -316,7 +336,7 @@ test("booking matrix: every service and package, browser → database → staff"
       const length = p.id === "day" ? "the full-day rental (8 hours)" : `the ${p.id}-hour rental`;
       for (const line of [
         `Would it be possible on ${waLib.longDate(date)}, from ${p.start} to ${endOf(p.start, p.minutes)} (Barcelona time)? That's ${length}, for 4 people`,
-        `The price on the website is ${waLib.priceSentence(p.gross)}.`, `About my session:\nMatrix rental ${p.id}, four people.`, "\n\nMatrix Test\nmatrix@example.com"]) {
+        `The price on the website is ${euro(p.gross)}.`, `About my session:\nMatrix rental ${p.id}, four people.`, "\n\nMatrix Test\nmatrix@example.com"]) {
         assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
       }
       assert.doesNotMatch(text, /MRK-|Reference:|undefined|null|NaN/);
@@ -376,10 +396,9 @@ test("booking matrix: every service and package, browser → database → staff"
   for (const p of MIX) {
     await t.test(`Mix & Master ${p.id}: price, form, request registered, listed, confirmed as an order without payment`, async () => {
       const page = await open(`order.html?service=${p.id}`, { width: 390, height: 844 });
-      const price = catalog.mixPrice(p.id);
-      assert.equal(await page.textContent("#sumTotal"), euro(p.gross), "final price, VAT included");
-      assert.equal(await page.textContent("#sumNet"), euro(price.netCents));
-      assert.equal(await page.textContent("#sumVat"), euro(price.taxCents));
+      assert.equal(await page.textContent("#sumTotal"), euro(p.gross), "final price");
+      assert.equal(await page.$("#sumNet, #sumVat"), null, "the total only, no breakdown");
+      assert.doesNotMatch(await page.textContent("main"), /\bVAT\b|\bIVA\b/i);
       await page.fill("#of-name", "Matrix Test");
       await page.fill("#of-email", "matrix@example.com");
       await page.fill("#of-track", `Matrix ${p.id}`);
@@ -389,7 +408,7 @@ test("booking matrix: every service and package, browser → database → staff"
       const mailsBefore = server.log.requestMail.length;
       await page.click("#orderPay");
       const text = await whatsappMessage(page, "#orderStatus", calls, mailsBefore);
-      for (const line of [`Price: ${waLib.priceSentence(p.gross)}`, `Track title: Matrix ${p.id}`, "Artist: Matrix", "\n\nMatrix Test\nmatrix@example.com"]) {
+      for (const line of [`Price: ${euro(p.gross)}`, `Track title: Matrix ${p.id}`, "Artist: Matrix", "\n\nMatrix Test\nmatrix@example.com"]) {
         assert.ok(text.includes(line), `message has: ${line}\n---\n${text}`);
       }
       assert.doesNotMatch(text, /MRK-|Reference:|undefined|null|NaN/);
@@ -416,13 +435,13 @@ test("booking matrix: every service and package, browser → database → staff"
     });
   }
 
-  // ------------------------------------------- Staging price drift (M13 missing)
-  await t.test("Staging drift (Pro stored at €129.89, migration 13 not applied): calendar open, catalogue price, request at €119.89", async () => {
-    await owner.query("update packages set price_cents = 12989 where id = 'pro'");
+  // ------------------------------------------- price drift (migration 16 missing)
+  await t.test("price drift (Pro stored at €119.89, migration 16 not applied): calendar open, catalogue price, request at €129", async () => {
+    await owner.query("update packages set price_cents = 11989 where id = 'pro'");
     try {
       const date = dayFor.drift;
       const api = await availability("pro", date);
-      assert.deepEqual([api.json.package.bookableOnline, api.json.package.requestable, api.json.package.priceCents], [false, true, 11989]);
+      assert.deepEqual([api.json.package.bookableOnline, api.json.package.requestable, api.json.package.priceCents], [false, true, 12900]);
       const page = await open("checkout.html?package=pro", { width: 390, height: 844 });
       const idle = () => page.waitForFunction(() => {
         const el = document.querySelector(".calendar-panel");
@@ -431,7 +450,7 @@ test("booking matrix: every service and package, browser → database → staff"
       await idle();
       assert.equal(await page.getAttribute(".calendar-panel", "data-state"), "ready", "not paused");
       assert.doesNotMatch(await page.textContent("#calendarStatusText"), /paused while we update our prices/);
-      assert.equal((await page.textContent("#package-price")).trim(), "€119.89");
+      assert.equal((await page.textContent("#package-price")).trim(), "€129");
       await goToDay(page, { days: "#calendarDays", next: "#nextMonth", idle }, date);
       await page.click('#timeSlots [data-start="10:00"]');
       await page.fill("#rq-name", "Matrix Drift");
@@ -440,15 +459,15 @@ test("booking matrix: every service and package, browser → database → staff"
       const mailsBefore = server.log.requestMail.length;
       await page.click("#continueBtn");
       const text = await whatsappMessage(page, "#requestStatus", calls, mailsBefore);
-      assert.ok(text.includes("€119.89") && !text.includes("€129.89"), "the catalogue price in the message");
+      assert.ok(text.includes("The price is €129.") && !text.includes("€119.89"), "the catalogue price in the message");
       assert.deepEqual(page.errors, []);
       await page.context().close();
       const reference = await register({ kind: "recording", serviceId: "pro", date, time: "10:00" });
       const row = await requestRow(reference);
-      assert.equal(row.gross_cents, 11989, "the catalogue price, never the stale stored one");
+      assert.equal(row.gross_cents, 12900, "the catalogue price, never the stale stored one");
       const ok = await staffApi("/api/admin/agenda", { action: "request_confirm", id: row.id, name: "Matrix Drift", shortNotice: false });
       assert.equal(ok.status, 200, JSON.stringify(ok.json));
-      assert.equal(ok.json.request.booking.priceCents, 11989, "confirmed at €119.89 even with the stale stored price");
+      assert.equal(ok.json.request.booking.priceCents, 12900, "confirmed at €129 even with the stale stored price");
       // Online payment (switched off) would charge the stored amount: refused while it differs.
       const pay = await fetch(`${base}/api/create-checkout-session`, {
         method: "POST", headers: { "content-type": "application/json", origin: base, "x-real-ip": "198.18.41.2" },
@@ -456,7 +475,7 @@ test("booking matrix: every service and package, browser → database → staff"
       });
       assert.notEqual(pay.status, 200, "no online payment with a stored price that differs");
     } finally {
-      await owner.query("update packages set price_cents = 11989 where id = 'pro'");
+      await owner.query("update packages set price_cents = 12900 where id = 'pro'");
     }
   });
 

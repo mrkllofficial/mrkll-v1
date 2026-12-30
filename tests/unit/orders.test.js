@@ -8,26 +8,24 @@ const orders = require("../../api/_lib/orders");
 const { validateOrder, buildOrderSessionParams } = require("../../api/_lib/mix-order-create");
 
 const SQL = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261215000000_mix_orders.sql"), "utf8");
-// Migration 11 sets the final prices, VAT included (mix_services.gross_cents).
-const SQL12 = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261221000000_final_catalogue.sql"), "utf8");
-const SQL15 = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261224000000_mix_bundle_prices.sql"), "utf8");
+// Migration 16 sets the launch prices (mix_services.gross_cents).
+const SQL16 = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261230000000_launch_prices.sql"), "utf8");
 // Migration 7 replaces mix_slots (adds "doubles"); its list is the current one.
 const SQL7 = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261216000000_mix_portal.sql"), "utf8");
 const SECRET = "x".repeat(40);
 const ID = "3f2b9c1e-8d4a-4b6f-9a1c-2e5d7f8a9b0c";
 
-test("catalogue: JS mirror = migrations 6, 12 and 15 (final prices, VAT, file profiles)", () => {
+test("catalogue: JS mirror = migrations 6 and 16 (final prices, file profiles)", () => {
   const rows = [...SQL.matchAll(/\('([a-z-]+)',\s*'[^']+',\s*(\d+),\s*(\d+),\s*'(\w+)',\s*(true|false),\s*\d\)/g)];
   assert.equal(rows.length, 5);
-  const finals = SQL12.slice(SQL12.indexOf("set gross_cents = v.gross_cents"));
-  const bundles = SQL15.slice(SQL15.indexOf("set gross_cents = v.gross_cents"));
+  const finals = SQL16.slice(SQL16.indexOf("set gross_cents = v.gross_cents"));
   for (const [, id, , vat, profile, mastering] of rows) {
     const s = orders.SERVICES[id];
     assert.ok(s, id);
-    const gross = new RegExp(`\\('${id}', (\\d+)\\)`).exec(bundles) || new RegExp(`\\('${id}', (\\d+)\\)`).exec(finals);
-    assert.ok(gross, `migration 12 or 15 sets ${id}`);
-    assert.equal(s.grossCents, Number(gross[1]), `${id}: final price = migration 12 (15 for Mix + Master)`);
-    assert.equal(s.grossCents % 100, 89, `${id} ends in ,89`);
+    const gross = new RegExp(`\\('${id}', (\\d+)\\)`).exec(finals);
+    assert.ok(gross, `migration 16 sets ${id}`);
+    assert.equal(s.grossCents, Number(gross[1]), `${id}: final price = migration 16`);
+    assert.equal(s.grossCents % 100, 0, `${id} is a whole number of euros`);
     assert.equal(orders.VAT_BPS, Number(vat));
     assert.equal(s.profile, profile, id);
     assert.equal(s.mastering, mastering === "true", id);
@@ -41,17 +39,17 @@ test("catalogue: JS mirror = migrations 6, 12 and 15 (final prices, VAT, file pr
   }
 });
 
-test("prices: final prices VAT included, net and VAT worked out backwards (never added on top)", () => {
+test("prices: final prices in whole euros; the bookkeeping split is worked out backwards (never added on top)", () => {
   const t = Object.fromEntries(Object.keys(orders.SERVICES).map((id) => [id, orders.priceOf(id)]));
   assert.deepEqual(Object.fromEntries(Object.entries(t).map(([k, v]) => [k, [v.netCents, v.vatCents, v.totalCents]])), {
-    "mix-bv": [7429, 1560, 8989], "mix-stems": [11892, 2497, 14389], master: [4123, 866, 4989],
-    "mixmaster-bv": [10735, 2254, 12989], "mixmaster-stems": [14867, 3122, 17989],
+    "mix-bv": [7355, 1545, 8900], "mix-stems": [12314, 2586, 14900], master: [4050, 850, 4900],
+    "mixmaster-bv": [9835, 2065, 11900], "mixmaster-stems": [14793, 3107, 17900],
   });
   for (const v of Object.values(t)) {
     assert.equal(v.netCents + v.vatCents, v.totalCents);
-    assert.equal(v.totalCents % 100, 89);
+    assert.equal(v.totalCents % 100, 0);
   }
-  assert.equal(orders.vatIncluded(8989), 1560);
+  assert.equal(orders.vatIncluded(8900), 1545);
   assert.equal(orders.priceOf("nope"), null);
 });
 
@@ -145,12 +143,12 @@ test("order form validation", () => {
 
 test("Stripe session: amounts from the order, tagged as an order, card only", () => {
   const p = buildOrderSessionParams({
-    order: { id: ID, reference: "MIX-AB", serviceId: "master", serviceName: "Mastering", trackTitle: "", netCents: 4123, vatCents: 866, vatBps: 2100,
-      totalCents: 4989, currency: "eur", customerEmail: "a@b.co" },
+    order: { id: ID, reference: "MIX-AB", serviceId: "master", serviceName: "Mastering", trackTitle: "", netCents: 4050, vatCents: 850, vatBps: 2100,
+      totalCents: 4900, currency: "eur", customerEmail: "a@b.co" },
     siteUrl: "https://mrkll.com", nowMs: 0,
   });
-  assert.deepEqual(p.line_items.map((l) => l.price_data.unit_amount), [4989], "one line: the final price, VAT included — no VAT added on top");
-  assert.match(p.line_items[0].price_data.product_data.description, /VAT included \(IVA 21 %: 8\.66 EUR\)/);
+  assert.deepEqual(p.line_items.map((l) => l.price_data.unit_amount), [4900], "one line: the final price, nothing added on top");
+  assert.equal(p.line_items[0].price_data.product_data.description, "One track · Ref. MIX-AB", "no tax wording");
   assert.equal(p.metadata.kind, "mix_order");
   assert.equal(p.payment_intent_data.metadata.order_id, ID);
   assert.equal(p.expires_at, 3600);
@@ -163,9 +161,9 @@ test("display catalogue (js/order-config.js) and page prices = server catalogue"
   require("../../js/order-config.js");
   const shown = global.window.MrkllOrders || globalThis.MrkllOrders;
   delete global.window;
-  const { PRICE_CENTS, VAT_BPS } = require("../../scripts/site/build.js");
-  assert.equal(shown.VAT_BPS, orders.VAT_BPS);
-  assert.equal(VAT_BPS, orders.VAT_BPS);
+  const { PRICE_CENTS } = require("../../scripts/site/build.js");
+  assert.equal(shown.VAT_BPS, undefined, "the browser knows no tax rate");
+  assert.equal(shown.vatIncluded, undefined);
   assert.deepEqual(Object.keys(shown.SERVICES).sort(), Object.keys(orders.SERVICES).sort());
   for (const [id, s] of Object.entries(orders.SERVICES)) {
     assert.equal(shown.SERVICES[id].grossCents, s.grossCents, id);
@@ -173,11 +171,11 @@ test("display catalogue (js/order-config.js) and page prices = server catalogue"
     assert.equal(shown.SERVICES[id].profile, s.profile, id);
     assert.equal(shown.SERVICES[id].page, s.page, id);
     assert.equal(PRICE_CENTS[id], s.grossCents, `site price ${id}`);
-    assert.equal(shown.vatIncluded(s.grossCents), orders.vatIncluded(s.grossCents), id);
     assert.match(shown.SERVICES[id].time, /^Usually \d+–\d+ working days/, `${id}: an estimate, worded as one`);
   }
   for (const slot of Object.keys(orders.SLOT_LABELS)) assert.ok(shown.SLOT_HINTS[slot], `hint for ${slot}`);
-  assert.equal(shown.euros(8989), "€89.89");
+  assert.equal(shown.euros(8900), "€89");
+  assert.equal(shown.euros(8950), "€89.50");
 });
 
 test("ordering fails closed when migration 7 is missing: no order row, no Stripe session", async () => {

@@ -24,10 +24,8 @@
  *                                reservation message for that product and the
  *                                public URL of its image (size="M" when sizes exist)
  *   {{part player}}              a shared block from scripts/site/parts/
- *   {{price rec-pro}}            final price, VAT included (api/_lib/catalog.js)
+ *   {{price rec-pro}}            final price (api/_lib/catalog.js)
  *   {{capacity}}                 maximum people in the studio (catalog.js)
- *   {{net mix-bv}} {{vat mix-bv}}  its breakdown: net amount and the 21 % VAT
- *                                contained in the price (never added on top)
  *   {{saving mixmaster-bv}}      what Mix + Master saves against the mix and
  *                                the mastering ordered separately
  *
@@ -56,9 +54,8 @@ const BRAND_LINE = "Where Frequencies Become Reality";
 
 // Every public price comes from the server price catalogue
 // (api/_lib/catalog.js), the one source also used by the server, in
-// integer cents: the final price INCLUDING 21 % VAT, ending in ,89. The
-// net amount and the VAT are only a breakdown, worked out backwards
-// exactly like the server (catalog.splitGross).
+// integer cents: the final price, in whole euros. Pages show that one
+// amount only (no breakdown, no tax wording).
 const catalog = require(path.join(ROOT, "api", "_lib", "catalog.js"));
 const PRICE_CENTS = {
   "rec-starter": catalog.RECORDING.starter.grossCents,
@@ -71,10 +68,8 @@ const PRICE_CENTS = {
 };
 const MIX_ITEMS = Object.keys(catalog.MIX);
 for (const k of MIX_ITEMS) PRICE_CENTS[k] = catalog.MIX[k].grossCents;
-const VAT_BPS = catalog.TAX.ES_IVA_GENERAL.bps;
-const euros = (cents) => `€${(cents / 100).toFixed(2)}`;
-const price = euros; // "€64.89": always the final amount, two decimals
-const part = (key, kind) => { const p = catalog.splitGross(PRICE_CENTS[key], VAT_BPS); return kind === "vat" ? p.taxCents : p.netCents; };
+const euros = catalog.euros; // "€69": the final amount (decimals only when needed)
+const price = euros;
 // Mix + Master must always cost less than the mix and the mastering bought
 // separately: the build stops otherwise (as it did with €158.89 against
 // €89.89 + €49.89 = €139.78).
@@ -364,6 +359,11 @@ function head(page, r) {
   return lines.filter(Boolean).join("\n");
 }
 
+// mixing.html and mastering.html state one saving for both bundles.
+if (SAVING_CENTS["mixmaster-bv"] !== SAVING_CENTS["mixmaster-stems"]) {
+  throw new Error("The two Mix + Master savings differ: reword \"you save … per track\" in mixing.html and mastering.html");
+}
+
 /* ---------- pages ------------------------------------------------------ */
 
 function render(name) {
@@ -371,9 +371,6 @@ function render(name) {
   const raw = fs.readFileSync(path.join(PAGES_DIR, `${name}.html`), "utf8").replace(/\{\{price ([a-z0-9-]+)\}\}/g, (_, key) => {
     if (!(key in PRICE_CENTS)) throw new Error(`${name}: unknown price "${key}"`);
     return price(PRICE_CENTS[key]);
-  }).replace(/\{\{(vat|net) ([a-z0-9-]+)\}\}/g, (_, kind, key) => {
-    if (!(key in PRICE_CENTS)) throw new Error(`${name}: unknown price "${key}"`);
-    return euros(part(key, kind));
   }).replace(/\{\{saving ([a-z0-9-]+)\}\}/g, (_, key) => {
     if (!(key in SAVING_CENTS)) throw new Error(`${name}: unknown saving "${key}"`);
     return euros(SAVING_CENTS[key]);
@@ -485,4 +482,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { render, imageTag, manifest, PRICE_CENTS, VAT_BPS, MIX_ITEMS };
+module.exports = { render, imageTag, manifest, PRICE_CENTS, MIX_ITEMS };

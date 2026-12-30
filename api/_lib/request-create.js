@@ -209,7 +209,7 @@ function submittedLabel(nowMs) {
     timeZone: TIME_ZONE, weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   }).format(new Date(nowMs))} (Barcelona time)`;
 }
-const priceText = (p) => `${money(p.grossCents)} (VAT included, of which VAT ${money(p.taxCents)})`;
+const priceText = (p) => money(p.grossCents);
 
 // What the e-mails say about the request: the server's own lines first.
 function describeRequest(d, people) {

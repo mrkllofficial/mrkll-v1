@@ -34,7 +34,7 @@ const booking = (overrides = {}) => ({
 test("customer confirmation: reference, Barcelona time, amount, html + text", () => {
   const m = templates.customer_confirmation(booking());
   assert.equal(m.subject, "MRKLL Studios — Booking confirmed (MRK-1A2B3C4D)");
-  for (const part of ["MRKLL STUDIOS", "MRK-1A2B3C4D", "Recording Pro", "Thursday 3 December 2026", "10:00 – 14:00", "4 Hours", "€200.00", "MRKLL Studios · Barcelona", "Where Frequencies Become Reality"]) {
+  for (const part of ["MRKLL STUDIOS", "MRK-1A2B3C4D", "Recording Pro", "Thursday 3 December 2026", "10:00 – 14:00", "4 Hours", "€200", "MRKLL Studios · Barcelona", "Where Frequencies Become Reality"]) {
     assert.ok(m.html.includes(part), `html: ${part}`);
     assert.ok(m.text.includes(part), `text: ${part}`);
   }
@@ -48,8 +48,9 @@ test("summer time and other packages", () => {
   assert.ok(m.text.includes("Wednesday 23 June 2027"));
   assert.ok(m.text.includes("15:00 – 21:00"));
   assert.ok(m.text.includes("6 Hours"));
-  assert.ok(m.text.includes("€280.00"));
-  assert.equal(money(12000, "eur"), "€120.00");
+  assert.ok(m.text.includes("€280"));
+  assert.equal(money(12000, "eur"), "€120");
+  assert.equal(money(12050, "eur"), "€120.50");
 });
 
 test("customer data is escaped and cannot inject headers", () => {
@@ -66,7 +67,7 @@ test("studio e-mails contain the customer contact and Stripe references", () => 
   const m = templates.studio_confirmation(booking());
   assert.match(m.subject, /^New Booking — Recording Pro — Thu 3 Dec 10:00 \(MRK-1A2B3C4D\)$/);
   for (const part of ["ana@example.com", "+34 600 000 000", "cs_test_1", "pi_1"]) assert.ok(m.text.includes(part), part);
-  assert.match(templates.studio_needs_review(booking({ amount_paid_cents: 9900 })).text, /€99\.00[\s\S]*Expected amount: €200\.00/);
+  assert.match(templates.studio_needs_review(booking({ amount_paid_cents: 9900 })).text, /€99\n[\s\S]*Expected amount: €200$/);
 });
 
 test("legacy templates match the original webhook e-mails", () => {

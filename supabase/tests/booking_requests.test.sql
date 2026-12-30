@@ -46,9 +46,9 @@ create function pg_temp.slot_free(p_pkg text, p_day date, p_start text) returns 
    where e->>'start' = p_start;
 $$;
 
--- Recording Pro request (catalogue snapshot €119.89 incl. 21 % VAT).
+-- Recording Pro request (catalogue snapshot €129).
 create function pg_temp.rec(p_key text, p_day date, p_time time, p_ip text default null) returns jsonb language sql as $$
-  select request_create(p_key, 'recording', 'pro', 'Recording Pro', p_day, p_time, 240, 11989, 9908, 2081, 2100, p_ip);
+  select request_create(p_key, 'recording', 'pro', 'Recording Pro', p_day, p_time, 240, 12900, 10661, 2239, 2100, p_ip);
 $$;
 create function pg_temp.rid(p_ref text) returns uuid language sql as $$ select id from booking_requests where reference = p_ref; $$;
 
@@ -63,14 +63,14 @@ set client_min_messages = notice;
 -- ---------- 1. registration and duplicates -------------------------------
 insert into refs values ('r1', pg_temp.rec('key-aaaaaaaaaaaaaaaa', pg_temp.day('a'), '15:00')->>'reference');
 select pg_temp.ok(pg_temp.ref('r1') ~ '^MRK-R-[0-9A-HJKMNP-TV-Z]{8}$', 'server reference MRK-R-XXXXXXXX (Crockford base 32)');
-select pg_temp.ok((select status = 'prepared' and kind = 'recording' and gross_cents = 11989 and net_cents + vat_cents = 11989
+select pg_temp.ok((select status = 'prepared' and kind = 'recording' and gross_cents = 12900 and net_cents + vat_cents = 12900
                           and duration_minutes = 240 and ends_at - starts_at = interval '4 hours' and booking_id is null
                      from booking_requests where reference = pg_temp.ref('r1')), 'request stored as prepared with its price snapshot');
 select pg_temp.ok((pg_temp.rec('key-aaaaaaaaaaaaaaaa', pg_temp.day('a'), '15:00')->>'reference') = pg_temp.ref('r1')
               and (pg_temp.rec('key-aaaaaaaaaaaaaaaa', pg_temp.day('a'), '15:00')->>'created') = 'false',
                   'the same request again (retry / double click) returns the same reference');
 select pg_temp.ok((select count(*) from booking_requests where client_ref = 'key-aaaaaaaaaaaaaaaa') = 1, 'and no second row');
-select pg_temp.fails($$select request_create('key-aaaaaaaaaaaaaaaa', 'mix', 'mix-bv', 'Mix', null, null, null, 8989, 7429, 1560, 2100, null)$$,
+select pg_temp.fails($$select request_create('key-aaaaaaaaaaaaaaaa', 'mix', 'mix-bv', 'Mix', null, null, null, 8900, 7355, 1545, 2100, null)$$,
                      'REQUEST_INVALID', 'a key cannot be reused for another request', 'already used');
 select pg_temp.ok((select count(distinct reference) from (select request_new_reference() as reference from generate_series(1, 2000)) x) = 2000,
                   '2000 references without a collision');
@@ -79,17 +79,17 @@ select pg_temp.ok(not exists (select 1 from information_schema.columns where tab
                   'no customer name, e-mail, phone or notes are stored');
 
 -- ---------- 2. invalid input ----------------------------------------------
-select pg_temp.fails($$select request_create('short', 'recording', 'pro', 'Pro', current_date + 10, '15:00', 240, 11989, 9908, 2081, 2100, null)$$, 'REQUEST_INVALID', 'invalid key refused');
-select pg_temp.fails($$select request_create('key-bbbbbbbbbbbbbbbb', 'gift', 'pro', 'Pro', current_date + 10, '15:00', 240, 11989, 9908, 2081, 2100, null)$$, 'REQUEST_INVALID', 'unknown kind refused');
-select pg_temp.fails($$select request_create('key-bbbbbbbbbbbbbbbb', 'recording', 'Pro!', 'Pro', current_date + 10, '15:00', 240, 11989, 9908, 2081, 2100, null)$$, 'REQUEST_INVALID', 'invalid service id refused');
+select pg_temp.fails($$select request_create('short', 'recording', 'pro', 'Pro', current_date + 10, '15:00', 240, 12900, 10661, 2239, 2100, null)$$, 'REQUEST_INVALID', 'invalid key refused');
+select pg_temp.fails($$select request_create('key-bbbbbbbbbbbbbbbb', 'gift', 'pro', 'Pro', current_date + 10, '15:00', 240, 12900, 10661, 2239, 2100, null)$$, 'REQUEST_INVALID', 'unknown kind refused');
+select pg_temp.fails($$select request_create('key-bbbbbbbbbbbbbbbb', 'recording', 'Pro!', 'Pro', current_date + 10, '15:00', 240, 12900, 10661, 2239, 2100, null)$$, 'REQUEST_INVALID', 'invalid service id refused');
 select pg_temp.fails($$select request_create('key-bbbbbbbbbbbbbbbb', 'rental', '4', '4 hours', null, null, 240, 7489, 6189, 1300, 2100, null)$$, 'REQUEST_INVALID', 'rental without date refused', 'required');
-select pg_temp.fails($$select request_create('key-bbbbbbbbbbbbbbbb', 'recording', 'pro', 'Pro', current_date + 10, '15:00', 240, 11989, 10000, 2081, 2100, null)$$, 'REQUEST_INVALID', 'inconsistent price (gross <> net + VAT) refused');
+select pg_temp.fails($$select request_create('key-bbbbbbbbbbbbbbbb', 'recording', 'pro', 'Pro', current_date + 10, '15:00', 240, 12900, 10000, 2239, 2100, null)$$, 'REQUEST_INVALID', 'inconsistent price (gross <> net + VAT) refused');
 select pg_temp.fails($$select request_create('key-bbbbbbbbbbbbbbbb', 'recording', 'pro', 'Pro', current_date + 10, '15:00', 240, null, null, null, null, null)$$, 'REQUEST_INVALID', 'booking request without price snapshot refused');
 select pg_temp.fails($$select request_create('key-bbbbbbbbbbbbbbbb', 'project', 'mixing', 'Mixing', null, null, null, 100, 83, 17, 2100, null)$$, 'REQUEST_INVALID', 'project request never carries a price');
 select pg_temp.fails($$select request_create('key-bbbbbbbbbbbbbbbb', 'rental', '4', '4 hours', current_date - 1, '15:00', 240, 7489, 6189, 1300, 2100, null)$$, 'REQUEST_IN_PAST', 'past date refused');
 select pg_temp.fails($$select request_create('key-bbbbbbbbbbbbbbbb', 'rental', '4', '4 hours', current_date + 200, '15:00', 240, 7489, 6189, 1300, 2100, null)$$, 'REQUEST_TOO_FAR', 'beyond the booking horizon refused');
 select pg_temp.ok((select count(*) from booking_requests) = 1, 'refused requests stored nothing');
-select pg_temp.ok((request_create('key-mixmixmixmixmix01', 'mix', 'mix-bv', 'Mix — Beat + Vocals', null, null, null, 8989, 7429, 1560, 2100, null)->>'created') = 'true'
+select pg_temp.ok((request_create('key-mixmixmixmixmix01', 'mix', 'mix-bv', 'Mix — Beat + Vocals', null, null, null, 8900, 7355, 1545, 2100, null)->>'created') = 'true'
               and (request_create('key-projprojprojproj1', 'project', 'mixing', 'Mixing', current_date + 3, null, null, null, null, null, null, null)->>'created') = 'true',
                   'Mix & Master and project requests registered');
 
@@ -122,7 +122,7 @@ select pg_temp.fails(format('select request_set_status(%L, %L, null, %L)', pg_te
 select pg_temp.ok((select request_confirm_booking(pg_temp.rid(pg_temp.ref('r1')), null, null, null, null, null,
                      'Nova', 'nova@example.com', '+34 600 000 000', null, 'Bring drums', false, 'Carlo')->>'status') = 'confirmed',
                   'staff confirm the first request');
-select pg_temp.ok((select b.status = 'confirmed' and b.source = 'admin' and b.admin_kind = 'recording' and b.price_cents = 11989
+select pg_temp.ok((select b.status = 'confirmed' and b.source = 'admin' and b.admin_kind = 'recording' and b.price_cents = 12900
                           and b.starts_at = r.starts_at and b.ends_at = r.ends_at and b.blocked_until = b.ends_at + interval '30 minutes'
                           and b.admin_notes like 'Request ' || r.reference || ' · Bring drums' and r.booking_id = b.id
                           and r.decided_by = 'Carlo' and not r.short_notice
@@ -232,7 +232,7 @@ select pg_temp.ok((select kind from admin_list_agenda(pg_temp.day('a'), pg_temp.
 select pg_temp.ok((select editable from admin_list_agenda(pg_temp.day('a'), pg_temp.day('a')) where reference = (
                      select b.reference from bookings b join booking_requests r on r.booking_id = b.id where r.reference = pg_temp.ref('r1'))),
                   'a staff recording session can be edited in the agenda');
-select pg_temp.ok((select count(*) from admin_save_entry(null, 'recording', pg_temp.day('b'), '18:00', pg_temp.day('b'), '20:00', 'Walk-in', null, null, null, 11989, 'Ana')) = 1,
+select pg_temp.ok((select count(*) from admin_save_entry(null, 'recording', pg_temp.day('b'), '18:00', pg_temp.day('b'), '20:00', 'Walk-in', null, null, null, 12900, 'Ana')) = 1,
                   'staff can add a recording session directly in the agenda');
 select pg_temp.fails($$select * from admin_save_entry(null, 'gift', current_date + 10, '10:00', current_date + 10, '11:00', 'X', null, null, null, null, 'Ana')$$,
                      'AGENDA_INVALID_INPUT', 'unknown agenda kinds still refused');

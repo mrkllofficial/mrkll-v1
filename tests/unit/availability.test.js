@@ -18,9 +18,9 @@ function fakeRepository(overrides = {}) {
     },
     async getPackage(id) {
       const packages = {
-        starter: { id: "starter", name: "Recording Starter", duration_minutes: 120, price_cents: 6489, currency: "eur" },
-        pro: { id: "pro", name: "Recording Pro", duration_minutes: 240, price_cents: 11989, currency: "eur" },
-        legend: { id: "legend", name: "Recording Legend", duration_minutes: 360, price_cents: 16989, currency: "eur" },
+        starter: { id: "starter", name: "Recording Starter", duration_minutes: 120, price_cents: 6900, currency: "eur" },
+        pro: { id: "pro", name: "Recording Pro", duration_minutes: 240, price_cents: 12900, currency: "eur" },
+        legend: { id: "legend", name: "Recording Legend", duration_minutes: 360, price_cents: 17900, currency: "eur" },
       };
       return packages[id] || null;
     },
@@ -97,7 +97,7 @@ test("response shape: package info, days and slots", async () => {
   const r = await invoke(handlerWith(fakeRepository()), { query: { package: "pro", month: "2026-12" } });
   assert.equal(r.json.timezone, "Europe/Madrid");
   assert.deepEqual(r.json.package, {
-    id: "pro", name: "Recording Pro", durationMinutes: 240, priceCents: 11989, netCents: 9908, taxCents: 2081, taxBps: 2100, currency: "EUR", bookableOnline: true, requestable: true,
+    id: "pro", name: "Recording Pro", durationMinutes: 240, priceCents: 12900, currency: "EUR", bookableOnline: true, requestable: true,
   });
   assert.deepEqual(r.json.days[0], {
     date: "2026-12-07",
@@ -148,7 +148,7 @@ test("occupancy failure never breaks the calendar", async () => {
 });
 
 test("the three packages report the approved durations and prices", async () => {
-  const expected = { starter: [120, 6489], pro: [240, 11989], legend: [360, 16989] };
+  const expected = { starter: [120, 6900], pro: [240, 12900], legend: [360, 17900] };
   for (const [id, [minutes, cents]] of Object.entries(expected)) {
     const r = await invoke(handlerWith(fakeRepository()), { query: { package: id } });
     assert.equal(r.json.package.durationMinutes, minutes);
@@ -273,7 +273,7 @@ test("a package whose database price differs from the catalogue is not offered o
   const drifted = (row) => fakeRepository({ async getPackage() { return row; } });
   for (const row of [
     { id: "pro", name: "Recording Pro", duration_minutes: 240, price_cents: 20000, currency: "eur" },
-    { id: "pro", name: "Recording Pro", duration_minutes: 180, price_cents: 11989, currency: "eur" },
+    { id: "pro", name: "Recording Pro", duration_minutes: 180, price_cents: 12900, currency: "eur" },
     { id: "starter", name: "Recording Starter", duration_minutes: 120, price_cents: 12000, currency: "eur" },
   ]) {
     const repo = drifted(row);
@@ -281,7 +281,7 @@ test("a package whose database price differs from the catalogue is not offered o
       { query: { package: row.id } });
     assert.equal(r.status, 200, "the room calendar is still served (rental requests use it)");
     assert.equal(r.json.package.bookableOnline, false);
-    assert.equal(r.json.package.priceCents, row.id === "pro" ? 11989 : 6489, "the published price, never the stored one");
+    assert.equal(r.json.package.priceCents, row.id === "pro" ? 12900 : 6900, "the published price, never the stored one");
     assert.equal(r.json.priceCheck.reason, "price_config_mismatch");
     // a different price only: requests stay open while payments are off; a different length: closed
     assert.equal(r.json.package.requestable, row.duration_minutes === (row.id === "pro" ? 240 : 120));
@@ -299,14 +299,14 @@ test("a package whose database price differs from the catalogue is not offered o
   assert.equal(ok.json.priceCheck, undefined);
 });
 
-test("Staging at migration 12 (Pro €129.89, Legend €189.89): the Recording calendar stays usable for requests, at the catalogue price", async () => {
-  for (const [id, minutes, stored, published] of [["pro", 240, 12989, 11989], ["legend", 360, 18989, 16989]]) {
+test("Production at migration 15 (Pro €119.89, Legend €169.89, before migration 16): the Recording calendar stays usable for requests, at the catalogue price", async () => {
+  for (const [id, minutes, stored, published] of [["pro", 240, 11989, 12900], ["legend", 360, 16989, 17900]]) {
     const repo = fakeRepository({ async getPackage() { return { id, name: id, duration_minutes: minutes, price_cents: stored, currency: "eur" }; } });
     const r = await invoke(createAvailabilityHandler({ getRepository: () => repo, now: () => NOW, env: { VERCEL_ENV: "preview" } }), { query: { package: id } });
     assert.equal(r.status, 200);
     assert.deepEqual([r.json.package.bookableOnline, r.json.package.requestable, r.json.package.priceCents], [false, true, published]);
     assert.ok(r.json.days.some((d) => d.slots && d.slots.length), "real days and times");
-    assert.match(r.json.priceCheck.detail, /Left by migration 11 or migration 12\. Still to apply: 20261222000000_recording_progressive_prices\.sql \(migration 13\)/);
+    assert.match(r.json.priceCheck.detail, /Left by migration 13\. Still to apply: 20261230000000_launch_prices\.sql \(migration 16\)\.$/);
     // With online payments switched on the stored price would be charged: closed.
     const paid = await invoke(createAvailabilityHandler({ getRepository: () => repo, now: () => NOW, env: { VERCEL_ENV: "preview", ONLINE_PAYMENTS: "enabled" } }), { query: { package: id } });
     assert.equal(paid.json.package.requestable, false);
@@ -317,7 +317,7 @@ test("drift diagnostic names exactly the migrations still missing", () => {
   const { recordingDriftDetail, RECORDING_PRICE_HISTORY, RECORDING } = require("../../api/_lib/catalog");
   const last = RECORDING_PRICE_HISTORY[RECORDING_PRICE_HISTORY.length - 1];
   for (const id of Object.keys(RECORDING)) assert.equal(last.prices[id], RECORDING[id].grossCents, `history ends at the catalogue (${id})`);
-  assert.match(recordingDriftDetail("starter", 6989), /Left by migration 11\. Still to apply: 20261221000000_final_catalogue\.sql \(migration 12\), 20261222000000_recording_progressive_prices\.sql \(migration 13\)\.$/);
+  assert.match(recordingDriftDetail("starter", 6989), /Left by migration 11\. Still to apply: 20261221000000_final_catalogue\.sql \(migration 12\), 20261222000000_recording_progressive_prices\.sql \(migration 13\), 20261230000000_launch_prices\.sql \(migration 16\)\.$/);
   assert.match(recordingDriftDetail("pro", 12990), /Left by migration 8\. Still to apply: 20261220000000_vat_inclusive_89\.sql/);
   assert.match(recordingDriftDetail("pro", 11111), /never set by a migration/);
 });

@@ -38,7 +38,7 @@ function sample(overrides) {
   return Object.assign({
     opening: "Hi MRKLL! I'd like to book a recording session at MRKLL Studios, with your engineer.",
     paragraphs: ["I've chosen Recording Pro: 4 hours on " + wa.longDate("2026-12-28") + ", from 15:30 to 19:30 (Barcelona time), for 2 people.",
-      "The price is " + wa.priceSentence(11989) + "."],
+      "The price is " + wa.euros(12900) + "."],
     texts: [["Notes", ""]],
     closing: "Could you confirm it for me? Thanks!",
     name: "Ana López",
@@ -53,7 +53,7 @@ test("the message: natural sentences, every selection exactly, no empty fields, 
     "",
     "I've chosen Recording Pro: 4 hours on Monday 28 December 2026, from 15:30 to 19:30 (Barcelona time), for 2 people.",
     "",
-    "The price is €119.89, VAT included (€99.08 + €20.81 VAT at 21 %).",
+    "The price is €129.",
     "",
     "Could you confirm it for me? Thanks!",
     "",
@@ -111,9 +111,10 @@ test("reference: stable for the same request (duplicates are recognisable), new 
 });
 
 test("euros", () => {
-  assert.equal(wa.euros(6489), "€64.89");
-  assert.equal(wa.euros(8989), "€89.89");
+  assert.equal(wa.euros(6900), "€69");
+  assert.equal(wa.euros(12900), "€129");
   assert.equal(wa.euros(7429), "€74.29");
+  assert.equal(wa.euros(7450), "€74.50");
   assert.equal(wa.euros("x"), "");
 });
 
@@ -160,25 +161,16 @@ for (const [name, load] of [
   });
 }
 
-test("prices: final and VAT included — the breakdown is worked out backwards, never added on top", () => {
+test("prices: one final amount in whole euros, nothing else — no tax wording, no breakdown", () => {
   const catalog = require("../../api/_lib/catalog");
-  const taxBps = 2100;
   for (const { grossCents } of catalog.allPrices()) {
-    const server = catalog.splitGross(grossCents, taxBps);
-    const p = wa.priceSplit(grossCents, null, taxBps);
-    assert.deepEqual([p.gross, p.net, p.vat], [server.grossCents, server.netCents, server.taxCents], `${grossCents}: same rounding as the server`);
-    assert.equal(p.net + p.vat, grossCents, "net + VAT = the price shown");
-    assert.equal(grossCents % 100, 89);
+    assert.equal(grossCents % 100, 0, `${grossCents}: a whole number of euros`);
+    assert.equal(wa.euros(grossCents), "€" + grossCents / 100);
   }
-  assert.equal(wa.priceSummary(14989), "€149.89 (VAT included: €123.88 net + €26.01 VAT 21 %)");
-  assert.equal(wa.vatBreakdown(3989), "VAT included: €32.97 net + €6.92 VAT 21 %");
-  assert.equal(wa.priceSentence(11989, 2081, 2100), "€119.89, VAT included (€99.08 + €20.81 VAT at 21 %)");
-  assert.equal(wa.priceSentence(11989, 99999), wa.priceSentence(11989), "an impossible VAT from outside is recomputed");
-  assert.equal(wa.priceSentence(0), "", "no price, no price sentence");
-  assert.equal(wa.priceSummary(null), "");
-  const text = wa.letter(sample({ paragraphs: ["The price is " + wa.priceSentence(16989) + "."] }));
-  assert.match(text, /The price is €169\.89, VAT included \(€140\.40 \+ €29\.49 VAT at 21 %\)\./);
-  assert.doesNotMatch(text, /\+ VAT|excl\. VAT|plus VAT/i);
+  for (const gone of ["priceSplit", "vatBreakdown", "priceSummary", "priceSentence"]) assert.equal(wa[gone], undefined, `${gone} no longer exists`);
+  const text = wa.letter(sample({ paragraphs: ["The price is " + wa.euros(17900) + "."] }));
+  assert.match(text, /The price is €179\./);
+  assert.doesNotMatch(text, /\bVAT\b|\bIVA\b|\bnet\b|tax/i);
 });
 
 test("clothing reservation message: product, optional size, image link, not a purchase or confirmed order", () => {

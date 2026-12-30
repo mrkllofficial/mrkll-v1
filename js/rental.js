@@ -8,7 +8,7 @@
       Duration → package used for the lookup: 2 h starter, 4 h pro, 6 h and
       full day legend. A full day is 8 hours: its start time (10:00 – 15:00)
       is typed by the customer and confirmed by MRKLL;
-   2. shows the approved fixed price of each duration, VAT included
+   2. shows the approved fixed price of each duration
       (data-rates on the form, in cents, written by the site generator from
       the server price catalogue api/_lib/catalog.js);
    3. "Continue on WhatsApp" opens the official MRKLL WhatsApp conversation
@@ -101,7 +101,6 @@
     return addHours(CLOSE, -hoursOf(state.duration));
   }
 
-  // "€74.89" from integer cents (the price VAT included).
   /* The start times on screen belong to one duration. While the times of
      another duration (or month) are being loaded, no time can be chosen,
      and a chosen time is used only if it belongs to the duration chosen
@@ -116,8 +115,9 @@
     return s.end === addHours(s.start, hoursOf(state.duration)) ? s : null;
   }
 
+  // "€75" from integer cents (the final price).
   function money(cents) {
-    return "€" + (cents / 100).toFixed(2);
+    return wa.euros(cents);
   }
 
   /* Requests prepared on this device (this browser only, never shared;
@@ -190,7 +190,7 @@
     if (amount > 0) {
       el.sumPrice.textContent = money(amount);
       el.sumPrice.classList.remove("is-pending");
-      el.priceNote.textContent = "Fixed price for " + LABEL_FOR[state.duration].toLowerCase() + " — " + wa.vatBreakdown(amount) +
+      el.priceNote.textContent = "Fixed price for " + LABEL_FOR[state.duration].toLowerCase() +
         ". You pay exactly this price; nothing is charged online.";
     } else {
       el.sumPrice.textContent = "On confirmation";
@@ -505,7 +505,7 @@
       ["Date and time", (when.date ? longDate(when.date) : "") + (when.time ? " · " + when.time + " – " + when.end + " (Barcelona time)" +
         (state.duration === "day" || when.other ? ", start time to confirm" : "") : "")],
       ["Duration", hoursOf(state.duration) + " hours"],
-      ["Total", amount > 0 ? wa.priceSummary(amount) : "To be confirmed by MRKLL"],
+      ["Total", amount > 0 ? wa.euros(amount) : "To be confirmed by MRKLL"],
     ];
   }
 
@@ -531,7 +531,7 @@
       state.duration === "day" ? "Please confirm the start time and that the whole day is free." :
       when.other ? "I typed this start time myself, so please check that it's free." :
       "It showed as free on the website calendar.";
-    var price = amount > 0 ? "The price on the website is " + wa.priceSentence(amount) + "." : "The price still needs to be confirmed.";
+    var price = amount > 0 ? "The price on the website is " + wa.euros(amount) + "." : "The price still needs to be confirmed.";
     return wa.letter({
       opening: "Hi MRKLL! I'd like to rent the studio on my own, without an engineer.",
       paragraphs: [first, check + (check ? " " : "") + price],

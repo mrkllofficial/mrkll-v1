@@ -345,8 +345,8 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.equal(await page.locator("#rtTimeSlots .slot.unavailable").count(), 1, "taken slots are shown as unavailable");
       await page.click("#rtTimeSlots .slot:not(.unavailable)");
       assert.equal(await page.textContent("#rtSumTime"), "10:00 – 12:00");
-      assert.equal(await page.textContent("#rtSumPrice"), "€39.89", "approved 2-hour rate, VAT included");
-      assert.equal(await page.textContent("#rtPriceNote"), "Fixed price for 2 hours — VAT included: €32.97 net + €6.92 VAT 21 %. You pay exactly this price; nothing is charged online.");
+      assert.equal(await page.textContent("#rtSumPrice"), "€39", "approved 2-hour rate");
+      assert.equal(await page.textContent("#rtPriceNote"), "Fixed price for 2 hours. You pay exactly this price; nothing is charged online.");
       assert.equal((await page.textContent("#rentalForm button[type=submit]")).trim(), "Continue on WhatsApp");
       await page.fill("#rt-name", "Ana García");
       await page.fill("#rt-email", "ana@example.com");
@@ -364,7 +364,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       // The defaults chosen (2 people, recording), exactly as the form shows them.
       const sentence = `Would it be possible on ${require("../../js/whatsapp.js").longDate(day)}, from 10:00 to 12:00 (Barcelona time)? That's the 2-hour rental, for 2 people, for recording.`;
       assert.ok(text.startsWith(`Hi MRKLL! I'd like to rent the studio on my own, without an engineer.\n\n${sentence}`), text);
-      for (const part of ["It showed as free on the website calendar. The price on the website is €39.89, VAT included (€32.97 + €6.92 VAT at 21 %).",
+      for (const part of ["It showed as free on the website calendar. The price on the website is €39.",
         "About my session:\nProduction session for two people.", "I understand this is a request and the time is only held once you confirm it. Thanks!", "\n\nAna García\nana@example.com"]) {
         assert.ok(text.includes(part), `message has: ${part}\n---\n${text}`);
       }
@@ -377,7 +377,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       assert.deepEqual(rows.map((r) => r[0]), ["Service", "Package", "Date and time", "Duration", "Total", "Status"]);
       assert.deepEqual(Object.fromEntries(rows.filter((r) => !/Date/.test(r[0]))), {
         Service: "Studio rental (self-operated, no engineer)", Package: "2 hours", Duration: "2 hours",
-        Total: "€39.89 (VAT included: €32.97 net + €6.92 VAT 21 %)", Status: "Not sent yet — press Send in WhatsApp",
+        Total: "€39", Status: "Not sent yet — press Send in WhatsApp",
       });
       assert.match(rows[2][1], /^\w{3},? \d{1,2} Feb 2027 · 10:00 – 12:00 \(Barcelona time\)$/);
       assert.equal(await page.getAttribute("#rtFormStatus [data-wa-open]", "href"), opened[0].url, "the button opens the same message again");
@@ -502,17 +502,17 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       await page.click("#rtCalendarDays [data-date='2027-02-01']");
       await ready();
       await page.click("#rtTimeSlots .slot >> text=10:00 – 14:00");
-      assert.deepEqual(await sum(), ["4 hours", "10:00 – 14:00", "€74.89"]);
+      assert.deepEqual(await sum(), ["4 hours", "10:00 – 14:00", "€75"]);
       const stale = await page.$("#rtTimeSlots .slot >> nth=0"); // a 4-hour button, kept to click it later
       hold.add("starter");
       await page.click("#rentalCalendar [data-duration='2']");
-      assert.deepEqual(await sum(), ["2 hours", "Not selected", "€39.89"], "the 4-hour time leaves the summary at once");
+      assert.deepEqual(await sum(), ["2 hours", "Not selected", "€39"], "the 4-hour time leaves the summary at once");
       assert.equal((await slotTexts()).length, 0, "no time can be chosen while the 2-hour times load");
       assert.match(await page.textContent("#rtTimeSlots"), /Loading the start times for 2 hours/);
 
       // 2. A time pressed straight after the change (even a button left over from 4 hours) does nothing.
       await stale.evaluate((b) => b.click());
-      assert.deepEqual(await sum(), ["2 hours", "Not selected", "€39.89"], "a leftover 4-hour button cannot set the time");
+      assert.deepEqual(await sum(), ["2 hours", "Not selected", "€39"], "a leftover 4-hour button cannot set the time");
       await page.fill("#rt-name", "Ana García");
       await page.fill("#rt-email", "ana@example.com");
       await page.fill("#rt-message", "Production session for two people.");
@@ -524,7 +524,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       await ready();
       assert.deepEqual((await slotTexts()).slice(0, 2), ["10:00 – 12:00", "12:30 – 14:30"], "the 2-hour times");
       assert.deepEqual(await activeSlot(), [], "nothing is chosen for the customer");
-      assert.deepEqual(await sum(), ["2 hours", "Not selected", "€39.89"]);
+      assert.deepEqual(await sum(), ["2 hours", "Not selected", "€39"]);
 
       // 3. Date and duration changed quickly: only the last answer counts, the date is checked against it.
       await page.click("#rtTimeSlots .slot >> text=12:30 – 14:30");
@@ -533,7 +533,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       await page.click("#rtCalendarDays [data-date='2027-02-03']");
       await page.click("#rentalCalendar [data-duration='4']");
       assert.equal((await slotTexts()).length, 0);
-      assert.deepEqual(await sum(), ["4 hours", "Not selected", "€74.89"]);
+      assert.deepEqual(await sum(), ["4 hours", "Not selected", "€75"]);
       await release(); // the 6-hour answer arrives too, but is ignored
       await ready();
       assert.equal(await page.getAttribute("#rentalCalendar [data-duration='4']", "aria-pressed"), "true");
@@ -545,7 +545,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       await ready();
       await page.click("#rentalCalendar [data-duration='2']");
       await page.waitForFunction(() => document.querySelector("#rtSumDate").textContent === "Not selected");
-      assert.deepEqual(await sum(), ["2 hours", "Not selected", "€39.89"]);
+      assert.deepEqual(await sum(), ["2 hours", "Not selected", "€39"]);
 
       // 4. Every duration: what is chosen is exactly what is shown, priced and written to WhatsApp.
       for (const [d, label, h] of [["6", "6 hours", 6], ["4", "4 hours", 4], ["2", "2 hours", 2]]) {
@@ -561,7 +561,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       await page.waitForSelector("#rtFormStatus[data-state=whatsapp]");
       const text = waText((await openedOn(page)).at(-1).url);
       assert.ok(text.includes(`Would it be possible on ${wa.longDate("2027-02-02")}, from 12:30 to 14:30 (Barcelona time)? That's the 2-hour rental`), text);
-      assert.ok(text.includes(`The price on the website is ${wa.priceSentence(rates["2"])}.`), text);
+      assert.ok(text.includes(`The price on the website is ${wa.euros(rates["2"])}.`), text);
       assert.doesNotMatch(text, /16:30|18:30/);
       assert.ok(text.endsWith("\n\nAna García\nana@example.com"), "the e-mail entered closes the message");
       assert.deepEqual(errors, []);
@@ -589,7 +589,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     const text = waText((await openedOn(page))[0].url);
     assert.doesNotMatch(await page.textContent("#rtFormStatus"), /Not sent\.|e-mail|contact@mrkll\.com|could not send/);
     assert.ok(text.includes("Would it be possible on Wednesday 10 March 2027, from 11:00 to 19:00 (Barcelona time)? That's the full-day rental (8 hours)"), text);
-    assert.ok(text.includes("I couldn't see the availability calendar, so please check whether this time is free. The price on the website is €149.89, VAT included (€123.88 + €26.01 VAT at 21 %)."), text);
+    assert.ok(text.includes("I couldn't see the availability calendar, so please check whether this time is free. The price on the website is €139."), text);
     assert.doesNotMatch(text, /MRK-|Reference/);
     assert.deepEqual(api, [], "no server request");
     await context.close();
@@ -609,7 +609,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       body: JSON.stringify({ timezone: "Europe/Madrid", today: "2027-01-02", month, minMonth: month, maxMonth: month, package: {}, days }) }));
     await page.goto(`${server.base}/studio-rental.html`);
     await page.click("#rentalCalendar [data-duration='day']");
-    assert.equal(await page.textContent("#rtSumPrice"), "€149.89");
+    assert.equal(await page.textContent("#rtSumPrice"), "€139");
     assert.equal(await page.textContent("#rtSumDuration"), "Full day (8 hours)");
     await page.waitForFunction(() => document.querySelectorAll("#rtCalendarDays .calendar-day:not([disabled])").length > 10);
     await page.click("#rtCalendarDays .calendar-day:not([disabled]) >> nth=2");
@@ -1041,7 +1041,7 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
     await context.close();
   });
 
-  await t.test("service page CTAs: Recording packages → checkout; Mixing and Mastering → product page → order review with VAT and total", async () => {
+  await t.test("service page CTAs: Recording packages → checkout; Mixing and Mastering → product page → order review with the final total", async () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await page.route("**/api/availability**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
@@ -1056,23 +1056,22 @@ test("public pages in a real browser", { skip: !chromium && "playwright not inst
       const target = (await page.getAttribute(sel, "href")).slice(1);
       assert.equal(await page.locator(`#${target}`).count(), 1, `${sel} target exists`);
     }
-    // Mixing & Mastering are bought online: overview → product page → order review (net, VAT, total).
+    // Mixing & Mastering: overview → product page → order review (the final total only).
     const MIX_CTAS = [
-      ["#order a.btn:has-text('Beat + vocals · €89.89')", "mixing-beat-vocals.html", "Order mix · €89.89", "mix-bv", ["€74.29", "€15.60", "€89.89"]],
-      ["#order a.btn:has-text('Full stems · €143.89')", "mixing-full-stems.html", "Order mix · €143.89", "mix-stems", ["€118.92", "€24.97", "€143.89"]],
-      ["#order a.btn:has-text('Beat + vocals + master · €129.89')", "mixing-beat-vocals.html", "Order mix + master · €129.89", "mixmaster-bv", ["€107.35", "€22.54", "€129.89"]],
-      ["#order a.btn:has-text('Stems + master · €179.89')", "mixing-full-stems.html", "Order mix + master · €179.89", "mixmaster-stems", ["€148.67", "€31.22", "€179.89"]],
-      ["#order a.btn:has-text('Mastering · €49.89')", "mastering.html", "Order mastering · €49.89", "master", ["€41.23", "€8.66", "€49.89"]],
+      ["#order a.btn:has-text('Beat + vocals · €89')", "mixing-beat-vocals.html", "Order mix · €89", "mix-bv", "€89"],
+      ["#order a.btn:has-text('Full stems · €149')", "mixing-full-stems.html", "Order mix · €149", "mix-stems", "€149"],
+      ["#order a.btn:has-text('Beat + vocals + master · €119')", "mixing-beat-vocals.html", "Order mix + master · €119", "mixmaster-bv", "€119"],
+      ["#order a.btn:has-text('Stems + master · €179')", "mixing-full-stems.html", "Order mix + master · €179", "mixmaster-stems", "€179"],
+      ["#order a.btn:has-text('Mastering · €49')", "mastering.html", "Order mastering · €49", "master", "€49"],
     ];
-    for (const [cta, product, buy, service, [net, vat, total]] of MIX_CTAS) {
+    for (const [cta, product, buy, service, total] of MIX_CTAS) {
       await page.goto(`${server.base}/mixing.html`);
       await page.click(cta);
       await page.waitForURL((u) => u.pathname === `/${product}`);
       await page.click(`#buy a.btn:has-text('${buy}')`);
       await page.waitForURL((u) => u.pathname === "/order.html" && u.searchParams.get("service") === service);
-      assert.equal(await page.textContent("#sumNet"), net, `${service}: net part of the final price`);
-      assert.equal(await page.textContent("#sumVat"), vat, `${service}: VAT shown`);
-      assert.equal(await page.textContent("#sumTotal"), total, `${service}: total shown before payment`);
+      assert.equal(await page.$("#sumNet, #sumVat"), null, `${service}: no breakdown`);
+      assert.equal(await page.textContent("#sumTotal"), total, `${service}: the final total`);
       assert.equal((await page.textContent("#orderPay")).trim(), "Continue on WhatsApp");
     }
     await page.goto(`${server.base}/mastering.html`);

@@ -10,7 +10,7 @@
 // revoke or renew it, the session id (kept in browser history) no longer
 // reveals the new link; the customer uses the e-mailed one.
 //
-// 200 { status, reference, serviceName, trackTitle, netCents, vatCents, totalCents, currency, uploadUrl?, testMode }
+// 200 { status, reference, serviceName, trackTitle, totalCents, currency, uploadUrl?, testMode }
 //     status: paid | processing (Stripe says paid, webhook not processed yet)
 //             | awaiting_payment | review | expired | refunded
 // 400 INVALID_INPUT  404 NOT_FOUND  500 CONFIG_ERROR  503
@@ -56,7 +56,7 @@ function createMixOrderStatusHandler({
 
     const base = {
       reference: order.reference, serviceName: order.serviceName, trackTitle: order.trackTitle || "",
-      netCents: order.netCents, vatCents: order.vatCents, totalCents: order.totalCents, currency: order.currency,
+      totalCents: order.totalCents, currency: order.currency,
       testMode: sessionId.startsWith("cs_test_"),
     };
     const answer = (status, extra = {}) => sendJson(res, 200, { status, ...base, ...extra }, { "Cache-Control": "no-store" });

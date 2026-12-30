@@ -80,39 +80,12 @@
     return cleanText(value, MAX_NOTES);
   }
 
-  // "€64.89" from integer cents.
+  // "€69" from integer cents ("€69.50" when there are cents). Every public
+  // price is final: the customer pays exactly the amount shown.
   function euros(cents) {
     var n = Number(cents);
     if (!isFinite(n)) return "";
-    return "€" + (n / 100).toFixed(2);
-  }
-
-  /* Every public price is final, VAT included: the customer pays exactly
-     the price shown and VAT is never added on top. Net and VAT are only a
-     breakdown, worked out backwards from the price (the same rounding as
-     the server, api/_lib/catalog.js splitGross):
-       net = round(price × 10000 / (10000 + rate)), VAT = price − net.
-     vatCents may be given (from the server); otherwise it is computed. */
-  var VAT_BPS = 2100;
-  function priceSplit(grossCents, vatCents, bps) {
-    var g = Number(grossCents);
-    var b = Number(bps) > 0 ? Number(bps) : VAT_BPS;
-    if (!(g > 0) || Math.round(g) !== g) return null;
-    var v = vatCents === null || vatCents === undefined || vatCents === "" ? NaN : Number(vatCents);
-    if (!(v >= 0) || Math.round(v) !== v || v > g) v = g - Math.round((g * 10000) / (10000 + b));
-    return { gross: g, net: g - v, vat: v, rate: String(b / 100).replace(/\.0+$/, "") };
-  }
-
-  // "VAT included: €107.35 net + €22.54 VAT 21 %"
-  function vatBreakdown(grossCents, vatCents, bps) {
-    var p = priceSplit(grossCents, vatCents, bps);
-    return p ? "VAT included: " + euros(p.net) + " net + " + euros(p.vat) + " VAT " + p.rate + " %" : "VAT included";
-  }
-
-  // The "Total" of a request summary: "€119.89 (VAT included: €99.08 net + €20.81 VAT 21 %)"
-  function priceSummary(grossCents, vatCents, bps) {
-    var p = priceSplit(grossCents, vatCents, bps);
-    return p ? euros(p.gross) + " (" + vatBreakdown(grossCents, vatCents, bps) + ")" : "";
+    return n % 100 === 0 ? "€" + n / 100 : "€" + (n / 100).toFixed(2);
   }
 
   // Short human reference, the same for the same request content: a request
@@ -153,12 +126,6 @@
     var day = new Date(Date.UTC(y, mo - 1, d));
     if (day.getUTCMonth() !== mo - 1 || day.getUTCDate() !== d) return clean(iso, 60);
     return WEEKDAYS[day.getUTCDay()] + " " + d + " " + MONTHS[mo - 1] + " " + y;
-  }
-
-  // "€119.89, VAT included (€99.08 + €20.81 VAT at 21 %)"
-  function priceSentence(grossCents, vatCents, bps) {
-    var p = priceSplit(grossCents, vatCents, bps);
-    return p ? euros(p.gross) + ", VAT included (" + euros(p.net) + " + " + euros(p.vat) + " VAT at " + p.rate + " %)" : "";
   }
 
   /* letter(spec) → the message text, short paragraphs for a phone:
@@ -271,8 +238,8 @@
     return node;
   }
 
-  // The request summary (service, package, date and time, duration, total
-  // with VAT) and its status.
+  // The request summary (service, package, date and time, duration, total)
+  // and its status.
   function summaryList(rows, statusText) {
     var dl = block("dl", "request-final-list");
     dl.setAttribute("data-request-summary", "");
@@ -401,10 +368,6 @@
     cleanText: cleanText,
     cleanNotes: cleanNotes,
     euros: euros,
-    priceSplit: priceSplit,
-    vatBreakdown: vatBreakdown,
-    priceSummary: priceSummary,
-    priceSentence: priceSentence,
     longDate: longDate,
     reference: reference,
     letter: letter,

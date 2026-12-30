@@ -44,7 +44,7 @@
     if (text !== undefined && text !== null) e.textContent = text;
     return e;
   }
-  function euros(c) { return "€" + (c / 100).toFixed(2); }
+  function euros(c) { return c % 100 === 0 ? "€" + c / 100 : "€" + (c / 100).toFixed(2); }
   function when(iso) { return iso ? new Date(iso).toLocaleString("en-GB", { timeZone: "Europe/Madrid", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"; }
   function mb(n) { return (Number(n) / 1048576).toFixed(1) + " MB"; }
   function say(text, tone) { $("orStatus").textContent = text || ""; $("orStatus").setAttribute("data-tone", tone || ""); }
@@ -177,8 +177,8 @@
     [["Customer", o.customerName || "(personal data removed)"], ["E-mail", o.customerEmail || "—"], ["Phone", o.customerPhone || "—"],
       ["Artist", x.artistName || "—"], ["Track", o.trackTitle || "—"], ["Status", x.lifecycle ? lifeLabel(o, x.lifecycle) : "—"],
       ["Payment", o.paymentMethod === "manual"
-        ? (PAY[o.status] || o.status) + " · total " + euros(o.totalCents) + " VAT included (of which VAT " + euros(o.vatCents) + ", net " + euros(o.totalCents - o.vatCents) + ") · confirmed by " + (o.confirmedBy || "staff") + " " + when(o.confirmedAt) + " · nothing recorded as paid"
-        : (PAY[o.status] || o.status) + " · " + euros(o.amountPaidCents || 0) + " of " + euros(o.totalCents) + " VAT included (of which VAT " + euros(o.vatCents) + ", net " + euros(o.totalCents - o.vatCents) + ")" + (o.paidAt ? " · " + when(o.paidAt) : "")],
+        ? (PAY[o.status] || o.status) + " · total " + euros(o.totalCents) + " · confirmed by " + (o.confirmedBy || "staff") + " " + when(o.confirmedAt) + " · nothing recorded as paid"
+        : (PAY[o.status] || o.status) + " · " + euros(o.amountPaidCents || 0) + " of " + euros(o.totalCents) + (o.paidAt ? " · " + when(o.paidAt) : "")],
       ["Production", PROD[o.productionStatus] || o.productionStatus], ["Files submitted", when(o.filesSubmittedAt)],
       ["Upload link", o.linkRevokedAt ? "Revoked " + when(o.linkRevokedAt) : "Valid until " + when(o.linkExpiresAt) + " (version " + o.linkVersion + ")"],
       ["Delivery", o.deliveryUrl || "—"]].forEach(function (p) {

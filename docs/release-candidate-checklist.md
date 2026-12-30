@@ -199,8 +199,8 @@ qualsiasi. **Mai una carta vera.** Dopo ogni test controlla anche
    occupato nel calendario pubblico (solo le prenotazioni confermate contano).
 
 ### 6.C Mixing & Mastering — acquisto + upload reale (richiede migrazioni 6 **e** 7: con la sola 6 gli ordini restano chiusi, "Ordering is temporarily unavailable")
-1. `/mixing.html` → **Beat + vocals · €89.89** → **Order mix · €89.89**.
-2. Pagina ordine: controlla **€89.89 IVA inclusa (netto €74.29 + IVA €15.60)**; dati; accetta i
+1. `/mixing.html` → **Beat + vocals · €89** → **Order mix · €89**.
+2. Pagina ordine: controlla **Total €89** (un solo importo, nessuna voce IVA); dati; accetta i
    termini → **Continue to payment** → Stripe → `4242…`.
 3. Atteso: pagina "Payment received, activating" → dopo il webhook si apre da sola la
    pagina privata di upload; arriva l'email con il link privato.
@@ -341,7 +341,7 @@ Restano (decisioni tue, non difetti bloccanti):
 
 | Voce | Dove | Stato |
 |---|---|---|
-| IVA **21 %** su Mixing & Mastering | pagine prodotto, ordine, Stripe | da confermare (prezzi netti approvati: 89 / 119 / 49 / 138 / 168 €) |
+| Prezzi di lancio (dicembre 2026) | tutte le pagine, WhatsApp, e-mail, area staff | approvati da MRKLL: un solo prezzo finale, nessuna voce IVA mostrata (`docs/pricing-and-email.md`) |
 | Tempi indicativi: Beat+Vocals 5–7 giorni lavorativi (+~2 con master), Stems 7–10, Mastering 2–3 | pagine prodotto | stime da confermare |
 | Revisioni: le pagine dicono "Revisions on your consolidated notes" senza un numero | pagine prodotto | da confermare (aggiungere un numero?) |
 | Immagine hero Home (IMG-32) e LIVE (IMG-17, IMG-18): immagini provvisorie dal vecchio sito, aspetto da render; diritti d'uso da confermare | `images/manifest.json` | provvisorie |

@@ -1,7 +1,7 @@
 "use strict";
 
 // Browser test (Chromium) of the Mixing & Mastering purchase journey:
-// product page → order review with VAT → (fake) Stripe Checkout → status
+// product page → order review (final price) → (fake) Stripe Checkout → status
 // page that waits for the SIGNED webhook → private upload page → uploads
 // with a dropped connection, a page reload and a resume → confirmation.
 // Real SQL (migration 6) and the real API handlers. SIMULATED: Stripe's
@@ -116,7 +116,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
   let sessionId = null;
 
   let mixRequestRef = null;
-  await t.test("product page → review with net, VAT and total → details → Continue on WhatsApp with the whole order; no server request, no e-mail, no order, no payment", async () => {
+  await t.test("product page → review with the final total → details → Continue on WhatsApp with the whole order; no server request, no e-mail, no order, no payment", async () => {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       const page = await open(viewport);
       await page.context().addInitScript(() => {
@@ -129,12 +129,13 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
       const mailsBefore = server.log.requestMail.length;
       const iterationStart = new Date();
       await page.goto(`${page.base}/mixing-beat-vocals.html`);
-      assert.match(await page.textContent("#buy"), /€89\.89 VAT included[\s\S]*Net €74\.29 · VAT 21 % €15\.60 \(included\)[\s\S]*Order mix · €89\.89/);
+      assert.match(await page.textContent("#buy"), /€89 per track[\s\S]*Order mix · €89/);
+      assert.doesNotMatch(await page.textContent("main"), /\bVAT\b|\bIVA\b|Net €/i, "no tax wording on the product page");
       await page.click('a[href="order.html?service=mix-bv"]');
       await page.waitForURL(/order\.html\?service=mix-bv/);
-      assert.equal(await page.textContent("#sumNet"), "€74.29");
-      assert.equal(await page.textContent("#sumVat"), "€15.60");
-      assert.equal(await page.textContent("#sumTotal"), "€89.89");
+      assert.equal(await page.$("#sumNet, #sumVat"), null, "the total only");
+      assert.equal(await page.textContent("#sumTotal"), "€89");
+      assert.doesNotMatch(await page.textContent("main"), /\bVAT\b|\bIVA\b/i, "no tax wording on the order page");
       assert.equal((await page.textContent("#orderPay")).trim(), "Continue on WhatsApp");
 
       await page.fill("#of-name", "Ana García");
@@ -162,7 +163,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
         "Artist: Lil Test",
         "Track title: Night Drive — «Remix» & más #2",
         `Estimated time: ${text.match(/Estimated time: ([^\n]+)/)[1]}`,
-        "Price: €89.89, VAT included (€74.29 + €15.60 VAT at 21 %)",
+        "Price: €89",
         "",
         "Notes:\nStems: 24 tracks.\nReference: 100% analog vibe + punchy kick?",
         "",
@@ -218,12 +219,12 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     await staff.fill("#rq-search", mixRequestRef);
     await staff.click("#rqFilters button[type=submit]");
     await staff.waitForFunction((r) => { const rows = document.querySelectorAll("#rqList tr"); return rows.length === 1 && rows[0].textContent.includes(r); }, mixRequestRef);
-    assert.match(await staff.textContent("#rqList"), /Mix & Master[\s\S]*€89\.89[\s\S]*Pending/);
+    assert.match(await staff.textContent("#rqList"), /Mix & Master[\s\S]*€89(?![.0-9])[\s\S]*Pending/);
     await staff.click("#rqList tr button");
     await staff.waitForSelector("#rqDetail:not([hidden]) #rqOrderForm:not([hidden])");
     assert.equal(await staff.isHidden("#rqBookingForm"), true, "a Mix request is never booked in the agenda");
     assert.equal(await staff.inputValue("#rq-service"), "mix-bv");
-    assert.equal(await staff.inputValue("#rq-total"), "89.89", "the price snapshot");
+    assert.equal(await staff.inputValue("#rq-total"), "89.00", "the price snapshot");
     await staff.fill("#rq-oname", "Ana García");
     await staff.fill("#rq-oemail", "ana@example.com");
     await staff.fill("#rq-ophone", "600 111 222");
@@ -278,7 +279,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     await page.waitForURL(/__stripe\/cs_test_e2e_/);
     sessionId = new URL(page.url()).pathname.split("/").pop();
     const params = server.sessions.get(sessionId).params;
-    assert.deepEqual(params.line_items.map((l) => l.price_data.unit_amount), [8989], "one line at the final price, VAT included — nothing added on top");
+    assert.deepEqual(params.line_items.map((l) => l.price_data.unit_amount), [8900], "one line at the final price — nothing added on top");
     const row = await orderRow(sessionId);
     created.push(row.id);
     assert.equal(row.status, "pending_payment");
@@ -380,7 +381,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     assert.ok(listed.includes(row.reference) && listed.includes("REVIEW NEEDED"), listed);
     await page.click(`#orList tr:has-text("${row.reference}") button`);
     await page.waitForSelector("#orDetail:not([hidden])");
-    assert.match(await page.textContent("#orFacts"), /Paid online · €89\.89 of €89\.89 VAT included \(of which VAT €15\.60, net €74\.29\)/);
+    assert.match(await page.textContent("#orFacts"), /Paid online · €89 of €89(?! ?\()/);
     assert.match(await page.textContent("#orNotes"), /BPM 92/);
     assert.equal(await page.$$eval("#orFiles .or-file", (f) => f.length), 2);
     // Exact size and the checksum Drive reports, compared with the browser's.
@@ -510,7 +511,7 @@ test("Mixing & Mastering orders in a real browser", { skip: (!DB_URL && "TEST_DA
     assert.equal(await page.getAttribute("#orderNotice a", "href"), "mixing.html#order", "no dead end");
     await page.goto(`${page.base}/order.html?service=master&cancelled=1`);
     assert.equal(await page.isVisible("#orderNotice"), false, "no payment message");
-    assert.equal(await page.textContent("#sumTotal"), "€49.89");
+    assert.equal(await page.textContent("#sumTotal"), "€49");
     assert.doesNotMatch(await page.textContent("main"), /Stripe|pay securely|Continue to payment|Payment cancelled/i);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflow <= 0, `no horizontal overflow (${overflow}px)`);

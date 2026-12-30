@@ -51,6 +51,13 @@ grep -q "already contain data: studio_settings, opening_hours, packages, package
   || { cat "$WORK/seed2.err"; echo "FAIL: unexpected refusal message"; exit 1; }
 [ "$(config_snapshot)" = "$before" ] || { echo "FAIL: second seed run changed data"; exit 1; }
 echo "  ok - second run refused, configuration unchanged"
+# Production got its seed before migration 16 (launch prices), which
+# updates the packages the seed inserted: replay it here in the same order.
+echo "== Migration 16 after the seed (as in Production)"
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/20261230000000_launch_prices.sql"
+[ "$("${PSQL[@]}" -At -c "select string_agg(id || '=' || price_cents, ',' order by id) from packages")" = "legend=17900,pro=12900,starter=6900" ] \
+  || { echo "FAIL: launch prices not applied after the seed"; exit 1; }
+echo "  ok - packages at the launch prices"
 echo "== Holidays (twice, must be idempotent)"
 for i in 1 2; do
   "${PSQL[@]}" -f "$ROOT/supabase/holidays.sql"

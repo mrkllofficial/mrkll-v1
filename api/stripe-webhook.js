@@ -63,7 +63,7 @@ function legacyPrice(session) {
   if (!Number.isSafeInteger(cents) || cents < 0) return "—";
   const currency = String((session && session.currency) || "eur").toUpperCase();
   try {
-    return new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(cents / 100);
+    return new Intl.NumberFormat("en-GB", { style: "currency", currency, minimumFractionDigits: cents % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 }).format(cents / 100);
   } catch (_) {
     return `${(cents / 100).toFixed(2)} ${currency}`;
   }

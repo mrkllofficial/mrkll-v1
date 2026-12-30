@@ -98,8 +98,8 @@ check "16 files applied in order" grep -q "=== \[16/16\] supabase/holidays.sql =
 check "migration 15 applied (step 14)" grep -q "=== \[14/16\] supabase/migrations/20261224000000_mix_bundle_prices.sql ===" "$WORK/out"
 check "migration 14 never run" bash -c "! grep -q inquiries_clients '$WORK/out'"
 check "result OK" grep -q "RESULT: setup OK" "$WORK/out"
-check "status: Recording catalogue" grep -q "^18|.*|CATALOGUE|starter=6489 pro=11989 legend=16989" "$WORK/out"
-check "status: Mix & Master catalogue" grep -q "^22|.*|CATALOGUE|mix-bv=8989 mix-stems=14389 master=4989 mixmaster-bv=12989 mixmaster-stems=17989" "$WORK/out"
+check "status: Recording at the setup plan (migration 16 next)" grep -q "^18|.*|MIGRATION 13 (apply 20261230000000_launch_prices.sql)|starter=6489 pro=11989 legend=16989" "$WORK/out"
+check "status: Mix & Master at the setup plan (migration 16 next)" grep -q "^22|.*|MIGRATION 15 (apply 20261230000000_launch_prices.sql)|mix-bv=8989 mix-stems=14389 master=4989 mixmaster-bv=12989 mixmaster-stems=17989" "$WORK/out"
 check "status: migration 14 NOT APPLIED" grep -q "^26|.*|NOT APPLIED|" "$WORK/out"
 check "status: security OK" grep -q "^5|security: anon/authenticated have no table access|OK|" "$WORK/out"
 check "summary: setup OK" grep -q "Production database — setup OK" "$WORK/summary"
@@ -124,8 +124,15 @@ check "its data untouched" test "$("${ADMIN[@]}" -d staginglike -At -c "select c
 check "no MRKLL object created" test "$(tables staginglike)" = "1"
 
 echo "== 5. Status (read-only) on the configured database"
+if run PRODUCTION_ACTION=status; then fail "status accepted the prices before migration 16"; fi
+check "status names migration 16 as missing" grep -q "row 18: expected CATALOGUE, found MIGRATION 13 (apply 20261230000000_launch_prices.sql)" "$WORK/out"
+check "status: nothing written" test "$("${ADMIN[@]}" -d production -At -c "select string_agg(id || '=' || price_cents, ',' order by id) from public.packages where id in ('starter','pro','legend')")" = "legend=16989,pro=11989,starter=6489"
+# Migration 16 (launch prices), applied here directly: the state the status check then expects.
+"${ADMIN[@]}" -d production -v ON_ERROR_STOP=1 -f "$ROOT/supabase/migrations/20261230000000_launch_prices.sql" >/dev/null || fail "migration 16 failed"
 run PRODUCTION_ACTION=status || fail "status failed"
 check "status OK" grep -q "RESULT: status OK" "$WORK/out"
+check "status: Recording catalogue" grep -q "^18|.*|CATALOGUE|starter=6900 pro=12900 legend=17900" "$WORK/out"
+check "status: Mix & Master catalogue" grep -q "^22|.*|CATALOGUE|mix-bv=8900 mix-stems=14900 master=4900 mixmaster-bv=11900 mixmaster-stems=17900" "$WORK/out"
 "${ADMIN[@]}" -d production -c "grant select on public.bookings to anon" >/dev/null
 if run PRODUCTION_ACTION=status; then fail "exposed table not detected"; fi
 check "status detects an exposed table" grep -q "row 5: expected OK, found EXPOSED" "$WORK/out"
@@ -133,7 +140,7 @@ check "status detects an exposed table" grep -q "row 5: expected OK, found EXPOS
 "${ADMIN[@]}" -d production -c "update public.mix_services set gross_cents = 15889, net_cents = 13131 where id = 'mixmaster-bv'" >/dev/null
 if run PRODUCTION_ACTION=status; then fail "old bundle price not detected"; fi
 check "status detects a price that is not the catalogue" grep -q "row 22: expected CATALOGUE" "$WORK/out"
-"${ADMIN[@]}" -d production -c "update public.mix_services set gross_cents = 12989, net_cents = 10735 where id = 'mixmaster-bv'" >/dev/null
+"${ADMIN[@]}" -d production -c "update public.mix_services set gross_cents = 11900, net_cents = 9835 where id = 'mixmaster-bv'" >/dev/null
 
 echo "== 6. A failing file stops the setup at that file"
 sed -i 's/^begin;$/begin; select 1 \/ 0;/' "$REPO/supabase/migrations/20261224000000_mix_bundle_prices.sql"

@@ -67,16 +67,16 @@ test("request validation: price snapshot and duration come from the server catal
   const rec = validateRequest(body({ priceCents: 1, grossCents: 1 }), SERVICES).data;
   assert.equal(rec.kind, "recording");
   assert.equal(rec.duration, 240);
-  assert.equal(rec.price.grossCents, 11989);
+  assert.equal(rec.price.grossCents, 12900);
   assert.equal(rec.price.netCents + rec.price.taxCents, rec.price.grossCents);
   const rental = validateRequest(body({ kind: "rental", serviceId: "day", time: "10:00" }), SERVICES).data;
   assert.equal(rental.serviceLabel, "Studio rental — full day (8 hours)");
   assert.equal(rental.duration, 480);
-  assert.equal(rental.price.grossCents, 14989);
+  assert.equal(rental.price.grossCents, 13900);
   const mix = validateRequest(body({ kind: "mix", serviceId: "mix-bv" }), SERVICES).data;
   assert.equal(mix.date, null, "a mix order has no date");
   assert.equal(mix.time, null);
-  assert.equal(mix.price.netCents, 7429);
+  assert.equal(mix.price.netCents, 7355);
   const project = validateRequest(body({ kind: "project", serviceId: "content", date: "", time: "" }), SERVICES).data;
   assert.equal(project.price, null, "a project has no fixed price");
   assert.equal(project.date, null);
@@ -174,7 +174,7 @@ test("send: registered without personal data, then the team e-mail (reply-to the
   assert.equal(calls.length, 1);
   const [clientRef, kind, serviceId, label, date, time, duration, gross, net, vat, bps, ipHash] = calls[0];
   assert.deepEqual([clientRef, kind, serviceId, label, date, time, duration], [KEY, "recording", "pro", "Recording Pro", "2027-03-10", "12:00", 240]);
-  assert.deepEqual([gross, net + vat, bps], [11989, 11989, 2100]);
+  assert.deepEqual([gross, net + vat, bps], [12900, 12900, 2100]);
   assert.match(ipHash, /^[0-9a-f]{64}$/);
   const stored = JSON.stringify(calls[0]);
   for (const v of ["203.0.113.10", "Ana", "ana@example.com", "+34 600", "vocalists"]) assert.ok(!stored.includes(v), `${v} never reaches the database`);
@@ -185,7 +185,7 @@ test("send: registered without personal data, then the team e-mail (reply-to the
   assert.deepEqual(team.replyTo, { email: "ana@example.com", name: "Ana López" }, "the team answers with Reply");
   assert.equal(team.subject, "New request MRK-R-7K3M9Q2X — Recording session — Pro — Wed, 10 Mar 2027, 12:00 — Ana López");
   for (const v of ["Ana López", "ana@example.com", "+34 600 000 000", "Recording session with engineer", "Wednesday, 10 March 2027",
-    "12:00 – 16:00 (Barcelona time)", "4 hours", "People: 2", "€119.89 (VAT included", "Recording engineer: Included",
+    "12:00 – 16:00 (Barcelona time)", "4 hours", "People: 2", "Price: €129\n", "Recording engineer: Included",
     "Availability: Shown as free", "https://evil.example/x", "Received ", "(Barcelona time)"]) {
     assert.ok(team.text.includes(v), `team text: ${v}`);
   }
@@ -196,7 +196,7 @@ test("send: registered without personal data, then the team e-mail (reply-to the
   assert.deepEqual(customer.to, { email: "ana@example.com", name: "Ana López" });
   assert.deepEqual(customer.replyTo, EMAIL.studio, "a reply reaches the team");
   assert.equal(customer.subject, "Your request to MRKLL Studios has been received");
-  for (const v of ["Hello Ana,", "MRK-R-7K3M9Q2X", "Recording session with engineer", "Wednesday, 10 March 2027", "€119.89",
+  for (const v of ["Hello Ana,", "MRK-R-7K3M9Q2X", "Recording session with engineer", "Wednesday, 10 March 2027", "€129",
     "contact you personally", "It is not a booking confirmation", "contact@mrkll.com"]) {
     assert.ok(customer.text.includes(v), `customer text: ${v}`);
     assert.ok(customer.html.includes(v.replace(/'/g, "&#039;")), `customer html: ${v}`);
@@ -211,11 +211,12 @@ test("send: Studio Rental, Mix & Master and project requests use the matching vo
   await postJson(handler, body({ kind: "rental", serviceId: "day", time: "10:00", details: [["Use", "Podcast"]] }));
   assert.match(mails[0].subject, /^New request MRK-R-7K3M9Q2X — Studio rental — Full day — 8 hours — Wed, 10 Mar 2027, 10:00 — Ana López$/);
   assert.match(mails[0].text, /Time: 10:00 – 18:00 \(Barcelona time\)/);
-  assert.match(mails[0].text, /€149\.89/);
+  assert.match(mails[0].text, /Price: €139\n/);
   assert.equal(mails[1].subject, "Your request to MRKLL Studios has been received");
   await postJson(handler, body({ kind: "mix", serviceId: "mixmaster-stems", clientRef: "WABCDEFGHJKMNPQRS-MIX00001", details: [["Track title", "Night Drive"]] }));
   assert.match(mails[2].subject, /^New request MRK-R-7K3M9Q2X — Mix \+ Master — Full Stems — Ana López$/);
-  assert.match(mails[2].text, /€179\.89/);
+  assert.match(mails[2].text, /Price: €179\n/);
+  for (const m of mails) assert.doesNotMatch(m.text + m.html, /\bVAT\b|\bIVA\b/, "no tax wording in any e-mail");
   assert.match(mails[2].text, /Track title: Night Drive/);
   assert.doesNotMatch(mails[2].text, /^Date:/m, "a mix has no studio date");
   assert.equal(mails[3].subject, "Your mixing and mastering request has been received");
@@ -368,12 +369,12 @@ test("staff confirmation: name required, times all-or-none, explicit short-notic
   assert.match(validateConfirm({ id: ID, name: "Ana", shortNotice: false, startDate: "2027-03-10" }).problem, /all four/);
   assert.match(validateConfirm({ id: ID, name: "Ana", shortNotice: false, bookingKind: "maintenance" }).problem, /Choose/);
   assert.match(validateConfirm({ id: ID, name: "Ana", shortNotice: false, priceCents: 12.5 }).problem, /amount/);
-  const full = validateConfirm({ id: ID, name: "Ana", shortNotice: true, bookingKind: "recording", startDate: "2027-03-10", startTime: "12:00", endDate: "2027-03-10", endTime: "16:00", priceCents: 11989 }).data;
-  assert.deepEqual([full.bookingKind, full.startTime, full.endTime, full.priceCents, full.shortNotice], ["recording", "12:00", "16:00", 11989, true]);
+  const full = validateConfirm({ id: ID, name: "Ana", shortNotice: true, bookingKind: "recording", startDate: "2027-03-10", startTime: "12:00", endDate: "2027-03-10", endTime: "16:00", priceCents: 12900 }).data;
+  assert.deepEqual([full.bookingKind, full.startTime, full.endTime, full.priceCents, full.shortNotice], ["recording", "12:00", "16:00", 12900, true]);
 });
 
 test("manual order: customer name and e-mail required, known service, whole-cent total, link 1–365 days", () => {
-  const base = { requestId: ID, name: "Ana", email: "Ana@Example.com", totalCents: 8989, serviceId: "mix-bv" };
+  const base = { requestId: ID, name: "Ana", email: "Ana@Example.com", totalCents: 8900, serviceId: "mix-bv" };
   const d = validateManualOrder(base).data;
   assert.equal(d.email, "ana@example.com");
   assert.equal(d.linkDays, 60);
@@ -398,7 +399,7 @@ test("manual order: a staff-confirmed order is active (uploads open) without bei
 
 test("manual order e-mail: 'Order confirmed — awaiting files', the private link, and no payment-success wording", () => {
   const m = templates.order_confirmed_customer(
-    { reference: "MRK-M-ABCD1234", customerName: "Ana", serviceName: "Mix — Beat + Vocals", totalCents: 8989, currency: "eur", trackTitle: "Song" },
+    { reference: "MRK-M-ABCD1234", customerName: "Ana", serviceName: "Mix — Beat + Vocals", totalCents: 8900, currency: "eur", trackTitle: "Song" },
     { link: "https://mrkll.test/order-upload.html#t=secret", slotLines: ["- Beat"], expires: "1 March 2027" });
   const all = m.subject + m.html + m.text;
   assert.match(all, /Order confirmed — awaiting files/);

@@ -36,6 +36,11 @@ const PLAN_PATH = "supabase/deploy/production-plan.json";
 const MIGRATIONS_DIR = "supabase/migrations";
 // Migration 14 (CRM) never goes to Production.
 const EXCLUDED_MIGRATION = "supabase/migrations/20261223000000_inquiries_clients.sql";
+// Migrations written after the Production setup (run 51469007794, plan
+// 8fb68d88…): never part of the setup plan, which stays exactly as it was
+// applied. Each one reaches Production only through its own reviewed,
+// approved step (docs/production-setup.md), never through "setup".
+const AFTER_SETUP_MIGRATIONS = new Set(["supabase/migrations/20261230000000_launch_prices.sql"]);
 const ACTIONS = new Set(["preflight", "setup", "status"]);
 const ALLOWED_KEYS = new Set(["version", "target", "action", "plan_sha256", "request_id", "reason"]);
 const REQUEST_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -74,13 +79,14 @@ function readRepoFile(root, relative, problems, label) {
 }
 
 // The only acceptable plan: every migration in the repository except
-// migration 14, in file-name order, then the seed and the holidays.
+// migration 14 and the migrations written after the setup, in file-name
+// order, then the seed and the holidays.
 function expectedPlanFiles(root) {
   const migrations = fs.readdirSync(path.join(root, MIGRATIONS_DIR))
     .filter((f) => /^[0-9]{14}_[a-z0-9_]+\.sql$/.test(f))
     .sort()
     .map((f) => `${MIGRATIONS_DIR}/${f}`)
-    .filter((f) => f !== EXCLUDED_MIGRATION);
+    .filter((f) => f !== EXCLUDED_MIGRATION && !AFTER_SETUP_MIGRATIONS.has(f));
   return [...migrations, "supabase/seed.sql", "supabase/holidays.sql"];
 }
 
@@ -228,4 +234,4 @@ if (require.main === module) {
   main().then((code) => process.exit(code));
 }
 
-module.exports = { validateProductionRequest, validatePlan, expectedPlanFiles, main, ENVIRONMENT, PLAN_PATH, EXCLUDED_MIGRATION };
+module.exports = { validateProductionRequest, validatePlan, expectedPlanFiles, main, ENVIRONMENT, PLAN_PATH, EXCLUDED_MIGRATION, AFTER_SETUP_MIGRATIONS };

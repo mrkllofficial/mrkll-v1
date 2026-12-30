@@ -1,7 +1,7 @@
 /* =====================================================================
    MRKLL — Recording session request (checkout.html): real availability,
    then a booking request confirmed on WhatsApp.
-     GET  /api/availability   calendar + package (price, duration, VAT)
+     GET  /api/availability   calendar + package (price, duration)
      POST /api/release-hold   only to release a hold left by the former
                               online checkout in this browser
    No payment is taken and no time is held. "Continue on WhatsApp"
@@ -40,7 +40,6 @@
     retry: document.getElementById("calendarRetry"),
     contact: document.getElementById("calendarContact"),
     requestLink: document.getElementById("requestSessionLink"),
-    vat: document.getElementById("package-vat"),
     packageButtons: Array.prototype.slice.call(document.querySelectorAll("[data-package]")),
     form: document.getElementById("recordingRequestForm"),
     formStatus: document.getElementById("requestStatus"),
@@ -164,8 +163,6 @@
     el.packageName.textContent = state.pkg.name;
     el.duration.textContent = core.formatDuration(state.pkg.durationMinutes);
     el.price.textContent = core.formatPrice(state.pkg.priceCents, state.pkg.currency);
-    // The price already includes VAT: show the VAT it contains (from the server).
-    if (el.vat) el.vat.textContent = core.vatNote(state.pkg);
   }
 
   function renderNav() {
@@ -456,7 +453,7 @@
       ["Date and time", (state.selectedDate ? core.dateLabel(state.selectedDate) : "") +
         (slot ? " · " + slot.start + " – " + slot.end + " (Barcelona time)" : "")],
       ["Duration", pkg ? core.formatDuration(pkg.durationMinutes).toLowerCase() : ""],
-      ["Total", pkg ? wa.priceSummary(pkg.priceCents, pkg.taxCents, pkg.taxBps) : ""],
+      ["Total", pkg ? wa.euros(pkg.priceCents) : ""],
     ];
   }
 
@@ -474,7 +471,7 @@
       (length ? ": " + length : "") + (at ? " " + at : "") +
       (people === 1 ? ", for 1 person" : people > 1 ? ", for " + people + " people" : "") + ".";
     var second = (slot ? "It showed as free on the website calendar. " : "") +
-      (pkg ? "The price is " + wa.priceSentence(pkg.priceCents, pkg.taxCents, pkg.taxBps) + "." : "");
+      (pkg ? "The price is " + wa.euros(pkg.priceCents) + "." : "");
     return wa.letter({
       opening: "Hi MRKLL! I'd like to book a recording session at MRKLL Studios, with your engineer.",
       paragraphs: [first, second],

@@ -41,7 +41,6 @@
     $("reference").textContent = j.reference || "—";
     $("service").textContent = j.serviceName || "—";
     $("track").textContent = j.trackTitle || "—";
-    $("vat").textContent = typeof j.vatCents === "number" ? euros(j.vatCents) : "—";
     $("total").textContent = typeof j.totalCents === "number" ? euros(j.totalCents) : "—";
     $("testBadge").hidden = !j.testMode;
     $("orderDetails").hidden = false;

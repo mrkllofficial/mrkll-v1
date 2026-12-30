@@ -227,7 +227,7 @@
           <div class="field span-2"><label for="rq-name">Client or artist</label><input type="text" id="rq-name" maxlength="120" autocomplete="off" required></div>
           <div class="field"><label for="rq-email">E-mail (optional)</label><input type="email" id="rq-email" maxlength="254" autocomplete="off"></div>
           <div class="field"><label for="rq-phone">Phone (optional)</label><input type="tel" id="rq-phone" maxlength="40" autocomplete="off"></div>
-          <div class="field"><label for="rq-price">Amount, € VAT included</label><input type="number" id="rq-price" min="0" max="100000" step="0.01" inputmode="decimal"></div>
+          <div class="field"><label for="rq-price">Amount, €</label><input type="number" id="rq-price" min="0" max="100000" step="0.01" inputmode="decimal"></div>
           <div class="field span-2"><label for="rq-note">Note (optional)</label><textarea id="rq-note" maxlength="900" rows="2"></textarea></div>
           <div class="field span-2" id="rqShortField" hidden>
             <label class="check" for="rq-short"><input type="checkbox" id="rq-short"> <span>Short-notice exception: confirm although it starts in less than 24 hours. Recorded in the change log; overlaps, buffer and closures are still checked.</span></label>
@@ -241,7 +241,7 @@
         <p class="admin-hint">The order becomes “Confirmed — awaiting files”. No online payment: nothing is recorded as paid, and payment is arranged directly with the customer. <span data-portal hidden>A private upload link is created for the customer.</span><span data-portal-off>No upload link is made on the website: after confirming, contact the customer on WhatsApp and send them the link for their files yourself.</span></p>
         <div class="form-grid">
           <div class="field span-2"><label for="rq-service">Service</label><select id="rq-service"></select></div>
-          <div class="field"><label for="rq-total">Total, € VAT included</label><input type="number" id="rq-total" min="0" step="0.01" inputmode="decimal" required></div>
+          <div class="field"><label for="rq-total">Total, €</label><input type="number" id="rq-total" min="0" step="0.01" inputmode="decimal" required></div>
           <div class="field" data-portal hidden><label for="rq-days">Upload link valid for (days)</label><input type="number" id="rq-days" min="1" max="365" step="1" value="60"></div>
           <div class="field"><label for="rq-oname">Customer name</label><input type="text" id="rq-oname" maxlength="100" autocomplete="off" required></div>
           <div class="field"><label for="rq-oemail">E-mail</label><input type="email" id="rq-oemail" maxlength="254" autocomplete="off" required></div>

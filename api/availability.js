@@ -24,9 +24,8 @@
 // 400 INVALID_INPUT | MONTH_OUT_OF_RANGE   404 PACKAGE_NOT_FOUND
 // 405 METHOD_NOT_ALLOWED                   500 CONFIG_ERROR   503 SERVICE_UNAVAILABLE
 //
-// Prices: `package.priceCents` is the final price INCLUDING VAT from the
-// price catalogue (api/_lib/catalog.js), with the VAT it contains
-// (netCents + taxCents = priceCents, taxBps). If the price stored in the
+// Prices: `package.priceCents` is the final price from the price catalogue
+// (api/_lib/catalog.js): the customer pays exactly that. If the price stored in the
 // booking database differs from the catalogue, `package.bookableOnline` is
 // false and POST /api/create-checkout-session refuses (PRICE_CONFIG_MISMATCH).
 // `package.requestable` says whether the Recording page may use the calendar
@@ -195,11 +194,8 @@ function createAvailabilityHandler({
           id: pkg.id,
           name: pkg.name,
           durationMinutes: Number(pkg.duration_minutes),
-          // Final price, VAT included, and the VAT it contains (catalogue).
+          // The final price (catalogue).
           priceCents: price ? price.grossCents : Number(pkg.price_cents),
-          netCents: price ? price.netCents : null,
-          taxCents: price ? price.taxCents : null,
-          taxBps: price ? price.taxBps : null,
           currency: String(pkg.currency).toUpperCase(),
           // online payment possible with this stored price
           bookableOnline: !mismatch,

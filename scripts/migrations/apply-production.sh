@@ -229,8 +229,15 @@ expect() { # row number, expected status
 }
 for n in 1 2 3 8 9 10 11 14 15 16 17 19 20 21; do expect "$n" APPLIED; done
 for n in 4 5 6 7; do expect "$n" OK; done
-expect 18 CATALOGUE
-expect 22 CATALOGUE
+if [ "$PRODUCTION_ACTION" = "setup" ]; then
+  # The setup plan ends at migration 15 (its seed holds migration 13's
+  # Recording prices); the launch prices come with migration 16 afterwards.
+  expect 18 "MIGRATION 13 (apply 20261230000000_launch_prices.sql)"
+  expect 22 "MIGRATION 15 (apply 20261230000000_launch_prices.sql)"
+else
+  expect 18 CATALOGUE
+  expect 22 CATALOGUE
+fi
 expect 25 0
 expect 26 "NOT APPLIED"
 if [ "$PRODUCTION_ACTION" = "setup" ]; then
@@ -245,6 +252,6 @@ if [ ${#problems[@]} -gt 0 ]; then
   exit 1
 fi
 summary "### Production database — $PRODUCTION_ACTION OK" "" \
-  "Migrations 1-13 and 15 applied, migration 14 (CRM) NOT applied, Recording and Mix & Master prices = catalogue, security checks OK. Duration ${elapsed}s." "" \
+  "Migrations 1-13 and 15 applied, migration 14 (CRM) NOT applied, $([ "$PRODUCTION_ACTION" = "setup" ] && echo "prices of the setup plan (migration 16 still to apply)" || echo "Recording and Mix & Master prices = catalogue"), security checks OK. Duration ${elapsed}s." "" \
   '```' "$out" '```' ""
 echo "RESULT: $PRODUCTION_ACTION OK (${elapsed}s)."

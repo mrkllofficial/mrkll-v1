@@ -37,16 +37,28 @@ The plan is `supabase/deploy/production-plan.json` (SHA-256
   exactly as on Staging. Later files depend on earlier ones, so none is
   skipped.
 - **14 — migration 15** (`20261224000000_mix_bundle_prices.sql`): sets the
-  approved Mix + Master prices (€129.89 / €179.89). **Needed** because staff
-  confirm a Mix & Master request against `mix_services.gross_cents`
-  (`mix_confirm_request` refuses any other total): without it the database
-  would hold €158.89 / €198.89 while the site shows the new prices.
+  approved Mix + Master prices of that time (€129.89 / €179.89). The launch
+  prices of December 2026 come afterwards with migration 16 (see below).
 - **15 — seed.sql**: studio settings, opening hours, Recording packages and
   their start times. **Needed**: without it the calendars have nothing to
   show. Refuses to run twice.
 - **16 — holidays.sql**: Spanish, Catalan and Barcelona public holidays
   until the end of 2027 (studio closed). **Needed**: otherwise the calendars
   would offer holiday dates.
+
+**After the setup — migration 16 (launch prices), prepared, NOT applied.**
+`supabase/migrations/20261230000000_launch_prices.sql` sets Recording €69 /
+€129 / €179 and Mix & Master €89 / €149 / €49 / €119 / €179 in
+`packages` and `mix_services` (data only, nothing else changes). It is not a
+step of the setup plan above (that plan is applied and its hash stays
+valid); the plan validator lists it in `AFTER_SETUP_MIGRATIONS`. Until it is
+applied: the calendars stay open for requests at the website prices (the
+API logs `availability_price_mismatch`), and staff cannot confirm a Mix &
+Master request in the staff area (`mix_confirm_request` compares the total
+with the database price). The `status` action reports "row 18: expected
+CATALOGUE, found MIGRATION 13 (apply 20261230000000_launch_prices.sql)". The
+workflow has no action yet to apply a single migration to Production: that
+needs a new, reviewed action and MRKLL's approval on GitHub.
 
 **Excluded:**
 

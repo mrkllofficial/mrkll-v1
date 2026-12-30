@@ -2,32 +2,31 @@
 
 // MRKLL price catalogue: the ONE server-side source of every price.
 //
-// Pricing rule (approved December 2026): every customer price is the FINAL
-// price INCLUDING 21 % VAT and ends in ,89 (€64.89, €89.89 …). The
-// customer pays exactly that amount; VAT is never added on top. The net
-// amount and the VAT are worked out backwards from it (splitGross) and
-// only shown as a breakdown.
+// Pricing rule (approved December 2026, launch prices): every customer
+// price is the FINAL price, in whole euros (€69, €129 …). The customer pays
+// exactly that amount and nothing is ever added on top. The website, the
+// WhatsApp messages, the e-mails and the staff area show that one amount
+// and nothing else: no tax wording, no breakdown (MRKLL's decision,
+// December 2026).
 //
 //   * Recording Sessions: the booking database holds the same amounts
-//     (table packages, migrations 11 and 12 / supabase/seed.sql); the checkout
+//     (table packages, migration 16 / supabase/seed.sql); the checkout
 //     refuses to start a payment when they differ from this catalogue.
 //   * Studio Rental: shown on the page and repeated in the request.
 //   * Mixing & Mastering: the database holds the same totals (table
-//     mix_services.gross_cents, migrations 11 and 12), with net and VAT derived
-//     the same way.
+//     mix_services.gross_cents, migration 16).
 //
 // The site generator (scripts/site/build.js) renders every page price from
-// this module; tests compare it with seed.sql, migration 12 and the
+// this module; tests compare it with seed.sql, migration 16 and the
 // browser display copy (js/order-config.js). The browser never decides an
 // amount.
 //
-// Tax: every service here is supplied from the studio in Barcelona to
-// consumers, so Spanish IVA at the general rate (21 %) is applied to each
-// item through its own `tax` entry. A different treatment (for example a
-// business customer in another EU country, reverse charge) is NOT
-// implemented: such a customer must be invoiced manually. The rate is
-// declared per item, never assumed globally, so one item can change
-// without touching the others. To be confirmed by the studio's tax adviser.
+// Bookkeeping only (never shown to anyone): the booking database keeps, for
+// each amount, the part that is tax at the rate declared below, worked out
+// backwards from the final price (splitGross). This keeps the stored
+// orders, the Stripe records and the database checks of migrations 11–16
+// consistent. The rate is declared per item, never assumed globally. To be
+// confirmed by the studio's tax adviser.
 
 // Studio capacity (approved December 2026): at most 4 people in the studio
 // at the same time (whether a recording engineer counts towards it is to be
@@ -36,32 +35,32 @@
 const STUDIO_MAX_PEOPLE = 4;
 
 const TAX = {
-  ES_IVA_GENERAL: { code: "ES_IVA_GENERAL", label: "IVA", bps: 2100 },
+  ES_IVA_GENERAL: { code: "ES_IVA_GENERAL", bps: 2100 }, // bookkeeping only, never shown
 };
 
-// Final prices, VAT INCLUDED (gross), in cents. Each ends in ,89.
+// Final prices (launch prices, December 2026), in cents, whole euros.
 const RECORDING = {
-  starter: { name: "Recording Starter", minutes: 120, grossCents: 6489, tax: TAX.ES_IVA_GENERAL },
-  pro: { name: "Recording Pro", minutes: 240, grossCents: 11989, tax: TAX.ES_IVA_GENERAL },
-  legend: { name: "Recording Legend", minutes: 360, grossCents: 16989, tax: TAX.ES_IVA_GENERAL },
+  starter: { name: "Recording Starter", minutes: 120, grossCents: 6900, tax: TAX.ES_IVA_GENERAL },
+  pro: { name: "Recording Pro", minutes: 240, grossCents: 12900, tax: TAX.ES_IVA_GENERAL },
+  legend: { name: "Recording Legend", minutes: 360, grossCents: 17900, tax: TAX.ES_IVA_GENERAL },
 };
 
 const RENTAL = {
-  "2": { label: "2 hours", minutes: 120, grossCents: 3989, tax: TAX.ES_IVA_GENERAL },
-  "4": { label: "4 hours", minutes: 240, grossCents: 7489, tax: TAX.ES_IVA_GENERAL },
-  "6": { label: "6 hours", minutes: 360, grossCents: 10989, tax: TAX.ES_IVA_GENERAL },
-  day: { label: "Full day — 8 hours", minutes: 480, grossCents: 14989, tax: TAX.ES_IVA_GENERAL },
+  "2": { label: "2 hours", minutes: 120, grossCents: 3900, tax: TAX.ES_IVA_GENERAL },
+  "4": { label: "4 hours", minutes: 240, grossCents: 7500, tax: TAX.ES_IVA_GENERAL },
+  "6": { label: "6 hours", minutes: 360, grossCents: 10900, tax: TAX.ES_IVA_GENERAL },
+  day: { label: "Full day — 8 hours", minutes: 480, grossCents: 13900, tax: TAX.ES_IVA_GENERAL },
 };
 
 const MIX = {
-  "mix-bv": { name: "Mix — Beat + Vocals", grossCents: 8989, tax: TAX.ES_IVA_GENERAL },
-  "mix-stems": { name: "Mix — Full Stems", grossCents: 14389, tax: TAX.ES_IVA_GENERAL },
-  master: { name: "Mastering", grossCents: 4989, tax: TAX.ES_IVA_GENERAL },
-  "mixmaster-bv": { name: "Mix + Master — Beat + Vocals", grossCents: 12989, tax: TAX.ES_IVA_GENERAL },
-  "mixmaster-stems": { name: "Mix + Master — Full Stems", grossCents: 17989, tax: TAX.ES_IVA_GENERAL },
+  "mix-bv": { name: "Mix — Beat + Vocals", grossCents: 8900, tax: TAX.ES_IVA_GENERAL },
+  "mix-stems": { name: "Mix — Full Stems", grossCents: 14900, tax: TAX.ES_IVA_GENERAL },
+  master: { name: "Mastering", grossCents: 4900, tax: TAX.ES_IVA_GENERAL },
+  "mixmaster-bv": { name: "Mix + Master — Beat + Vocals", grossCents: 11900, tax: TAX.ES_IVA_GENERAL },
+  "mixmaster-stems": { name: "Mix + Master — Full Stems", grossCents: 17900, tax: TAX.ES_IVA_GENERAL },
 };
 
-// Every catalogue price, for checks: each ends in ,89 and is VAT-inclusive.
+// Every catalogue price, for checks: each is a whole number of euros.
 function allPrices() {
   return [
     ...Object.entries(RECORDING).map(([id, p]) => ({ group: "recording", id, grossCents: p.grossCents })),
@@ -70,15 +69,15 @@ function allPrices() {
   ];
 }
 
-// VAT contained in a VAT-inclusive amount: integer cents, gross = net + tax.
+// Bookkeeping split of a final amount: integer cents, gross = net + tax.
 function splitGross(grossCents, bps) {
   if (!Number.isSafeInteger(grossCents) || grossCents < 0 || !Number.isInteger(bps) || bps < 0) throw new Error("Invalid amount");
   const netCents = Math.round((grossCents * 10000) / (10000 + bps));
   return { grossCents, netCents, taxCents: grossCents - netCents, taxBps: bps };
 }
 
-// VAT added to a VAT-exclusive amount. No longer used for any catalogue
-// price (every price is VAT-inclusive); kept for amounts typed as net.
+// Tax added to an amount typed as net. No longer used for any catalogue
+// price (every price is final); kept for amounts typed as net.
 function fromNet(netCents, bps) {
   if (!Number.isSafeInteger(netCents) || netCents < 0 || !Number.isInteger(bps) || bps < 0) throw new Error("Invalid amount");
   const taxCents = Math.round((netCents * bps) / 10000);
@@ -115,7 +114,7 @@ function recordingMismatch(row) {
 }
 
 // Recording prices as each booking-database migration left them, in order
-// (cents, VAT included). Used only to say WHICH migrations a database with
+// (cents, final prices). Used only to say WHICH migrations a database with
 // an older stored price is still missing; never to sell anything.
 const RECORDING_PRICE_HISTORY = [
   { step: "the original seed (before migration 8)", file: null, prices: { starter: 12000, pro: 20000, legend: 28000 } },
@@ -123,6 +122,7 @@ const RECORDING_PRICE_HISTORY = [
   { step: "migration 11", file: "20261220000000_vat_inclusive_89.sql", prices: { starter: 6989, pro: 12989, legend: 18989 } },
   { step: "migration 12", file: "20261221000000_final_catalogue.sql", prices: { starter: 6489, pro: 12989, legend: 18989 } },
   { step: "migration 13", file: "20261222000000_recording_progressive_prices.sql", prices: { starter: 6489, pro: 11989, legend: 16989 } },
+  { step: "migration 16", file: "20261230000000_launch_prices.sql", prices: { starter: 6900, pro: 12900, legend: 17900 } },
 ];
 
 // Value-free explanation of a stored Recording price that differs from the
@@ -142,9 +142,10 @@ function recordingDriftDetail(packageId, storedCents) {
     + (maybe.length ? `; also ${maybe.join(", ")} if supabase/status.sql does not show it applied.` : ".");
 }
 
-// "€64.89" (always two decimals).
+// "€69" for whole euros, "€69.50" otherwise.
 function euros(cents) {
-  return `€${(cents / 100).toFixed(2)}`;
+  const n = Number(cents);
+  return n % 100 === 0 ? `€${n / 100}` : `€${(n / 100).toFixed(2)}`;
 }
 
 module.exports = { STUDIO_MAX_PEOPLE, TAX, RECORDING, RENTAL, MIX, allPrices, splitGross, fromNet, recordingPrice, recordingMismatch, recordingDriftDetail, RECORDING_PRICE_HISTORY, rentalPrice, mixPrice, euros };

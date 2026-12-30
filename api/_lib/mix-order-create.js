@@ -7,10 +7,10 @@ const crypto = require("crypto");
 //
 // 1. validates the customer data;
 // 2. creates an UNPAID order in the database with the current price
-//    (the total, VAT included; net and VAT worked out from it, all from
+//    (the final total; its bookkeeping split worked out from it, all from
 //    the database);
 // 3. creates a Stripe Checkout Session for exactly that total (one line,
-//    VAT included — VAT is never added on top), tagged kind=mix_order;
+//    nothing added on top), tagged kind=mix_order;
 // 4. returns { url } — the browser goes to Stripe.
 // The order becomes paid ONLY when the Stripe webhook confirms the payment
 // (api/stripe-webhook.js); the success page never decides it.
@@ -71,7 +71,7 @@ function buildOrderSessionParams({ order, siteUrl, nowMs }) {
           unit_amount: order.totalCents,
           product_data: {
             name: `MRKLL ${order.serviceName}`,
-            description: `One track${order.trackTitle ? ` — ${order.trackTitle}` : ""} · Ref. ${order.reference} · VAT included (IVA ${order.vatBps / 100} %: ${(order.vatCents / 100).toFixed(2)} EUR)`,
+            description: `One track${order.trackTitle ? ` — ${order.trackTitle}` : ""} · Ref. ${order.reference}`,
           },
         },
       },

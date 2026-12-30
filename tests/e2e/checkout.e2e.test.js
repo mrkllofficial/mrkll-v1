@@ -130,8 +130,9 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     assert.equal(await page.isDisabled("#prevMonth"), true, "cannot go before the current month");
     assert.equal((await page.textContent("#package-name")).trim(), "Recording Pro");
     assert.equal((await page.textContent("#package-duration")).trim(), "4 Hours");
-    assert.equal((await page.textContent("#package-price")).trim(), "€119.89");
-    assert.equal((await page.textContent("#package-vat")).trim(), "VAT included: €99.08 net + €20.81 VAT 21 %", "the net and the VAT inside the final price");
+    assert.equal((await page.textContent("#package-price")).trim(), "€129");
+    assert.equal(await page.$("#package-vat"), null, "one final price, no breakdown");
+    assert.doesNotMatch(await page.textContent("main"), /\bVAT\b|\bIVA\b/i, "no tax wording");
     assert.equal(await page.getAttribute('[data-package="pro"]', "aria-pressed"), "true");
     assert.equal((await page.textContent("#selected-date")).trim(), "Not selected");
     assert.equal(await page.isDisabled("#continueBtn"), true);
@@ -202,7 +203,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     assert.equal((await page.textContent("#session-time")).trim(), "Not selected");
     assert.equal(await page.isDisabled("#continueBtn"), true);
 
-    for (const [pkg, name, duration, price] of [["starter", "Recording Starter", "2 Hours", "€64.89"], ["legend", "Recording Legend", "6 Hours", "€169.89"], ["pro", "Recording Pro", "4 Hours", "€119.89"]]) {
+    for (const [pkg, name, duration, price] of [["starter", "Recording Starter", "2 Hours", "€69"], ["legend", "Recording Legend", "6 Hours", "€179"], ["pro", "Recording Pro", "4 Hours", "€129"]]) {
       await page.click(`[data-package="${pkg}"]`);
       await idle(page);
       assert.equal(new URL(page.url()).searchParams.get("package"), pkg);
@@ -255,7 +256,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     assert.deepEqual(rows, [
       ["Service", "Recording session with engineer"], ["Package", "Recording Legend"],
       ["Date and time", `${core.dateLabel(date)} · ${start} – ${endTime} (Barcelona time)`], ["Duration", "6 hours"],
-      ["Total", "€169.89 (VAT included: €140.40 net + €29.49 VAT 21 %)"], ["Status", "Not sent yet — press Send in WhatsApp"],
+      ["Total", "€179"], ["Status", "Not sent yet — press Send in WhatsApp"],
     ]);
     // The message: the official number, only the text, the whole request.
     const wa = decodeWa(r.opened[0]);
@@ -266,7 +267,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
       "",
       `I've chosen Recording Legend: 6 hours on ${waLib.longDate(date)}, from ${start} to ${endTime} (Barcelona time), for 1 person.`,
       "",
-      "It showed as free on the website calendar. The price is €169.89, VAT included (€140.40 + €29.49 VAT at 21 %).",
+      "It showed as free on the website calendar. The price is €179.",
       "",
       "Notes:\nTwo vocalists.\nReference: an old soul track.",
       "",
@@ -407,6 +408,23 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     return page;
   }
   const stateOf = (page) => page.getAttribute(".calendar-panel", "data-state");
+  // The calendar opens on the current month. In its last days a long
+  // package can have no bookable date left there (24-hour notice): the
+  // calendar then says so ("empty") and the next month must be ready.
+  async function readyMonth(page) {
+    let state = await stateOf(page);
+    if (state === "empty") {
+      const today = new Date();
+      const lastDay = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0)).getUTCDate();
+      assert.ok(lastDay - today.getUTCDate() <= 3, "no bookable date left this month only in its last days");
+      const before = await page.textContent("#monthTitle");
+      await page.click("#nextMonth");
+      await page.waitForFunction((b) => document.querySelector("#monthTitle").textContent !== b, before);
+      await idle(page);
+      state = await stateOf(page);
+    }
+    return state;
+  }
   const visible = (page, sel) => page.isVisible(sel);
 
   await t.test("availability service down: temporary error in the calendar, no fake calendar, retry works", async () => {
@@ -435,7 +453,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     assert.equal(await visible(page, "#calendarStatus"), false);
     assert.equal(await visible(page, ".calendar-weekdays"), true);
     assert.ok(await page.$$eval("#calendarDays [data-date]:not([disabled])", (e) => e.length) > 0);
-    assert.equal((await page.textContent("#package-price")).trim(), "€119.89");
+    assert.equal((await page.textContent("#package-price")).trim(), "€129");
     assert.deepEqual(page.errors, []);
     await page.context().close();
   });
@@ -563,13 +581,13 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
 
   await t.test("Starter, Pro and Legend: package from the URL, real price, duration and start times", async () => {
     const expected = {
-      starter: { name: "Recording Starter", duration: "2 Hours", price: "€64.89" },
-      pro: { name: "Recording Pro", duration: "4 Hours", price: "€119.89" },
-      legend: { name: "Recording Legend", duration: "6 Hours", price: "€169.89" },
+      starter: { name: "Recording Starter", duration: "2 Hours", price: "€69" },
+      pro: { name: "Recording Pro", duration: "4 Hours", price: "€129" },
+      legend: { name: "Recording Legend", duration: "6 Hours", price: "€179" },
     };
     for (const [pkg, want] of Object.entries(expected)) {
       const page = await openPage({ pkg });
-      assert.equal(await stateOf(page), "ready", pkg);
+      assert.equal(await readyMonth(page), "ready", pkg);
       assert.equal((await page.textContent("#package-name")).trim(), want.name);
       assert.equal((await page.textContent("#package-duration")).trim(), want.duration);
       assert.equal((await page.textContent("#package-price")).trim(), want.price);
@@ -605,7 +623,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     await page.waitForURL(/\/checkout\.html\?package=pro$/);
     await idle(page);
     assert.equal(await page.getAttribute(".calendar-panel", "data-state"), "ready");
-    assert.equal((await page.textContent("#package-price")).trim(), "€119.89");
+    assert.equal((await page.textContent("#package-price")).trim(), "€129");
     const { date, start } = await pickSlot(page);                         // calendar + time
     assert.equal((await page.textContent("#selected-date")).trim(), core.dateLabel(date));
     assert.ok((await page.textContent("#session-time")).includes(start));
@@ -614,7 +632,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     const r = await send(page);                                           // → Continue on WhatsApp
     assert.equal(r.state, "whatsapp");
     const text = decodeWa(r.opened[0]).text;
-    assert.ok(text.includes("€119.89") && text.includes("€20.81"), "price from the server");
+    assert.ok(text.includes("The price is €129.") && !/\bVAT\b|€\d+\.\d\d/.test(text), "the final price from the server, nothing else");
     assert.ok(text.includes("I've chosen Recording Pro: 4 hours on ") && text.includes(`, from ${start} to `), text);
     assert.equal((await bookingFor(date, start)).length, 0, "nothing held");
     assert.ok(page.url().endsWith("/checkout.html?package=pro"), "no redirect, no data in the URL");
@@ -625,6 +643,7 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
   await t.test("every package shows its real start times, and can also be requested for another date", async () => {
     for (const pkg of ["starter", "pro", "legend"]) {
       const page = await openPage({ pkg });
+      assert.equal(await readyMonth(page), "ready", pkg);
       const date = await page.$eval("#calendarDays [data-date]:not([disabled])", (e) => e.dataset.date);
       await page.click(`[data-date="${date}"]`);
       const starts = await page.$$eval("#timeSlots .slot", (els) => els.map((e) => e.dataset.start));
@@ -668,9 +687,9 @@ test("checkout page in a real browser", { skip: (!DB_URL && "TEST_DATABASE_URL n
     }, { date, start });
     assert.ok(result.url);
     const params = server.log.create[server.log.create.length - 1];
-    assert.equal(params.line_items[0].price_data.unit_amount, 11989);
+    assert.equal(params.line_items[0].price_data.unit_amount, 12900);
     const b = (await bookingFor(date, start))[0];
-    assert.equal(b.price_cents, 11989);
+    assert.equal(b.price_cents, 12900);
     assert.equal((new Date(b.ends_at) - new Date(b.starts_at)) / 60000, 240);
     await page.context().close();
   });

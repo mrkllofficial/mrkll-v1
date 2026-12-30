@@ -19,8 +19,8 @@ const { ConfigError, requireEnv } = require("./config");
 
 const catalog = require("./catalog");
 
-// Order details per service; the price (VAT included) comes from the one
-// catalogue (api/_lib/catalog.js), which tests keep equal to migration 11.
+// Order details per service; the final price comes from the one
+// catalogue (api/_lib/catalog.js), which tests keep equal to migration 16.
 const SERVICE_DETAILS = {
   "mix-bv": { profile: "beat_vocals", mastering: false, page: "mixing-beat-vocals.html" },
   "mix-stems": { profile: "stems", mastering: false, page: "mixing-full-stems.html" },
@@ -53,7 +53,7 @@ const SLOT_LABELS = {
   reference_track: "Reference track",
 };
 
-// The VAT contained in a VAT-inclusive price (never added on top).
+// Bookkeeping only (never shown): the tax part of a final price.
 function vatIncluded(grossCents, bps = VAT_BPS) {
   return catalog.splitGross(grossCents, bps).taxCents;
 }

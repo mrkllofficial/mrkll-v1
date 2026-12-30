@@ -23,7 +23,7 @@ been executed. Nothing here is deployed to Production. Stripe stays in test mode
 
 | Need | Reused | Added |
 |---|---|---|
-| Checkout, VAT, webhook, refunds | `api/_lib/mix-order-create.js`, `order-webhook.js`, Stripe test mode | `artistName` field |
+| Checkout, webhook, refunds | `api/_lib/mix-order-create.js`, `order-webhook.js`, Stripe test mode | `artistName` field |
 | Order storage | migration 6 tables (`mix_orders`, `mix_order_files`, `mix_order_events`) | migration 7 (additive) |
 | Uploads | Google Drive resumable sessions, `drive.file` scope, MD5/size check | `files.copy`, `files.update`, ranged read, `about.storageQuota` |
 | E-mail | Brevo + `deliverOnce` | template `drive_quota_studio` |
@@ -31,10 +31,10 @@ been executed. Nothing here is deployed to Production. Stripe stays in test mode
 | Functions | **still 12** (Vercel Hobby limit): everything goes through `api/orders/*` and `api/admin/orders.js` | none |
 
 Prices stay server-authoritative (`mix_services.gross_cents`, checked against
-`api/_lib/catalog.js`), final and VAT included: Beat + Vocals €89.89, Full Stems
-€143.89, Mastering €49.89, Mix + Master €129.89 / €179.89 (less than the mix and
-the mastering apart). Net and VAT are shown as a breakdown of the final price;
-nothing is added on top (migrations 11, 12 and 15).
+`api/_lib/catalog.js`), final launch prices: Beat + Vocals €89, Full Stems
+€149, Mastering €49, Mix + Master €119 / €179 (less than the mix and the
+mastering apart). One amount, nothing added on top, no tax breakdown
+(migration 16).
 
 ## 2. Customer flow
 

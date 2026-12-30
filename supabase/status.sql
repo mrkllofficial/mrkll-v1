@@ -102,13 +102,14 @@ rows(n, step, status, detail) as (
   select 17, 'migration 7: mix & master portal (links, analysis, review)',
          case when to_regclass('public.mix_access_tokens') is not null then 'APPLIED' else 'NOT APPLIED' end,
          null
-  -- Migrations 8-14 and the data they touch. Queries on tables that may not
+  -- Migrations 8-16 and the data they touch. Queries on tables that may not
   -- exist yet run through query_to_xml (parsed only when executed), so this
   -- file works at every stage. Counts only: no personal data.
   union all
-  select 18, 'Recording prices (cents, VAT incl.; catalogue 6489/11989/16989)',
+  select 18, 'Recording prices (final cents; catalogue 6900/12900/17900, migration 16)',
          case (select string_agg(id || '=' || price_cents, ',' order by id) from public.packages where id in ('starter', 'pro', 'legend'))
-              when 'legend=16989,pro=11989,starter=6489' then 'CATALOGUE'
+              when 'legend=17900,pro=12900,starter=6900' then 'CATALOGUE'
+              when 'legend=16989,pro=11989,starter=6489' then 'MIGRATION 13 (apply 20261230000000_launch_prices.sql)'
               when 'legend=18989,pro=12989,starter=6489' then 'MIGRATION 12'
               when 'legend=18990,pro=12990,starter=6990' then 'MIGRATION 8'
               when 'legend=18989,pro=12989,starter=6989' then 'MIGRATION 11'
@@ -127,19 +128,22 @@ rows(n, step, status, detail) as (
               then 'APPLIED' else 'NOT APPLIED' end,
          null
   union all
-  select 21, 'migration 11: VAT-inclusive Mix prices (gross_cents + check)',
+  select 21, 'migration 11: final Mix prices (gross_cents + check)',
          case when exists (select 1 from information_schema.columns
                             where table_schema = 'public' and table_name = 'mix_services' and column_name = 'gross_cents')
                and exists (select 1 from pg_constraint where conname = 'mix_services_net_from_gross')
               then 'APPLIED' else 'NOT APPLIED' end,
          null
   union all
-  select 22, 'Mix & Master prices (gross cents, VAT incl.)',
+  select 22, 'Mix & Master prices (final cents; catalogue of migration 16)',
          case when not exists (select 1 from information_schema.columns
                                 where table_schema = 'public' and table_name = 'mix_services' and column_name = 'gross_cents') then 'n/a'
               when (xpath('/row/v/text()', query_to_xml($q$select string_agg(id || '=' || gross_cents || '/' || net_cents, ',' order by id) as v from public.mix_services$q$, false, true, '')))[1]::text
-                   = 'master=4989/4123,mix-bv=8989/7429,mix-stems=14389/11892,mixmaster-bv=12989/10735,mixmaster-stems=17989/14867'
+                   = 'master=4900/4050,mix-bv=8900/7355,mix-stems=14900/12314,mixmaster-bv=11900/9835,mixmaster-stems=17900/14793'
               then 'CATALOGUE'
+              when (xpath('/row/v/text()', query_to_xml($q$select string_agg(id || '=' || gross_cents || '/' || net_cents, ',' order by id) as v from public.mix_services$q$, false, true, '')))[1]::text
+                   = 'master=4989/4123,mix-bv=8989/7429,mix-stems=14389/11892,mixmaster-bv=12989/10735,mixmaster-stems=17989/14867'
+              then 'MIGRATION 15 (apply 20261230000000_launch_prices.sql)'
               when (xpath('/row/v/text()', query_to_xml($q$select string_agg(id || '=' || gross_cents, ',' order by id) as v from public.mix_services$q$, false, true, '')))[1]::text
                    = 'master=4989,mix-bv=8989,mix-stems=14389,mixmaster-bv=15889,mixmaster-stems=19889'
               then 'MIGRATION 12 (apply 20261224000000_mix_bundle_prices.sql)'

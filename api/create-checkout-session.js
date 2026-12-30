@@ -78,12 +78,12 @@ function buildCheckoutSessionParams({ hold, siteUrl, nowMs }) {
   const startLabel = formatStudioTime(startsAt, timeZone);
   const endLabel = formatStudioTime(endsAt, timeZone);
   const shortDate = formatShortDate(startsAt, timeZone);
-  // The amount charged is the database amount (VAT included), checked
-  // against the catalogue by the handler; the VAT it contains is recorded.
+  // The amount charged is the database amount (the final price), checked
+  // against the catalogue by the handler; its bookkeeping split is kept in
+  // the metadata only.
   const grossCents = Number(hold.price_cents);
   const taxBps = catalog.RECORDING[hold.package_id] ? catalog.RECORDING[hold.package_id].tax.bps : catalog.TAX.ES_IVA_GENERAL.bps;
   const split = catalog.splitGross(grossCents, taxBps);
-  const vatText = `incl. ${taxBps / 100}% VAT ${catalog.euros(split.taxCents)}`;
 
   return {
     mode: "payment",
@@ -99,7 +99,7 @@ function buildCheckoutSessionParams({ hold, siteUrl, nowMs }) {
           unit_amount: Number(hold.price_cents),
           product_data: {
             name: `MRKLL ${hold.package_name}`,
-            description: `${dateLabel} · ${startLabel}–${endLabel} (Barcelona time) · ${vatText} · Ref. ${hold.reference}`,
+            description: `${dateLabel} · ${startLabel}–${endLabel} (Barcelona time) · Ref. ${hold.reference}`,
           },
         },
       },

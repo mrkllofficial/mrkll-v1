@@ -33,7 +33,7 @@
     if (text !== undefined && text !== null) e.textContent = text;
     return e;
   }
-  function euros(c) { return c === null || c === undefined ? "—" : "€" + (Number(c) / 100).toFixed(2); }
+  function euros(c) { if (c === null || c === undefined) return "—"; var n = Number(c); return n % 100 === 0 ? "€" + n / 100 : "€" + (n / 100).toFixed(2); }
   function say(id, text, tone) { $(id).textContent = text || ""; $(id).setAttribute("data-tone", tone || ""); }
   // CSRF token of the staff session (cookie set by /api/admin/session),
   // sent back on every change; the server compares it with the session.
@@ -145,7 +145,7 @@
     fact(dl, "Status", STATUS[q.status] || q.status);
     fact(dl, "Service", (KIND[q.kind] || q.kind) + " · " + (q.serviceLabel || ""));
     fact(dl, "Requested", when(q) + (q.startDate ? " (Barcelona time)" : ""));
-    if (q.grossCents !== null) fact(dl, "Price at registration", euros(q.grossCents) + " VAT included (of which VAT " + euros(q.vatCents) + ", net " + euros(q.netCents) + ")");
+    if (q.grossCents !== null) fact(dl, "Price at registration", euros(q.grossCents));
     fact(dl, "Registered", q.createdAt);
     fact(dl, "Contacted", q.contactedAt);
     fact(dl, "Decided", q.decidedAt ? q.decidedAt + (q.decidedBy ? " by " + q.decidedBy : "") : "");
@@ -253,7 +253,7 @@
 
   function totalOf(serviceId) {
     var s = ORDERS.SERVICES[serviceId];
-    return s ? s.grossCents : null; // final price, VAT included
+    return s ? s.grossCents : null; // final price
   }
 
   function fillOrderForm(q) {
@@ -262,7 +262,7 @@
     var sel = $("rq-service");
     sel.textContent = "";
     Object.keys(ORDERS.SERVICES).forEach(function (id) {
-      var o = el("option", null, ORDERS.SERVICES[id].name + " · " + euros(totalOf(id)) + " VAT incl.");
+      var o = el("option", null, ORDERS.SERVICES[id].name + " · " + euros(totalOf(id)));
       o.value = id;
       if (id === q.serviceId) o.selected = true;
       sel.appendChild(o);
@@ -287,7 +287,7 @@
     if (!(totalCents > 0)) { say("rqDetailStatus", "Confirm the total.", "error"); return; }
     var serviceId = $("rq-service").value;
     var send = state.portal && $("rq-send").checked;
-    if (!window.confirm("Confirm order " + q.reference + " — " + (ORDERS.SERVICES[serviceId] ? ORDERS.SERVICES[serviceId].name : serviceId) + ", " + euros(totalCents) + " VAT included?\n\n" +
+    if (!window.confirm("Confirm order " + q.reference + " — " + (ORDERS.SERVICES[serviceId] ? ORDERS.SERVICES[serviceId].name : serviceId) + ", " + euros(totalCents) + "?\n\n" +
       "The order becomes “Confirmed — awaiting files”. Nothing is recorded as paid: payment is arranged directly with the customer." +
       (!state.portal ? "\nNo upload link is made on the website: send the customer the link for the files on WhatsApp yourself."
         : send ? "\nThe upload link is e-mailed to " + email + "." : "\nThe upload link is shown here for you to share."))) return;
