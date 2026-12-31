@@ -12,12 +12,15 @@
 # Flow:
 #   validate  no secrets, no database: request, the ordered plan
 #             (migrations 1-13 and 15, seed, holidays; migration 14 and
-#             cron.sql excluded), every SHA-256, and the protection of the
-#             supabase-production environment (fails closed).
+#             cron.sql excluded), for "upgrade" the list of migrations
+#             written after the setup (supabase/deploy/production-upgrades.json),
+#             every SHA-256, and the protection of the supabase-production
+#             environment (fails closed).
 #   apply     environment supabase-production -> GitHub waits for MRKLL's
 #             approval; then scripts/migrations/apply-production.sh runs
 #             the requested action: preflight (read-only), setup (EMPTY
-#             database only) or status (read-only).
+#             database only), status (read-only) or upgrade (the
+#             after-setup migrations, on the SET-UP database only).
 #
 # Documentation: docs/production-setup.md
 # =====================================================================
@@ -49,6 +52,7 @@ jobs:
       action: ${{ steps.request.outputs.action }}
       plan_sha256: ${{ steps.request.outputs.plan_sha256 }}
       status_sha256: ${{ steps.request.outputs.status_sha256 }}
+      upgrades_sha256: ${{ steps.request.outputs.upgrades_sha256 }}
       request_id: ${{ steps.request.outputs.request_id }}
     steps:
       - name: Check out the exact commit (credentials not persisted)
@@ -109,6 +113,7 @@ jobs:
           PRODUCTION_ACTION: ${{ needs.validate.outputs.action }}
           PLAN_SHA256: ${{ needs.validate.outputs.plan_sha256 }}
           STATUS_SHA256: ${{ needs.validate.outputs.status_sha256 }}
+          UPGRADES_SHA256: ${{ needs.validate.outputs.upgrades_sha256 }}
           # All connection data are SECRETS of the supabase-production
           # environment: GitHub masks secrets everywhere in the log, while
           # plain variables would be printed in the step header.

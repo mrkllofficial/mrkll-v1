@@ -56,6 +56,7 @@ cp -R "$ROOT/scripts/migrations" "$REPO/scripts/migrations"
 chmod -R a+rX "$REPO"
 PLAN_SHA="$(sha256sum "$REPO/supabase/deploy/production-plan.json" | cut -d' ' -f1)"
 STATUS_SHA="$(sha256sum "$REPO/supabase/status.sql" | cut -d' ' -f1)"
+UPGRADES_SHA="$(sha256sum "$REPO/supabase/deploy/production-upgrades.json" | cut -d' ' -f1)"
 
 pass() { echo "  ok - $1"; }
 check() { local label="$1"; shift; if "$@" >/dev/null 2>&1; then pass "$label"; else fail "$label"; fi; }
@@ -67,7 +68,7 @@ run() { # overrides...
     cd "$REPO"
     env -i PATH="$PGBIN:$PATH" HOME="$WORK" \
       MIGRATION_TEST_MODE=1 PGHOSTADDR=127.0.0.1 GITHUB_STEP_SUMMARY="$WORK/summary" GITHUB_SHA=test-commit \
-      PRODUCTION_ACTION=setup PLAN_SHA256="$PLAN_SHA" STATUS_SHA256="$STATUS_SHA" \
+      PRODUCTION_ACTION=setup PLAN_SHA256="$PLAN_SHA" STATUS_SHA256="$STATUS_SHA" UPGRADES_SHA256="$UPGRADES_SHA" \
       PRODUCTION_PROJECT_REF="$REF" PRODUCTION_DB_HOST="$HOST" PRODUCTION_DB_PORT="$PORT" PRODUCTION_DB_NAME=production \
       PRODUCTION_DB_USER="$USER_NAME" PRODUCTION_DB_PASSWORD="$PASSWORD" PRODUCTION_DB_SSLMODE=disable \
       "$@" bash scripts/migrations/apply-production.sh
@@ -127,8 +128,42 @@ echo "== 5. Status (read-only) on the configured database"
 if run PRODUCTION_ACTION=status; then fail "status accepted the prices before migration 16"; fi
 check "status names migration 16 as missing" grep -q "row 18: expected CATALOGUE, found MIGRATION 13 (apply 20261230000000_launch_prices.sql)" "$WORK/out"
 check "status: nothing written" test "$("${ADMIN[@]}" -d production -At -c "select string_agg(id || '=' || price_cents, ',' order by id) from public.packages where id in ('starter','pro','legend')")" = "legend=16989,pro=11989,starter=6489"
-# Migration 16 (launch prices), applied here directly: the state the status check then expects.
-"${ADMIN[@]}" -d production -v ON_ERROR_STOP=1 -f "$ROOT/supabase/migrations/20261230000000_launch_prices.sql" >/dev/null || fail "migration 16 failed"
+
+echo "== 5a. Upgrade (migration 16): refused on an empty or a foreign database, then applied once"
+prices() { "${ADMIN[@]}" -d "$1" -At -c "select string_agg(id || '=' || price_cents, ',' order by id) from public.packages where id in ('starter','pro','legend')"; }
+if run PRODUCTION_ACTION=upgrade PRODUCTION_DB_NAME=broken; then fail "upgrade on an empty database accepted"; fi
+check "refused: empty database" grep -q "the database is EMPTY: an upgrade runs only on the set-up Production database" "$WORK/out"
+check "empty database: nothing created" test "$(tables broken)" = "0"
+if run PRODUCTION_ACTION=upgrade PRODUCTION_DB_NAME=staginglike; then fail "upgrade on a foreign database accepted"; fi
+check "refused before any change: not the MRKLL setup" grep -q "upgrade REFUSED before any change: the status check could not run on this database (not the MRKLL setup?)" "$WORK/out"
+check "foreign database untouched" test "$("${ADMIN[@]}" -d staginglike -At -c "select count(*) from public.bookings")/$(tables staginglike)" = "1/1"
+if run PRODUCTION_ACTION=upgrade UPGRADES_SHA256=; then fail "upgrade without the upgrades hash accepted"; fi
+check "refused: upgrades hash missing" grep -q "missing configuration: UPGRADES_SHA256" "$WORK/out"
+if run PRODUCTION_ACTION=upgrade UPGRADES_SHA256="$(printf '0%.0s' {1..64})"; then fail "wrong upgrades hash accepted"; fi
+check "refused: upgrades hash mismatch" grep -q "SHA-256 mismatch for supabase/deploy/production-upgrades.json" "$WORK/out"
+check "nothing changed by the refusals" test "$(prices production)" = "legend=16989,pro=11989,starter=6489"
+# A price adjusted by hand is never overwritten: refused by the status check before anything runs.
+"${ADMIN[@]}" -d production -c "update public.packages set price_cents = 12500 where id = 'pro'" >/dev/null
+if run PRODUCTION_ACTION=upgrade; then fail "upgrade over a hand-adjusted price accepted"; fi
+check "refused: hand-adjusted price (row 18)" grep -q "row 18: expected one of: MIGRATION 13 (apply 20261230000000_launch_prices.sql); CATALOGUE; found UNEXPECTED" "$WORK/out"
+check "the hand-adjusted price is kept" test "$(prices production)" = "legend=16989,pro=12500,starter=6489"
+"${ADMIN[@]}" -d production -c "update public.packages set price_cents = 11989 where id = 'pro'" >/dev/null
+run PRODUCTION_ACTION=upgrade || fail "upgrade failed"
+check "upgrade: status before = the MRKLL setup" grep -q "Status before the upgrade: the expected MRKLL setup." "$WORK/out"
+check "upgrade: migration 16 applied" grep -q "=== \[upgrade 1/1\] supabase/migrations/20261230000000_launch_prices.sql ===" "$WORK/out"
+check "upgrade: nothing of the setup plan run again" bash -c "! grep -q '=== \[1/16\]' '$WORK/out'"
+check "upgrade: result OK" grep -q "RESULT: upgrade OK" "$WORK/out"
+check "upgrade: Recording at the launch prices" test "$(prices production)" = "legend=17900,pro=12900,starter=6900"
+check "upgrade: Mix & Master at the launch prices" test "$("${ADMIN[@]}" -d production -At -c "select string_agg(id || '=' || gross_cents || '/' || net_cents, ',' order by id) from public.mix_services")" = "master=4900/4050,mix-bv=8900/7355,mix-stems=14900/12314,mixmaster-bv=11900/9835,mixmaster-stems=17900/14793"
+check "upgrade: no booking, request or order" test "$("${ADMIN[@]}" -d production -At -c "select (select count(*) from public.bookings) + (select count(*) from public.booking_requests) + (select count(*) from public.mix_orders)")" = "0"
+check "upgrade: same tables as after the setup" test "$(tables production)" = "$applied"
+check "upgrade: every public table still has RLS" test "$("${ADMIN[@]}" -d production -At -c "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity")" = "0"
+check "upgrade: summary" grep -q "Production database — upgrade OK" "$WORK/summary"
+no_leaks "upgrade"
+stamp() { "${ADMIN[@]}" -d production -At -c "select md5(string_agg(id || price_cents || updated_at::text, ',' order by id)) from public.packages"; }
+before="$(stamp)"
+run PRODUCTION_ACTION=upgrade || fail "upgrade re-run failed"
+check "upgrade re-run: OK, nothing changed" test "$(stamp)" = "$before"
 run PRODUCTION_ACTION=status || fail "status failed"
 check "status OK" grep -q "RESULT: status OK" "$WORK/out"
 check "status: Recording catalogue" grep -q "^18|.*|CATALOGUE|starter=6900 pro=12900 legend=17900" "$WORK/out"
@@ -141,6 +176,22 @@ check "status detects an exposed table" grep -q "row 5: expected OK, found EXPOS
 if run PRODUCTION_ACTION=status; then fail "old bundle price not detected"; fi
 check "status detects a price that is not the catalogue" grep -q "row 22: expected CATALOGUE" "$WORK/out"
 "${ADMIN[@]}" -d production -c "update public.mix_services set gross_cents = 11900, net_cents = 9835 where id = 'mixmaster-bv'" >/dev/null
+# An upgrade list with migration 14 or a setup file slipped in (hashes consistent): refused before connecting.
+for bad in supabase/migrations/20261223000000_inquiries_clients.sql supabase/seed.sql; do
+  node -e '
+    const fs = require("fs"), c = require("crypto"), f = process.argv[1], r = process.argv[2], m = process.argv[3];
+    const p = JSON.parse(fs.readFileSync(f, "utf8"));
+    p.steps.unshift({ file: m, sha256: c.createHash("sha256").update(fs.readFileSync(r + "/" + m)).digest("hex") });
+    fs.writeFileSync(f, JSON.stringify(p, null, 2) + "\n");
+  ' "$REPO/supabase/deploy/production-upgrades.json" "$REPO" "$bad"
+  if run PRODUCTION_ACTION=upgrade UPGRADES_SHA256="$(sha256sum "$REPO/supabase/deploy/production-upgrades.json" | cut -d' ' -f1)"; then fail "upgrade list with $bad accepted"; fi
+  case "$bad" in
+    *inquiries*) check "upgrade list: migration 14 refused" grep -q "migration 14 (CRM) is excluded from Production" "$WORK/out" ;;
+    *) check "upgrade list: a non-migration file refused" grep -q "file not allowed as an upgrade: supabase/seed.sql" "$WORK/out" ;;
+  esac
+  cp "$ROOT/supabase/deploy/production-upgrades.json" "$REPO/supabase/deploy/"
+done
+check "refused upgrade lists changed nothing" test "$(prices production)" = "legend=17900,pro=12900,starter=6900"
 
 echo "== 6. A failing file stops the setup at that file"
 sed -i 's/^begin;$/begin; select 1 \/ 0;/' "$REPO/supabase/migrations/20261224000000_mix_bundle_prices.sql"

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "target": "production",
+  "note": "Migrations written after the Production setup (plan 8fb68d88…), applied by the 'upgrade' action to the ALREADY SET UP Production database, in order, each one transaction. Only files listed in AFTER_SETUP_MIGRATIONS (scripts/migrations/validate-production.js); every hash is checked.",
+  "steps": [
+    {
+      "file": "supabase/migrations/20261230000000_launch_prices.sql",
+      "sha256": "3958622e37ee570901bc0aef91aa418c033ba8fb37e2078bf41b0748a49c0985"
+    }
+  ]
+}

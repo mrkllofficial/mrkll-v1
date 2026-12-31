@@ -88,7 +88,7 @@ schema, `tests/e2e/booking-matrix.e2e.test.js` (Pro stored at €119.89:
 calendar open, €129 shown, request and booking at €129, online payment
 refused).
 
-### Database migration 16 (prepared, NOT applied)
+### Database migration 16 (Production: `upgrade` action, not yet run)
 
 **`supabase/migrations/20261230000000_launch_prices.sql`** (forward-only,
 data only, independent of migration 14): Recording 6900 / 12900 / 17900;
@@ -108,9 +108,9 @@ with the launch prices, and as "MIGRATION 13 / MIGRATION 15 (apply
 20261230000000_launch_prices.sql)" before; the Production `setup` action
 expects the latter, the `status` action the former.
 
-The Production workflow can only set up an empty database (preflight, setup,
-status): applying migration 16 to Production needs a new, reviewed workflow
-action and MRKLL's approval on GitHub. Staging: the protected workflow
+Production: the protected workflow applies it with the `upgrade` action
+(only on the set-up database, after a read-only status check; MRKLL approves
+the run on GitHub) — `docs/production-setup.md`, step C.4. Staging: the protected workflow
 (`docs/staging-migrations.md`) accepts the file like any other migration.
 
 ## 2. Request e-mails (`POST /api/contact`)

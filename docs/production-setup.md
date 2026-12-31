@@ -46,7 +46,7 @@ The plan is `supabase/deploy/production-plan.json` (SHA-256
   until the end of 2027 (studio closed). **Needed**: otherwise the calendars
   would offer holiday dates.
 
-**After the setup — migration 16 (launch prices), prepared, NOT applied.**
+**After the setup — migration 16 (launch prices), with the `upgrade` action (not yet run).**
 `supabase/migrations/20261230000000_launch_prices.sql` sets Recording €69 /
 €129 / €179 and Mix & Master €89 / €149 / €49 / €119 / €179 in
 `packages` and `mix_services` (data only, nothing else changes). It is not a
@@ -56,9 +56,9 @@ applied: the calendars stay open for requests at the website prices (the
 API logs `availability_price_mismatch`), and staff cannot confirm a Mix &
 Master request in the staff area (`mix_confirm_request` compares the total
 with the database price). The `status` action reports "row 18: expected
-CATALOGUE, found MIGRATION 13 (apply 20261230000000_launch_prices.sql)". The
-workflow has no action yet to apply a single migration to Production: that
-needs a new, reviewed action and MRKLL's approval on GitHub.
+CATALOGUE, found MIGRATION 13 (apply 20261230000000_launch_prices.sql)". It
+reaches Production only through the `upgrade` action (below, step C.4),
+approved by MRKLL on GitHub.
 
 **Excluded:**
 
@@ -91,10 +91,11 @@ SQL file:
 |---|---|
 | `preflight` | read-only: connection, Supabase roles present, schema `public` empty. Nothing is written. |
 | `setup` | the same checks — a database that already holds any table (Staging, or a second run) is **refused before anything runs** — then the 16 files in order, each in its own transaction, stopping at the first error; then `status.sql` (read-only) must show the expected final state. |
-| `status` | read-only: `status.sql` and the expected state. |
+| `status` | read-only: `status.sql` and the expected state (after migration 16: prices = catalogue). |
+| `upgrade` | only on the **already set-up** database (an empty one is refused): first `status.sql` (read-only) must show the MRKLL setup — every migration applied, security OK, migration 14 not applied, prices of the setup plan or already the catalogue (a price adjusted by hand is refused, nothing changes); then each migration of `supabase/deploy/production-upgrades.json` (today only migration 16) in its own transaction, stopping at the first error; then `status.sql` must show the catalogue prices. Safe to re-run: a second run changes nothing. The request carries `upgrades_sha256`, the SHA-256 of that list; the validator accepts in it only the migrations written after the setup (`AFTER_SETUP_MIGRATIONS`), never a file of the setup plan or migration 14. |
 
 1. **validate** (no secrets, no database): request format, the plan and every
-   SHA-256, migration 14 and cron.sql absent, and the `supabase-production`
+   SHA-256 (for `upgrade` also the upgrade list), migration 14 and cron.sql absent, and the `supabase-production`
    environment must have a required reviewer and exactly this branch as
    deployment branch (otherwise the run stops: fails closed). The job
    summary lists every file and hash.
@@ -147,8 +148,33 @@ a new one and run `setup` again (the workflow refuses a non-empty database).
    setup" → read the validate summary → **Review deployments → Approve**.
    Expected: "preflight OK — nothing was written".
 2. Developer pushes the request `setup` → read the 16 files and hashes in
-   the summary → approve. Expected: "setup OK", the status table with
-   CATALOGUE prices and migration 14 NOT APPLIED.
+   the summary → approve. Expected: "setup OK", the status table with the
+   prices of the setup plan (rows 18 and 22: "MIGRATION 13 / MIGRATION 15
+   (apply 20261230000000_launch_prices.sql)"; they read CATALOGUE when the
+   setup ran, before the launch prices) and migration 14 NOT APPLIED. Done
+   (run 51469007794).
+
+3. (done) Vercel variables, then the site published.
+4. **Migration 16 — launch prices** (`upgrade`): the developer pushes the
+   request below, only after your go-ahead → Actions → "Supabase production
+   setup" → in the validate summary check action **upgrade**, one migration
+   `supabase/migrations/20261230000000_launch_prices.sql` and its SHA-256 →
+   **Review deployments → Approve**. Expected: "Status before the upgrade:
+   the expected MRKLL setup", "[upgrade 1/1] … applied", "upgrade OK", rows
+   18 and 22 CATALOGUE. Bookings, requests and orders already in the
+   database keep their price; nothing else changes.
+
+```json
+{
+  "version": 1,
+  "target": "production",
+  "action": "upgrade",
+  "plan_sha256": "8fb68d88f49faeaf394da074c1a208b98fd6e69fe8da00acde0b7d6be29c36fe",
+  "upgrades_sha256": "<SHA-256 of supabase/deploy/production-upgrades.json>",
+  "request_id": "production-upgrade-16",
+  "reason": "Launch prices: migration 16 (Recording and Mix & Master prices in the database)"
+}
+```
 
 ## 2. Vercel Production variables (set by MRKLL in Vercel, never in chat)
 
